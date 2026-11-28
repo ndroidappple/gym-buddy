@@ -371,11 +371,16 @@ export default function Session({ day, existing, draft, preview, sessions, progr
     const below = !pr && setChange({ w: +row.w, r: +row.r }, lastSets?.[i])?.dir < 0;
 
     // The coach reads the set (vs what was asked, earlier sets today, and history) and calls the next one.
-    const doneToday = grid[ex.n].map((r, j) => (j === i ? r : r.done ? r : null)).filter((r) => r && hasVal(r.w) && hasVal(r.r))
+    // Only sets up to this one count, in order: a later set logged early isn't "the set just done".
+    const doneToday = grid[ex.n].slice(0, i + 1).filter((r, j) => (j === i || r.done) && hasVal(r.w) && hasVal(r.r))
       .map((r) => ({ w: +r.w, r: +r.r, rir: hasVal(r.rir) ? +r.rir : null }));
     const left = grid[ex.n].filter((r, j) => j !== i && !r.done).length;
+    // Logged ahead (set 4 while set 2 is still open): the call for the open set stands, so the coach stays quiet.
+    const open = grid[ex.n].findIndex((r, j) => j !== i && !r.done);
+    const ahead = open >= 0 && open < i;
     const fat = existing ? null : fatigueFor(ex.n);
-    const call = existing ? null : nextSetAdvice({ ex, done: doneToday, asked: row.asked, left, history: historyFor(ex.n), best: fat.best || allTimeBest(before, ex.n), pr, bodyweight, load: fat.now, loadSets: fat.nowSets, k: fat.k });
+    const call = existing || ahead ? null : nextSetAdvice({ ex, done: doneToday, asked: row.asked, left, history: historyFor(ex.n), best: fat.best || allTimeBest(before, ex.n), pr, bodyweight, load: fat.now, loadSets: fat.nowSets, k: fat.k });
+    if (ahead && !existing) notify(`Logged set ${i + 1} before set ${open + 1}.`, () => { setRow(ex.n, i, { done: false, pr: false }); setActiveIdx(open); });
     if (call) setAdvice((a) => ({ ...a, [ex.n]: call }));
 
     setGrid((g) => {
