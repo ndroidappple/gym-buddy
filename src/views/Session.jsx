@@ -357,7 +357,13 @@ export default function Session({ day, existing, draft, preview, sessions, progr
   };
 
   const noteOrder = (n) => setOrder((o) => (o.some((x) => x.n === n) ? o : [...o, { n, at: Date.now() }]));
+  /* A double-tap on Start (or Resume) lands its second tap on this screen: on a tall phone that's a
+     later set's row, which opens it pre-filled with last time's numbers, one tap from logged. Taps on
+     set rows and Log set in the first moment after the screen opens are left alone. */
+  const openedAt = useRef(Date.now());
+  const justOpened = () => Date.now() - openedAt.current < 900;
   const logSet = (ex, i) => {
+    if (justOpened()) return;
     if (!existing) noteOrder(ex.n);
     if (isCardio(ex.n)) { logCardio(ex, i); return; }
     const row = grid[ex.n][i];
@@ -544,7 +550,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
                 refSets={last?.sets[ex.n] || []} activeIdx={preview ? -1 : pendingIdx} flash={flash?.ex === ex.n ? flash.i : null}
                 mood={reaction?.ex === ex.n ? reaction.mood : resting ? "resting" : editing ? "focused" : "idle"}
                 onEdit={(i, patch) => { setRow(ex.n, i, { ...patch, touched: true }); setEditing(true); }} onLog={(i) => logSet(ex, i)}
-                onPick={(i) => { setActiveIdx(i); setEditing(false); }} onReopen={(i) => reopen(ex.n, i)}
+                onPick={(i) => { if (justOpened()) return; setActiveIdx(i); setEditing(false); }} onReopen={(i) => reopen(ex.n, i)}
                 onAddSet={() => addSet(ex.n)} onRemoveSet={(i) => removeSet(ex.n, i)}
                 onHint={() => notify("Hold a set to edit it, or swipe left to delete it.")}
                 onSkip={ex.today ? () => removeExtra(ex.n) : ex.orphan ? null : () => skip(ex.n)} skipLabel={ex.today ? "Remove" : "Skip today"}

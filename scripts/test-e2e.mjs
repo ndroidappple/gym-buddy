@@ -793,6 +793,26 @@ test("week in review chip: the rainbow rim turns while it's new", async ({ page 
   check("the gradient turns", a !== b, `${a} -> ${b}`);
 }, account());
 
+// A double-tap on Start used to land its second tap on a later set's row (set 4 on a tall phone), opening it
+// pre-filled with last time's numbers: one more tap logged it, started rest, and threw off the coach.
+test("session: a double-tap on Start doesn't open or log a set", async ({ page }) => {
+  await page.getByRole("link", { name: "Start lifting" }).waitFor();
+  await page.goto(new URL("#/preview/pull", page.url()).href);
+  const start = page.getByRole("button", { name: "Start lifting" });
+  await start.waitFor();
+  await page.waitForTimeout(800); // the screen slides in; tap where the button comes to rest
+  const box = await start.boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.touchscreen.tap(x, y);
+  await page.waitForTimeout(600);
+  await page.touchscreen.tap(x, y); // the second tap of the double-tap, on the workout screen
+  await page.waitForTimeout(500);
+  check("set 1 is still the open set", (await page.locator(".active-set .set-head span").first().textContent()) === "Set 1");
+  check("no rest timer", !(await page.getByRole("timer", { name: "Rest timer" }).count()));
+  await page.getByRole("button", { name: "Set 3, not logged. Tap to enter." }).tap(); // a real tap, a moment later, still works
+  check("a later set opens on purpose", (await page.locator(".active-set .set-head span").first().textContent()) === "Set 3");
+}, account({ sessions: [workout("w1", "pull", day(-7), { "Lat Pulldown (Wide Grip)": [[120, 13], [120, 11], [120, 8], [115, 8]] }), workout("w0", "push", day(-5), { "Flat DB Press": [[60, 10]] })] }));
+
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();
 const browser = await launch();
