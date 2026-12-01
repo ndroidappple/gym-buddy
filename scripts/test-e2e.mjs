@@ -839,6 +839,38 @@ test("workout: Barbell on the card takes the logged set with it and keeps its ow
   check("the old name is gone from the account", !backend.tables.storage_kv[0].value.includes(OLD_INCLINE));
 }, inclineHistory);
 
+/** The account with a workout in progress for `dayKey`, last touched `hoursAgo`, with `done` sets logged. */
+function withDraft(dayKey, hoursAgo, done = 2) {
+  const seed = account({ sessions: [workout("p1", "push", day(-4), { "Flat DB Press": [[60, 10]] })] });
+  const kv = seed.tables.storage_kv[0];
+  const rec = JSON.parse(kv.value);
+  rec.drafts = { [dayKey]: { date: day(-Math.floor(hoursAgo / 24)), updatedAt: Date.now() - hoursAgo * 3600e3,
+    grid: { "Leg Press (Heavy)": Array.from({ length: 4 }, (_, i) => ({ w: "200", r: "10", rir: "", done: i < done })) } } };
+  kv.value = JSON.stringify(rec);
+  return seed;
+}
+
+test("today: a workout left unfinished for days stops leading, and Discard clears it", async ({ page, backend }) => {
+  const hero = page.locator(".hero-card");
+  await hero.waitFor();
+  check("the card is the day up next, not the old workout", await hero.getByRole("link", { name: "Start lifting" }).count() === 1);
+  const line = page.locator(".up-next").filter({ hasText: "Legs isn't finished" });
+  check("the old workout is a line of its own", await line.getByText("2 sets logged", { exact: false }).count() === 1);
+  await line.getByRole("button", { name: "Discard" }).click();
+  await page.getByText("Session discarded").waitFor();
+  check("gone from the screen", await page.getByText("Legs isn't finished").count() === 0);
+  check("gone from the account", await until(async () => !Object.keys(savedState(backend).drafts || {}).length));
+}, withDraft("legs", 72));
+
+test("today: a workout in progress leads, with a quiet Discard under Resume", async ({ page, backend }) => {
+  const hero = page.locator(".hero-card");
+  await hero.getByRole("link", { name: "Resume Legs" }).waitFor();
+  await hero.getByRole("button", { name: "Discard" }).click();
+  await page.getByText("Session discarded").waitFor();
+  await hero.getByRole("link", { name: "Start lifting" }).waitFor();
+  check("gone from the account", await until(async () => !Object.keys(savedState(backend).drafts || {}).length));
+}, withDraft("legs", 1));
+
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();
 const browser = await launch();

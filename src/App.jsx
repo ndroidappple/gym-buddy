@@ -434,7 +434,7 @@ export default function App() {
   const coachChat = { thread, buildHead, foodLog: nutritionOn ? food : null, recovery };
   // `food`: the food log store while tracking is on (Today's quick add, Nutrition, Export), null while it's off.
   const common = { sessions, program, drafts, weighins, prefs, setPref, name, go, back, notify, onWeighin: logWeighin, onProgramChange: applyCoachProgram, nutrition, foodToday, food: nutritionOn ? food : null, well,
-    head, coachNotes: thread.notes, recovery, outside, outsideOps };
+    head, coachNotes: thread.notes, recovery, outside, outsideOps, onDiscardDraft: discardDraft };
   let view;
   switch (route.name) {
     case "session": {
