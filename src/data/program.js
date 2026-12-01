@@ -3,7 +3,7 @@ import { CUES, refreshCues } from "./cues.js";
 /* Program definition — imported from Week2_Running_Log.xlsx. Cues live in cues.js. */
 const BASE_PROGRAM = {
   push: { name: "Push", detail: "Chest + Triceps", exercises: [
-    { n: "Incline Barbell / Smith Press", sets: 4, reps: [6,10], rest: 150 },
+    { n: "Incline Smith Press", sets: 4, reps: [6,10], rest: 150 },
     { n: "Flat DB Press", sets: 3, reps: [8,12], rest: 90 },
     { n: "Machine Pec Dec", sets: 3, reps: [10,15], rest: 90 },
     { n: "Cable Fly (Low to High)", sets: 3, reps: [12,15], rest: 60 },
@@ -44,7 +44,7 @@ const CUSTOM_DAY = { name: "Custom", detail: "Your pick of lifts", exercises: []
 
 /* The most rest a lift ever gets, in seconds. The timer, the program editor, setup styles and coach
    changes all stop here, and a saved program over it is brought down when it loads. */
-export const MAX_REST = { "Incline Barbell / Smith Press": 150 };
+export const MAX_REST = { "Incline Smith Press": 150, "Incline Barbell Press": 150 };
 export const capRest = (n, sec) => (MAX_REST[n] != null && sec > MAX_REST[n] ? MAX_REST[n] : sec);
 /** `program` with every lift's rest within its MAX_REST (the same object when nothing was over). */
 function capRests(program) {
@@ -76,6 +76,30 @@ function capAllReps(program) {
   return Object.fromEntries(Object.entries(program).map(([day, p]) => [day,
     p.exercises?.some(repsOver) ? { ...p, exercises: p.exercises.map(capRange) } : p]));
 }
+
+/* Lifts renamed since they were first logged. Saved data still holding an old name (sessions, drafts,
+   the program, pinned charts) reads as the new one: see renameLifts. "Incline Barbell / Smith Press" was
+   one entry for two lifts; everything logged under it was done on the Smith machine. */
+export const RENAMED = { "Incline Barbell / Smith Press": "Incline Smith Press" };
+const RENAME_RE = new RegExp(Object.keys(RENAMED).map((k) => JSON.stringify(k).replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")).join("|"), "g");
+/** Account data with every old lift name swapped for its new one (the same object when there's none).
+    Only whole names match: a key or a value that is exactly the old name, never a mention inside a note. */
+export function renameLifts(data) {
+  if (!data) return data;
+  const raw = JSON.stringify(data);
+  if (!RENAME_RE.test(raw)) return data;
+  RENAME_RE.lastIndex = 0;
+  return JSON.parse(raw.replace(RENAME_RE, (m) => JSON.stringify(RENAMED[JSON.parse(m)])));
+}
+
+/* Equipment variants of one lift: they share a slot in the program but keep separate history, since
+   30 lb on a Smith machine isn't 30 lb on a barbell. The workout card's toggle picks today's; the
+   program holds whichever the lift was set up with, and a new workout starts on the one used last. */
+export const VARIANTS = [
+  [{ label: "Barbell", n: "Incline Barbell Press" }, { label: "Smith", n: "Incline Smith Press" }],
+];
+/** The variant group a lift belongs to ([{ label, n }]), or null. */
+export const variantsOf = (n) => VARIANTS.find((g) => g.some((v) => v.n === n)) || null;
 
 /** Normalises a saved program: current cues, rests and rep ranges within their max, and the custom day present. */
 export const normalizeProgram = (p) => { const q = capAllReps(capRests(refreshCues(p))); return q[CUSTOM] ? q : { ...q, [CUSTOM]: CUSTOM_DAY }; };
@@ -118,6 +142,8 @@ export const cardioLibrary = () => LIBRARY.filter((e) => e.kind === "cardio");
 const BASE_LIBRARY = [
   // Chest
   { n: "Flat Barbell Bench Press", g: "Chest", sets: 4, reps: [6,10], rest: 120 },
+  { n: "Incline Smith Press", g: "Chest", sets: 4, reps: [6,10], rest: 150 },
+  { n: "Incline Barbell Press", g: "Chest", sets: 4, reps: [6,10], rest: 150 },
   { n: "Incline DB Press", g: "Chest", sets: 3, reps: [8,12], rest: 90 },
   { n: "Decline Press", g: "Chest", sets: 3, reps: [8,12], rest: 90 },
   { n: "Cable Fly (High to Low)", g: "Chest", sets: 3, reps: [12,15], rest: 60 },

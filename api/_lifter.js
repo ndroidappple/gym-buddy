@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { reviewKey, REVIEW_PREFIX } from "../src/lib/weekReview.js";
+import { renameLifts } from "../src/data/program.js";
 
 /* Who's asking, for the AI-app endpoints (api/mcp.js, api/tools.js): turns the request's
    Authorization header into a `source` that reads one lifter's log. Two kinds of credential work,
@@ -58,7 +59,7 @@ function tokenSource(sb, user) {
   };
   return {
     user: { name: user.user_metadata?.first_name || null },
-    account: () => (account ??= kv(ACCOUNT_KEY)),
+    account: () => (account ??= kv(ACCOUNT_KEY).then(renameLifts)),
     review: (weekEnd) => kv(reviewKey(weekEnd)),
     async latestReviewKey() {
       // Keys are week-review:YYYY-MM-DD, so the last one alphabetically is the latest week.
@@ -90,7 +91,7 @@ function keySource(sb, key, who) {
   };
   return {
     user: { name: who.name || null },
-    account: () => (account ??= call("api_kv", { p_kv_key: ACCOUNT_KEY }).then(parse)),
+    account: () => (account ??= call("api_kv", { p_kv_key: ACCOUNT_KEY }).then(parse).then(renameLifts)),
     review: (weekEnd) => call("api_kv", { p_kv_key: reviewKey(weekEnd) }).then(parse),
     latestReviewKey: () => call("api_latest_review_key", {}),
     async food(start, end) {

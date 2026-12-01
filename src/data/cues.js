@@ -2,7 +2,8 @@
    Shown on the exercise card mid-set; users can override any cue in the program editor. */
 export const CUES = {
   // Chest
-  "Incline Barbell / Smith Press": "Feel your upper chest lift the bar, not your front delts.",
+  "Incline Smith Press": "Feel your upper chest lift the bar, not your front delts.",
+  "Incline Barbell Press": "Feel your upper chest lift the bar, not your front delts.",
   "Flat DB Press": "Press your elbows toward each other and feel your chest squeeze at the top.",
   "Machine Pec Dec": "Bring your elbows together and feel your chest squeeze hard in the middle.",
   "Cable Fly (Low to High)": "Scoop upward and feel your upper chest pull your hands together.",
@@ -103,7 +104,7 @@ export const CUES = {
 /* The previous default cues. A saved program whose cue still matches one of these was never
    customised, so it gets the new feel cue; anything the lifter wrote themselves is kept. */
 export const LEGACY_CUES = {
-  "Incline Barbell / Smith Press": "Lead with upper chest, not shoulders. 3 sec down.",
+  "Incline Smith Press": "Lead with upper chest, not shoulders. 3 sec down.",
   "Flat DB Press": "Slow eccentric. Squeeze at top like touching elbows together.",
   "Machine Pec Dec": "Your best MMC lift. Elbows at shoulder height. Squeeze 1 sec at centre.",
   "Cable Fly (Low to High)": "Hug a barrel. Arc upward, squeeze knuckles at top.",
