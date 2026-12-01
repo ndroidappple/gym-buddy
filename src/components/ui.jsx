@@ -151,7 +151,7 @@ function useExitCopy(wrap) {
    `headOnly` (chats): only the grab bar and header drag. A swipe down through a conversation is
    reading back or putting the keyboard away, and closing it by accident loses your place. */
 const DRAG_START = 8, DRAG_CLOSE = 140, FLICK = 0.5; // px, px, px/ms
-function useDragToClose(sheetRef, wrapRef, close, headOnly) {
+function useDragToClose(sheetRef, wrapRef, close, headOnly, expand = { current: null }) {
   useEffect(() => {
     const sheet = sheetRef.current, wrap = wrapRef.current;
     const scrim = wrap?.querySelector(".sheet-scrim");
@@ -179,6 +179,8 @@ function useDragToClose(sheetRef, wrapRef, close, headOnly) {
       if (g.on === null) {
         const dx = p.clientX - g.x, dy = p.clientY - g.y;
         if (Math.hypot(dx, dy) < DRAG_START) return;
+        // Up, on a sheet open half way: it opens the rest of the way instead.
+        if (dy < 0 && -dy > Math.abs(dx) && expand.current) { expand.current(); g.on = false; return; }
         g.on = dy > 0 && dy > Math.abs(dx);
         if (!g.on) return;
         g.y += DRAG_START; // the dead zone doesn't count, so the sheet doesn't jump when it starts following
@@ -223,19 +225,24 @@ export const SHEET_OPEN = "gymbuddy-sheet-open";
 /** `lead`: something shown before the title in the header, e.g. a chat's coach; `actions`: buttons
     before the close button. `focusField`: false
     keeps the keyboard down on open (a chat you open to read), instead of focusing the first field.
-    `dragFromHead`: closes by dragging the grab bar or header only, not the content (chats). */
+    `dragFromHead`: closes by dragging the grab bar or header only, not the content (chats).
+    `detent`: opens half way, over a screen that stays in view (a lift's history mid-workout); dragging
+    it up, scrolling, tapping the grab bar or tabbing into it opens the rest of the way. */
 /* Open sheets, newest last. Sheets can stack (Add food over the alcohol sheet, renaming a saved food
    inside Add food): only the top one answers Escape, and the page behind stays locked until the last closes. */
 const openSheets = [];
 
-export function Sheet({ title, sub, lead, actions, onClose, children, labelledBy = "sheet-title", className = "", focusField = true, dragFromHead = false }) {
+export function Sheet({ title, sub, lead, actions, onClose, children, labelledBy = "sheet-title", className = "", focusField = true, dragFromHead = false, detent = false }) {
   const ref = useRef(null);
   const wrap = useRef(null);
   useVisibleViewport(wrap);
   useExitCopy(wrap);
   const close = useRef(onClose);
   close.current = onClose;
-  useDragToClose(ref, wrap, close, dragFromHead);
+  const [expanded, setExpanded] = useState(!detent);
+  const expand = useRef(null);
+  expand.current = expanded ? null : () => setExpanded(true);
+  useDragToClose(ref, wrap, close, dragFromHead, expand);
   useEffect(() => {
     const prev = document.activeElement;
     const first = focusField ? ref.current?.querySelector("input, textarea") : null;
@@ -269,8 +276,11 @@ export function Sheet({ title, sub, lead, actions, onClose, children, labelledBy
   return createPortal((
     <div className="sheet-wrap" ref={wrap} onClick={onClose}>
       <div className="sheet-scrim" aria-hidden="true" />
-      <div className={"sheet " + className} role="dialog" aria-modal="true" aria-labelledby={labelledBy} ref={ref} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-grab" aria-hidden="true" />
+      <div className={"sheet " + className + (detent ? " sheet-detent" + (expanded ? " expanded" : "") : "")} role="dialog" aria-modal="true" aria-labelledby={labelledBy} ref={ref} tabIndex={-1}
+        onClick={(e) => e.stopPropagation()} onWheel={expanded ? undefined : (e) => { if (e.deltaY > 0) setExpanded(true); }}
+        onFocus={expanded ? undefined : (e) => { if (e.target.closest(".sheet-body")) setExpanded(true); }}>
+        {expanded ? <div className="sheet-grab" aria-hidden="true" />
+          : <button type="button" className="sheet-grab-btn" onClick={() => setExpanded(true)} aria-label="Show all"><span className="sheet-grab" aria-hidden="true" /></button>}
         <div className="sheet-head">
           {lead}
           <div style={{ flex: 1, minWidth: 0 }}>

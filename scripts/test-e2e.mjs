@@ -793,6 +793,84 @@ test("week in review chip: the rainbow rim turns while it's new", async ({ page 
   check("the gradient turns", a !== b, `${a} -> ${b}`);
 }, account());
 
+// Incline press logged before Barbell and Smith were split: one name for both, all of it on the Smith.
+const OLD_INCLINE = "Incline Barbell / Smith Press";
+const inclineHistory = account({ sessions: [[-20, [[25, 10], [25, 8], [25, 7]]], [-13, [[30, 9], [30, 7], [30, 6]]], [-6, [[30, 11], [30, 7], [30, 5]]]]
+  .map(([d, sets], i) => workout(`inc${i}`, "push", day(d), { [OLD_INCLINE]: sets })) });
+/** Push today, its first lift open; logs set 1 as `w` × `r` and answers "Not now" to rest alerts. */
+async function logInclineSet(page, w, r) {
+  await page.goto(new URL("#/session/push", page.url()).href);
+  await page.getByRole("spinbutton", { name: /^Weight/ }).fill(String(w));
+  await page.getByRole("spinbutton", { name: /^Reps/ }).fill(String(r));
+  await page.getByRole("button", { name: "Log set" }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
+}
+
+test("workout: the old incline history reads as Smith, and its history opens half way over the rest timer", async ({ page }) => {
+  await logInclineSet(page, 30, 8);
+  check("the lift is the Smith press, picked", await page.getByRole("group", { name: "Equipment today" }).getByRole("button", { name: "Smith", pressed: true }).count() === 1);
+  check("last time comes from the old name's history", await page.getByRole("button", { name: /^Last time 30 by 7\. Open Incline Smith Press history/ }).count() === 1);
+  await page.getByRole("button", { name: "Incline Smith Press history", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Incline Smith Press" });
+  await sheet.waitFor();
+  check("every past session is in it", await sheet.getByText("3 sessions", { exact: false }).count() === 1);
+  check("today's set is the top row", await sheet.getByRole("row", { name: /^Today/ }).getByRole("cell", { name: /^30×8, down/ }).count() === 1);
+  check("Barbell has none", await sheet.getByRole("button", { name: "Barbell, 0 sessions" }).count() === 1);
+  const half = (await sheet.boundingBox()).height;
+  check("it opens half way", half < page.viewportSize().height * 0.7, `height ${half}`);
+  check("the rest timer stays on top, in reach", await page.getByRole("button", { name: "Skip", exact: true }).isVisible());
+  await page.getByRole("button", { name: "Skip", exact: true }).click({ trial: true }); // not covered by the sheet
+  await sheet.getByRole("button", { name: "Show all" }).click();
+  await until(async () => (await sheet.boundingBox()).height > half + 100);
+  await sheet.getByRole("button", { name: /^Full history/ }).waitFor();
+}, inclineHistory);
+
+test("workout: Barbell on the card takes the logged set with it and keeps its own history", async ({ page, backend }) => {
+  await logInclineSet(page, 30, 8);
+  await page.getByRole("group", { name: "Equipment today" }).getByRole("button", { name: "Barbell" }).click();
+  await page.getByRole("heading", { name: "Incline Barbell Press" }).or(page.getByText("Incline Barbell Press", { exact: true })).first().waitFor();
+  check("barbell has no history to go on", await page.getByText("First time logging this one.", { exact: false }).count() === 1);
+  check("the next set starts at the weight just used", await page.getByRole("spinbutton", { name: /^Weight/ }).inputValue() === "30");
+  await page.getByRole("button", { name: /^Finish/ }).click();
+  check("saved under the barbell press, nothing under the old name or the Smith", await until(async () => {
+    const s = (await savedSessions(backend)).find((x) => !x.id.startsWith("inc"));
+    return s && JSON.stringify(s.sets["Incline Barbell Press"]) === JSON.stringify([{ w: 30, r: 8, t: s.sets["Incline Barbell Press"]?.[0]?.t }]) && !s.sets["Incline Smith Press"];
+  }));
+  check("the old name is gone from the account", !backend.tables.storage_kv[0].value.includes(OLD_INCLINE));
+}, inclineHistory);
+
+/** The account with a workout in progress for `dayKey`, last touched `hoursAgo`, with `done` sets logged. */
+function withDraft(dayKey, hoursAgo, done = 2) {
+  const seed = account({ sessions: [workout("p1", "push", day(-4), { "Flat DB Press": [[60, 10]] })] });
+  const kv = seed.tables.storage_kv[0];
+  const rec = JSON.parse(kv.value);
+  rec.drafts = { [dayKey]: { date: day(-Math.floor(hoursAgo / 24)), updatedAt: Date.now() - hoursAgo * 3600e3,
+    grid: { "Leg Press (Heavy)": Array.from({ length: 4 }, (_, i) => ({ w: "200", r: "10", rir: "", done: i < done })) } } };
+  kv.value = JSON.stringify(rec);
+  return seed;
+}
+
+test("today: a workout left unfinished for days stops leading, and Discard clears it", async ({ page, backend }) => {
+  const hero = page.locator(".hero-card");
+  await hero.waitFor();
+  check("the card is the day up next, not the old workout", await hero.getByRole("link", { name: "Start lifting" }).count() === 1);
+  const line = page.locator(".up-next").filter({ hasText: "Legs isn't finished" });
+  check("the old workout is a line of its own", await line.getByText("2 sets logged", { exact: false }).count() === 1);
+  await line.getByRole("button", { name: "Discard" }).click();
+  await page.getByText("Session discarded").waitFor();
+  check("gone from the screen", await page.getByText("Legs isn't finished").count() === 0);
+  check("gone from the account", await until(async () => !Object.keys(savedState(backend).drafts || {}).length));
+}, withDraft("legs", 72));
+
+test("today: a workout in progress leads, with a quiet Discard under Resume", async ({ page, backend }) => {
+  const hero = page.locator(".hero-card");
+  await hero.getByRole("link", { name: "Resume Legs" }).waitFor();
+  await hero.getByRole("button", { name: "Discard" }).click();
+  await page.getByText("Session discarded").waitFor();
+  await hero.getByRole("link", { name: "Start lifting" }).waitFor();
+  check("gone from the account", await until(async () => !Object.keys(savedState(backend).drafts || {}).length));
+}, withDraft("legs", 1));
+
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();
 const browser = await launch();

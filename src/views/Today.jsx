@@ -19,9 +19,14 @@ import { ReviewChip } from "../components/WeekReviewIntro.jsx";
 import { collapse } from "../lib/motion.js";
 import { byDateDesc, bestSet, fmtW, num, shortDate, weekDates, today, nextDayAfter, bodyweightSeries, daysBetween, plural, readyToIncrease, nextGoal, fmtGoal, sessionSetCount, countRecords } from "../lib/util.js";
 
-export default function Today({ name, sessions, program, drafts, weighins, prefs, go, onWeighin, foodToday, food, notify, well, review, head, recovery, outside = [], outsideOps }) {
+/* A workout untouched this long stops leading Today (the same 12 hours after which Session treats
+   picking it back up as a new start). It's still kept, on a line of its own, until it's finished or discarded. */
+const STALE_DRAFT = 12 * 3600e3;
+
+export default function Today({ name, sessions, program, drafts, weighins, prefs, go, onWeighin, foodToday, food, notify, well, review, head, recovery, outside = [], outsideOps, onDiscardDraft }) {
   const sorted = useMemo(() => [...sessions].sort(byDateDesc), [sessions]);
-  const draftDay = [...activeDays(program), CUSTOM].find((d) => drafts[d]);
+  const fresh = (d) => drafts[d] && Date.now() - (drafts[d].updatedAt || 0) < STALE_DRAFT;
+  const draftDay = [...activeDays(program), CUSTOM].find(fresh);
   const t = today();
   const [pick, setPick] = useState(loadPick);
   const [choosing, setChoosing] = useState(false);
@@ -55,7 +60,10 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
   const weigh = useWeighIn(sessions, weighins, prefs?.phase);
   const lastDone = (d) => { const last = sorted.find((s) => s.day === d); return last ? `last done ${shortDate(last.date)}` : "not done yet"; };
 
-  const setsLogged = draft ? Object.values(draft.grid || {}).reduce((a, rows) => a + rows.filter((r) => r.done).length, 0) : 0;
+  const loggedIn = (dr) => Object.values(dr?.grid || {}).reduce((a, rows) => a + rows.filter((r) => r.done).length, 0);
+  const setsLogged = loggedIn(draft);
+  // An old workout never finished, for another day than the card's: kept out of the way, not in charge.
+  const staleDay = [...activeDays(program), CUSTOM].find((d) => d !== day && drafts[d] && !fresh(d));
   const plannedSets = p.exercises.reduce((a, e) => a + e.sets, 0);
   const crew = useMemo(() => coachesFor(p.exercises.map((e) => e.n)), [p]);
   const daysOff = sorted[0] ? daysBetween(sorted[0].date, t) : null;
@@ -168,7 +176,19 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
             </>
           )}
           <a className="btn hero-cta" data-help="start" href={href("session", day)}>{draft ? `Resume ${p.name}` : "Start lifting"}</a>
+          {/* The exception, asked quietly: most workouts in progress get finished. Undo is in the toast. */}
+          {draft && <p className="hero-quiet">Not finishing it? <button type="button" onClick={() => onDiscardDraft(day)}>Discard</button></p>}
         </section>
+        )}
+
+        {staleDay && (
+          <div className="card up-next" data-day={staleDay}>
+            <span className="dot" aria-hidden="true" />
+            <span className="name">{staleDay === CUSTOM ? "Custom workout" : program[staleDay].name} isn't finished
+              <span className="sub">{drafts[staleDay].date ? `${shortDate(drafts[staleDay].date)} · ` : ""}{plural(loggedIn(drafts[staleDay]), "set")} logged</span></span>
+            <button type="button" className="pill" onClick={() => onDiscardDraft(staleDay)}>Discard</button>
+            <a className="pill up-next-go" href={href("session", staleDay)}>Resume</a>
+          </div>
         )}
 
         {done && (

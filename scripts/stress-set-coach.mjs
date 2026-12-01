@@ -150,7 +150,7 @@ for (let t = 0; t < RUNS; t++) {
 
 /* Incline's rest never goes past 2:30: the coach's advice after a rep cliff, a saved program, a coach's change. */
 {
-  const ex = { n: "Incline Barbell / Smith Press", sets: 4, reps: [6, 10] };
+  const ex = { n: "Incline Smith Press", sets: 4, reps: [6, 10] };
   const out = nextSetAdvice({ ex, done: [{ w: 30, r: 10 }, { w: 30, r: 6 }], asked: { w: 30, r: 9 }, left: 2, history: [[{ w: 30, r: 9 }]], best: e1rm(30, 9) });
   if (!/rest the full 2:30/.test(out.line) || /2–3 min/.test(out.line)) bad("incline cliff", "rest advice past Incline's 2:30 max", { done: [], asked: null, left: 2 }, out);
   const bench = nextSetAdvice({ ex: LIFTS.bench, done: [{ w: 135, r: 10 }, { w: 135, r: 6 }], asked: { w: 135, r: 9 }, left: 2, history: [[{ w: 135, r: 9 }]], best: e1rm(135, 9) });

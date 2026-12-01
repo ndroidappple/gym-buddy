@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from "react";
-import { ChevronLeft, Check, Plus, Minus, Trash2, Bell, BellOff, Play } from "lucide-react";
+import { ChevronLeft, Check, Plus, Minus, Trash2, Bell, BellOff, Play, History } from "lucide-react";
 import { BorderBeam } from "border-beam";
 import { fmtSet, uid, e1rm, fmtW, today, shortDate, mmss, byDateDesc, priorSessions, allTimeBest, bestSet, vibrate, readyToIncrease, nextGoal, workingSet, fmtGoal, weightStep, bodyweightSeries, daysBetween, setChange, lifting, num } from "../lib/util.js";
 import { readiness, lowLine } from "../lib/recovery.js";
@@ -19,7 +19,8 @@ import { anchorOf, doInstead, swapsFor } from "../lib/busy.js";
 import { loadParts, partsIn, learnK, adjustedSeries } from "../lib/fatigue.js";
 import BusySheet from "../components/BusySheet.jsx";
 import { COACHES, coachFor } from "../data/coaches.js";
-import { isCardio, specLine, allDays, capRest } from "../data/program.js";
+import { isCardio, specLine, allDays, capRest, variantsOf } from "../data/program.js";
+import LiftHistory from "../components/LiftHistory.jsx";
 import { href } from "../lib/router.js";
 
 const hasVal = (v) => v !== "" && v != null;
@@ -35,6 +36,9 @@ export default function Session({ day, existing, draft, preview, sessions, progr
   // Machine busy: lifts put off until later (shown last), and lifts swapped for another today ({ orig: swap }).
   const [later, setLater] = useState(() => draft?.later || []);
   const [swaps, setSwaps] = useState(() => draft?.swaps || {});
+  // Barbell or Smith (see VARIANTS): the variant picked today for a lift that has them, { programName: pickedName }.
+  const [variant, setVariant] = useState(() => draft?.variant || {});
+  const [history, setHistory] = useState(null); // the lift whose history sheet is open
   // The order lifts were actually done in: [{ n, at }] as each lift's first set is logged.
   const [order, setOrder] = useState(() => draft?.order || existing?.order || []);
   const [busy, setBusy] = useState(null); // the lift whose machine is taken, while its sheet is open
@@ -98,14 +102,32 @@ export default function Session({ day, existing, draft, preview, sessions, progr
   // Bodyweight counts in the load for pull-ups and dips: today's entry, else the latest on record.
   const bodyweight = useMemo(() => (bw !== "" && +bw > 0 ? +bw : bodyweightSeries(sessions, weighins).at(-1)?.bw || 180), [bw, sessions, weighins]);
 
+  /* A lift with variants is logged as the one picked today; before it's picked, the one this session
+     already holds (editing a past workout), else the one done most recently, else the program's. */
+  const variantFor = useCallback((n) => {
+    const group = variantsOf(n);
+    if (!group) return n;
+    if (variant[n]) return variant[n];
+    const inExisting = group.find((v) => existing?.sets?.[v.n]);
+    if (inExisting) return inExisting.n;
+    const recent = before.find((s) => group.some((v) => s.sets[v.n]?.length));
+    return recent ? group.find((v) => recent.sets[v.n]?.length).n : n;
+  }, [variant, existing, before]);
+
   const exercises = useMemo(() => {
-    const list = [...dayProgram.exercises, ...extras.map((e) => ({ ...e, today: true }))];
+    const planned = dayProgram.exercises.map((e) => {
+      const group = variantsOf(e.n);
+      if (!group) return e;
+      const n = variantFor(e.n);
+      return { ...e, n, variants: group, slot: e.n };
+    });
+    const list = [...planned, ...extras.map((e) => ({ ...e, today: true }))];
     const known = new Set(list.map((e) => e.n));
     Object.keys(existing?.sets || {}).forEach((n) => {
       if (!known.has(n)) list.push({ n, sets: existing.sets[n].length, reps: [8, 12], rest: 90, cue: "", orphan: true });
     });
     return list;
-  }, [dayProgram, extras, existing]);
+  }, [dayProgram, extras, existing, variantFor]);
 
   const buildRows = useCallback((ex) => {
     const prev = existing?.sets?.[ex.n];
@@ -265,11 +287,11 @@ export default function Session({ day, existing, draft, preview, sessions, progr
         const sets = collectSets();
         if (Object.keys(sets).length) onUpdate({ ...existing, date, bw: bw !== "" ? parseFloat(bw) : null, note: note.trim() || null, sets });
       } else {
-        onSaveDraft(day, { grid, date, datePicked, restart: restart.current, bw, note, extras, skipped, timer, startedAt, advice, later, swaps, order });
+        onSaveDraft(day, { grid, date, datePicked, restart: restart.current, bw, note, extras, skipped, timer, startedAt, advice, later, swaps, order, variant });
       }
     }, 500);
     return () => clearTimeout(t);
-  }, [grid, date, datePicked, bw, note, extras, skipped, timer, startedAt, advice, later, swaps, order]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [grid, date, datePicked, bw, note, extras, skipped, timer, startedAt, advice, later, swaps, order, variant]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── rest alerts: a push when rest is over, sent by the server so it arrives with the phone locked ──
      Scheduled when rest starts, moved by +15/−15, cancelled by Skip, Finish or Discard, and not sent
@@ -475,6 +497,28 @@ export default function Session({ day, existing, draft, preview, sessions, progr
     notify(`${n} removed`, () => { setExtras((xs) => [...xs, ex]); setGrid((g) => ({ ...g, [n]: rows })); });
   };
 
+  /* Barbell ↔ Smith on the card. Sets already logged were done on the one picked now, so they move
+     with it; the sets still to do start from that variant's own last time. */
+  const pickVariant = (ex, to) => {
+    if (to === ex.n) return;
+    const from = ex.n;
+    const fresh = buildRows({ ...ex, n: to });
+    const rows = grid[from] || [];
+    // With nothing logged on it before, the sets to do start at the weight just used (as after any logged set).
+    const lastW = [...rows].reverse().find((r) => r.done && hasVal(r.w))?.w;
+    const moved = [...rows.map((r, i) => (r.done ? r : fresh[i] || { ...r, w: "", r: "", asked: null, touched: false })), ...fresh.slice(rows.length)]
+      .map((r) => (!r.done && !hasVal(r.w) && lastW ? { ...r, w: lastW } : r));
+    const rename = (n) => (n === from ? to : n);
+    setGrid((g) => { const c = { ...g, [to]: moved }; delete c[from]; return c; });
+    setVariant((v) => ({ ...v, [ex.slot]: to }));
+    setAdvice((a) => { const c = { ...a }; delete c[from]; return c; });
+    setOrder((o) => o.map((x) => ({ ...x, n: rename(x.n) })));
+    setLater((l) => l.map(rename));
+    setSkipped((sk) => sk.map(rename));
+    setFocus(to);
+    setActiveIdx(null);
+  };
+
   const finish = () => {
     const sets = collectSets();
     if (!Object.keys(sets).length) return;
@@ -544,7 +588,8 @@ export default function Session({ day, existing, draft, preview, sessions, progr
                 onHint={() => notify("Hold a set to edit it, or swipe left to delete it.")}
                 onSkip={ex.today ? () => removeExtra(ex.n) : ex.orphan ? null : () => skip(ex.n)} skipLabel={ex.today ? "Remove" : "Skip today"}
                 onBusy={existing || !isPending(ex.n) ? null : () => setBusy(ex.n)}
-                showRir={prefs.rir} onAsk={() => setChat({ coach: coachFor(ex.n), exercise: ex.n })} onCollapse={() => setFocus(null)} />
+                showRir={prefs.rir} onAsk={() => setChat({ coach: coachFor(ex.n), exercise: ex.n })} onCollapse={() => setFocus(null)}
+                onVariant={preview ? null : (to) => pickVariant(ex, to)} onHistory={isCardio(ex.n) ? null : () => setHistory(ex.n)} />
             );
           }
           return <Collapsed key={ex.n} ex={ex} rows={rows} goal={goal} bump={bump} call={call} later={later.includes(ex.n) && isPending(ex.n)} swappedTo={swaps[ex.n]} skipped={skipped.includes(ex.n)} justClosed={closed.current === ex.n}
@@ -588,7 +633,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
       {finishShown && <FinishDock sets={finishShown} onFinish={finish} leaving={finishLeaving} after={restLeaving} />}
       {/* The one-time "lock-screen alerts?" ask is a row inside the rest bar: it used to float over the set
           card and cover the next Log set (audit 2026-11-28, P-05). */}
-      {restShown && <RestDock timer={restShown} setTimer={setTimer} alertSet={alertSet} leaving={restLeaving} onOpen={() => setRestOpen(true)}
+      {restShown && <RestDock timer={restShown} setTimer={setTimer} alertSet={alertSet} leaving={restLeaving} onOpen={() => setRestOpen(true)} raised={!!history}
         ask={askShown && !askLeaving ? { yes: turnOnAlerts, no: skipAlerts } : null} />}
       {restOpen && timer && !allDone && (
         <RestFull day={day} timer={timer} setTimer={setTimer} ex={restEx} row={restRows[restIdx]} idx={restIdx}
@@ -623,6 +668,13 @@ export default function Session({ day, existing, draft, preview, sessions, progr
           swaps={swapsFor(busy, { program, sessions, exclude: exercises.map((e) => e.n), limit: 4 })}
           onDoNow={(n) => busyDoNow(busy, n)} onSwap={(sw) => busySwap(busy, sw)} onLater={() => busyLater(busy)} onClose={() => setBusy(null)} />
       )}
+      {history && (() => {
+        const ex = exercises.find((e) => e.n === history);
+        if (!ex) return null;
+        return <LiftHistory day={day} ex={ex} sessions={before} today={grid[ex.n] || []} docked={!!restShown && !allDone}
+          onAsk={() => { setHistory(null); setChat({ coach: coachFor(ex.n), exercise: ex.n }); }}
+          onFull={(n) => { setHistory(null); go(href("lift", n)); }} onClose={() => setHistory(null)} />;
+      })()}
       {chat && <CoachChat key={`${chat.coach}|${chat.exercise}`} coach={chat.coach} exercise={chat.exercise} sessions={sessions} program={program} weighins={weighins} profile={prefs.profile} phase={prefs.phase} nutrition={nutrition}
         head={head} notes={coachNotes} recovery={recovery} live={liveContext(exercises, grid, advice, chat.exercise)} onProgramChange={onProgramChange} onClose={() => setChat(null)} />}
       {sheet === "delete" && (
@@ -702,7 +754,7 @@ function SetRing({ done, total, skipped }) {
   );
 }
 
-function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, onHint, bump, call, opening, refSets, activeIdx, flash, mood, onAsk, onEdit, onLog, onPick, onReopen, onAddSet, onRemoveSet, onSkip, skipLabel, onBusy, onCollapse }) {
+function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, onHint, bump, call, opening, refSets, activeIdx, flash, mood, onAsk, onEdit, onLog, onPick, onReopen, onAddSet, onRemoveSet, onSkip, skipLabel, onBusy, onCollapse, onVariant, onHistory }) {
   const id = coachFor(ex.n);
   const coach = COACHES[id];
   // Calm moods read the form cue; reactions say their own line. Until the first set is logged,
@@ -731,7 +783,7 @@ function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, on
       {/* One row: the coach, their line (the bubble's tail points at them), and Ask. Kept tight so
           the whole card fits on a phone screen mid-set. */}
       <div className="ex-coach" style={{ "--c": coach.color }}>
-        <Coach id={id} mood={mood} size={52} />
+        <Coach id={id} mood={mood} size={46} />
         {/* The whole bubble is a big target for asking; the Ask button stays the keyboard path. */}
         <button type="button" className="coach-bubble bubble-btn" tabIndex={-1} onClick={onAsk}><span aria-live="polite">{line}</span></button>
         <button className="ask-btn compact" onClick={onAsk} aria-label={`Ask ${coach.name}, your ${coach.group.toLowerCase()} coach`}>
@@ -741,18 +793,27 @@ function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, on
       <div className="ex-head">
         <button style={{ flex: 1, textAlign: "left", minWidth: 0 }} onClick={onCollapse} aria-label={`${ex.n}, collapse`}>
           <div className="ex-name">{ex.n}<Tag ex={ex} />{ex.orphan && <span className="ex-tag">off program</span>}</div>
-          <div className="ex-spec">{specLine(ex)}</div>
+          {!ex.variants && <div className="ex-spec">{specLine(ex)}</div>}
         </button>
+        {/* Today's numbers are already in the coach's line and filled into the set, so the head keeps a
+            way into this lift's history instead of saying them a third time. Cardio keeps its last entry. */}
         {cardio
           ? lastEntry && <span className="target" title={`Last time, ${shortDate(targetDate)}`}>Last · {fmtSet(lastEntry)}</span>
-          : started && call?.w != null ? <span className={"target" + (call.kind === "up" ? " up" : "")}>Next · {fmtW(call.w)} × {call.r}</span>
-          : started && call?.kind === "done" ? null
-          : ex.next?.w ? <span className="target" title="From your coach's walkthrough">Start · {fmtW(ex.next.w)} lb</span>
-          : bump ? <span className="target up" title={`All ${bump.sets} sets hit ${bump.reps} on ${shortDate(targetDate)}`}>Go up · {fmtW(bump.to)} lb</span>
-          : goal && <span className="target" title={`Best set on ${shortDate(targetDate)}: ${fmtW(target.w)} × ${target.r}`}>{goal.match ? "Match" : "Try"} {fmtGoal(goal)}</span>}
+          : onHistory && <button type="button" className="pill hist-pill" onClick={onHistory} aria-label={`${ex.n} history`}><History size={16} strokeWidth={2.6} aria-hidden="true" />History</button>}
       </div>
+      {ex.variants && (
+        <div className="ex-spec-row">
+          <div className="ex-spec">{specLine(ex)}</div>
+          {/* Which one today: each keeps its own history, so last time and the coach's numbers follow the pick. */}
+          <div className="vseg" role="group" aria-label="Equipment today">
+            {ex.variants.map((v) => <button key={v.n} type="button" aria-pressed={v.n === ex.n} disabled={!onVariant} onClick={() => onVariant?.(v.n)}>{v.label}</button>)}
+          </div>
+        </div>
+      )}
       {!(cardio ? lastEntry : target) && <p className="target-none">First time logging this one. Today sets the baseline.</p>}
-      {showCue && <p className="ex-cue"><b>Cue</b> {ex.cue}</p>}
+      {/* Read in full before the first set; after that it's one line (tap for all of it). The rest
+          screen shows it whole between sets. */}
+      {showCue && <Cue text={ex.cue} short={started} />}
 
       <div>
         {rows.map((r, i) => {
@@ -786,7 +847,7 @@ function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, on
           }
           if (i === activeIdx) {
             return <ActiveSet key={i} i={i} ex={ex} showRir={showRir} row={r} last={refSets[i]} canRemove={rows.length > 1}
-              onEdit={(patch) => onEdit(i, patch)} onLog={() => onLog(i)} onRemove={() => onRemoveSet(i)} />;
+              onEdit={(patch) => onEdit(i, patch)} onLog={() => onLog(i)} onRemove={() => onRemoveSet(i)} onHistory={onHistory} />;
           }
           return (
             <Pending key={i} className="pending-row" {...(preview ? {} : { onClick: () => onPick(i), "aria-label": `${cardio ? "Entry" : "Set"} ${i + 1}, not logged. Tap to enter.` })}>
@@ -806,6 +867,13 @@ function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, on
       </div>}
     </section>
   );
+}
+
+/** The form cue: whole, or once the lift has started, one line that opens to the whole thing. */
+function Cue({ text, short }) {
+  const [open, setOpen] = useState(false);
+  if (!short || open) return <p className="ex-cue"><b>Cue</b> {text}</p>;
+  return <button type="button" className="ex-cue ex-cue-short" onClick={() => setOpen(true)} aria-label={`Cue: ${text}`}><b>Cue</b> {text}</button>;
 }
 
 function CardioSet({ i, ex, row, last, canRemove, onEdit, onLog, onRemove }) {
@@ -836,7 +904,7 @@ function CardioSet({ i, ex, row, last, canRemove, onEdit, onLog, onRemove }) {
    leaves focus alone, so touch users get no ring and no scroll jump. */
 let refocusLog = false;
 
-function ActiveSet({ i, ex, showRir, row, last, canRemove, onEdit, onLog, onRemove }) {
+function ActiveSet({ i, ex, showRir, row, last, canRemove, onEdit, onLog, onRemove, onHistory }) {
   const step = weightStep(ex.n);
   const logBtn = useRef(null);
   useEffect(() => { if (refocusLog) { refocusLog = false; logBtn.current?.focus(); } }, []);
@@ -852,7 +920,10 @@ function ActiveSet({ i, ex, showRir, row, last, canRemove, onEdit, onLog, onRemo
     <div className="active-set">
       <div className="set-head">
         <span>Set {i + 1}</span><span className="spacer" />
-        {last && <span className="lbl">last time {fmtW(last.w)} × {last.r}</span>}
+        {/* "What did I do last time?" leads straight into the rest of the history. */}
+        {last && (onHistory
+          ? <button type="button" className="lbl last-link" onClick={onHistory} aria-label={`Last time ${fmtW(last.w)} by ${last.r}. Open ${ex.n} history`}>last time {fmtW(last.w)} × {last.r}</button>
+          : <span className="lbl">last time {fmtW(last.w)} × {last.r}</span>)}
         {canRemove && <button className="set-remove" onClick={onRemove} aria-label="Remove this set"><Trash2 size={16} strokeWidth={2.4} /></button>}
       </div>
       <div className="steppers">
@@ -1024,7 +1095,7 @@ function revealActiveSet(smooth) {
   if (Math.abs(dy) > 2) scrollTo({ top: scrollY + dy, behavior: smooth ? "smooth" : "auto" });
 }
 
-function RestDock({ timer, setTimer, alertSet, leaving, onOpen, ask = null }) {
+function RestDock({ timer, setTimer, alertSet, leaving, onOpen, ask = null, raised = false }) {
   const [now, setNow] = useState(Date.now());
   const alerted = useRef(false);
   const handedOff = useRef(false);
@@ -1050,7 +1121,8 @@ function RestDock({ timer, setTimer, alertSet, leaving, onOpen, ask = null }) {
   const theme = useTheme();
   return (
     // The dock moves in and out; the beam inside can pause its own animations, so it doesn't carry them.
-    <div className={"dock" + (leaving ? " leaving" : "")} inert={leaving ? "" : undefined}>
+    // Raised: above a sheet opened mid-rest (a lift's history), so the clock and Skip stay in reach.
+    <div className={"dock" + (leaving ? " leaving" : "") + (raised ? " raised" : "")} inert={leaving ? "" : undefined}>
     {/* Line beam runs only while resting (a 60–120 s wait); the line type ignores reduced motion, so gate it here. */}
     <BorderBeam size="line" theme={theme} active={!over && !reduced} className="rest-beam">
       <div className={"rest" + (over ? " over" : "") + (ask && !over ? " asking" : "")} role="timer" aria-label="Rest timer">
@@ -1063,7 +1135,7 @@ function RestDock({ timer, setTimer, alertSet, leaving, onOpen, ask = null }) {
           </div>
         )}
         <Face className="rest-open" {...(over ? {} : { type: "button", onClick: onOpen })}>
-        <Coach id={timer.coach || "tank"} mood={over ? "focused" : "resting"} size={46} decorative />
+        {/* No coach here: the same coach is on the open card, a few inches up. */}
         <div className="rest-text">
           <span className="rest-line">
             {!over && alertSet === true && <Bell size={12} strokeWidth={2.5} className="rest-bell" aria-label="Lock-screen alert set" />}

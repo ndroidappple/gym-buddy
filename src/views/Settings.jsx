@@ -379,7 +379,7 @@ function ViewPicker({ row, value, onChange, onInfo }) {
 function ViewSheet({ value, program, onPick, onClose }) {
   const d = activeDays(program)[0];
   const day = program[d];
-  const ex = day?.exercises.find((e) => !isCardio(e.n)) || { n: "Incline Barbell / Smith Press", sets: 4, reps: [6, 10], rest: 120 };
+  const ex = day?.exercises.find((e) => !isCardio(e.n)) || { n: "Incline Smith Press", sets: 4, reps: [6, 10], rest: 120 };
   const examples = [
     {
       title: "Lists",

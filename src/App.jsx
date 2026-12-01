@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { PROGRAM, allDays, CUSTOM, normalizeProgram, warmupOf, baseOf } from "./data/program.js";
+import { PROGRAM, allDays, CUSTOM, normalizeProgram, warmupOf, baseOf, renameLifts } from "./data/program.js";
 import { useRoute, href } from "./lib/router.js";
 import { Toast, TabBar, Boot, LoadError, SyncNote, SHEET_OPEN } from "./components/ui.jsx";
 import { loadState, createSaver } from "./lib/store.js";
@@ -48,8 +48,8 @@ import { useTabFade } from "./lib/tabFade.js";
 const TAB_VIEWS = ["today", "nutrition", "progress", "settings", "lift"];
 const TOAST_GRACE = 600; // ms a new toast survives a screen change or sheet opening that came with it
 
-/** Saved account data as app state, with defaults filled in. */
-const fromData = (data) => ({
+/** Saved account data as app state, with defaults filled in (and renamed lifts under their new names). */
+const fromData = (saved) => { const data = renameLifts(saved); return {
   sessions: data?.sessions || [],
   program: data?.program ? normalizeProgram(data.program) : PROGRAM,
   drafts: data?.drafts || {},
@@ -59,7 +59,7 @@ const fromData = (data) => ({
   recovery: data?.recovery || {},
   // Cannabis (and drinks with food tracking off), a day at a time (lib/wellness.js).
   wellness: data?.wellness || {},
-});
+}; };
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -434,7 +434,7 @@ export default function App() {
   const coachChat = { thread, buildHead, foodLog: nutritionOn ? food : null, recovery };
   // `food`: the food log store while tracking is on (Today's quick add, Nutrition, Export), null while it's off.
   const common = { sessions, program, drafts, weighins, prefs, setPref, name, go, back, notify, onWeighin: logWeighin, onProgramChange: applyCoachProgram, nutrition, foodToday, food: nutritionOn ? food : null, well,
-    head, coachNotes: thread.notes, recovery, outside, outsideOps };
+    head, coachNotes: thread.notes, recovery, outside, outsideOps, onDiscardDraft: discardDraft };
   let view;
   switch (route.name) {
     case "session": {
