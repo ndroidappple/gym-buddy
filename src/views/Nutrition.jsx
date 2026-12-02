@@ -153,15 +153,17 @@ export default function Nutrition({ food, prefs, notify, sessions, weighins, pro
         <TitleSwitch title="Nutrition" label="Nutrition view" value={trends ? "trends" : "day"} onPick={show}
           options={[{ key: "day", text: "Day" }, { key: "trends", text: "Trends" }]} />
         <InfoButton screen={trends ? "nutritionTrends" : "nutrition"} />
+        {/* In the sticky header so the day being viewed stays in sight while scrolling its meals. */}
+        {!trends && (
+          <div className="day-switch" data-help="day">
+            <button className="icon-btn" onClick={() => setDate(addDays(date, -1))} aria-label="Previous day"><ChevronLeft size={20} /></button>
+            <b>{isToday ? "Today" : date === addDays(today(), -1) ? "Yesterday" : longDate(date)}</b>
+            <button className="icon-btn" onClick={() => setDate(addDays(date, 1))} disabled={isToday} aria-label="Next day"><ChevronRight size={20} /></button>
+          </div>
+        )}
       </header>
       <div className="body">
         {trends ? <NutritionTrends food={food} prefs={prefs} sessions={sessions} weighins={weighins} well={well} /> : <>
-        <div className="day-switch" data-help="day">
-          <button className="icon-btn" onClick={() => setDate(addDays(date, -1))} aria-label="Previous day"><ChevronLeft size={20} /></button>
-          <b>{isToday ? "Today" : date === addDays(today(), -1) ? "Yesterday" : longDate(date)}</b>
-          <button className="icon-btn" onClick={() => setDate(addDays(date, 1))} disabled={isToday} aria-label="Next day"><ChevronRight size={20} /></button>
-        </div>
-
         <Summary sum={sum} t={t} alcohol={well ? well.days[date] : null} />
 
         {/* The head coach answers food questions here, in the same conversation as the Coaches screen. */}

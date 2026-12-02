@@ -1198,6 +1198,9 @@ a.hist-open:active { opacity: 0.6; }
 :root { --protein: #5BD68A; --carbs: #FFC93D; --fat: #FF9A4D; }
 /* Tucked up under the title and close to the summary card, so the numbers sit higher on screen. */
 .day-switch { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -14px 0 -10px; }
+/* On Nutrition it rides in the sticky header, on its own row under Day / Trends: same spacing as before at rest. */
+.top:has(> .day-switch) { flex-wrap: wrap; row-gap: 0; }
+.top > .day-switch { flex-basis: 100%; margin: -4px 0 -6px; }
 .day-switch b { font-size: 16px; font-weight: 800; }
 .day-switch .icon-btn:disabled { opacity: .3; }
 /* The day's numbers in one row: calories left inside the ring, the three macros stacked beside it. */
