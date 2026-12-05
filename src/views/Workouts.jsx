@@ -95,13 +95,16 @@ function MonthCalendar({ sessions, program, prs, heart, well }) {
 
   const [y, m] = month.split("-").map(Number);
   const first = new Date(y, m - 1, 1, 12);
-  const lead = first.getDay(); // blanks before the 1st, Sunday-first
+  const lead = first.getDay(); // days of the previous month before the 1st, Sunday-first
   const daysIn = new Date(y, m, 0).getDate();
-  const cells = [...Array(lead).fill(null), ...Array.from({ length: daysIn }, (_, i) => iso(new Date(y, m - 1, i + 1, 12)))];
+  // Whole weeks: the first row starts on the Sunday before the 1st and the last ends on a Saturday, so
+  // the days either side of the month (often the current week) stay visible and tappable.
+  const cells = Array.from({ length: Math.ceil((lead + daysIn) / 7) * 7 }, (_, i) => iso(new Date(y, m - 1, 1 - lead + i, 12)));
+  const inMonth = cells.filter((d) => d.startsWith(month));
   const shift = (n) => { const d = new Date(y, m - 1 + n, 1, 12); setMonth(iso(d).slice(0, 7)); };
   const t = today();
-  const count = cells.filter((d) => d && byDate[d]).length;
-  const monthWell = well ? sumDays(Object.fromEntries(cells.filter((d) => d && wd[d]).map((d) => [d, wd[d]]))) : null;
+  const count = inMonth.filter((d) => byDate[d]).length;
+  const monthWell = well ? sumDays(Object.fromEntries(inMonth.filter((d) => wd[d]).map((d) => [d, wd[d]]))) : null;
   const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2023, 11, 31 + i).toLocaleDateString(undefined, { weekday: "narrow" }));
 
   return (
@@ -130,13 +133,12 @@ function MonthCalendar({ sessions, program, prs, heart, well }) {
         )}
         <div className={"cal-grid" + (well ? " with-well" : "")} role="grid">
           {weekdays.map((w, i) => <span key={i} className="cal-wd" aria-hidden="true">{w}</span>)}
-          {cells.map((d, i) => {
-            if (!d) return <span key={`b${i}`} />;
+          {cells.map((d) => {
             const day = byDate[d] || [];
             const w = wd[d];
             const label = `${longDate(d)}${day.length ? `: ${day.map((s) => program[s.day].name).join(", ")}` : ", no workout"}${w ? `, ${dayLine(w)}` : ""}`;
             return (
-              <button key={d} type="button" className={"cal-day" + (d === t ? " is-today" : "") + (d === picked ? " is-picked" : "") + (day.length ? " has" : "")}
+              <button key={d} type="button" className={"cal-day" + (d.startsWith(month) ? "" : " is-out") + (d === t ? " is-today" : "") + (d === picked ? " is-picked" : "") + (day.length ? " has" : "")}
                 aria-label={label} aria-pressed={d === picked} disabled={d > t} onClick={() => setPicked(d)}>
                 <span className="cal-num">{Number(d.slice(8))}</span>
                 <span className="cal-dots" aria-hidden="true">

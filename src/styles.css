@@ -1149,6 +1149,7 @@ button.coach-card:active { transform: scale(0.98); }
 .cal-wd { text-align: center; font-size: 11px; font-weight: 800; color: var(--faint); padding: 2px 0 4px; }
 .cal-day { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 46px; border-radius: 14px; color: var(--ink); font-weight: 700; }
 .cal-day:disabled { color: var(--faint); }
+.cal-day.is-out:not(:disabled):not(.is-picked) { color: var(--mute); } /* the neighbouring month's days: quieter, still tappable */
 .cal-day.is-today .cal-num { box-shadow: inset 0 0 0 2px var(--rule-2); }
 .cal-day.is-picked { background: var(--ink); color: var(--bg); }
 .cal-day.is-picked .cal-num { box-shadow: none; }
