@@ -842,6 +842,25 @@ test("week in review chip: the rainbow rim turns while it's new", async ({ page 
 }, account());
 
 // Incline press logged before Barbell and Smith were split: one name for both, all of it on the Smith.
+test("keyboard: a sheet that opens typing hands the keyboard over without the page moving", async ({ page }) => {
+  await page.goto(new URL("#/session/push", page.url()).href);
+  const add = page.getByRole("button", { name: "Add a lift or cardio" });
+  await add.scrollIntoViewIfNeeded();
+  const y = await page.evaluate(() => scrollY);
+  await add.click();
+  // iPhone: a stand-in at the top has the keyboard while the sheet slides in (lib/keyboard.js, focusOnOpen).
+  check("the stand-in has focus first", await page.evaluate(() => document.activeElement?.classList.contains("kb-proxy")));
+  await page.keyboard.type("curl");
+  const box = page.getByRole("searchbox", { name: /Search lifts/ });
+  check("it shows in the field as it's typed", await box.inputValue() === "curl", await box.inputValue());
+  await page.waitForFunction(() => document.activeElement?.id === "lift-search", null, { timeout: 2000 });
+  check("what was typed meanwhile carried over", await box.inputValue() === "curl", await box.inputValue());
+  check("the stand-in is gone", !(await page.locator(".kb-proxy").count()));
+  await page.keyboard.type("s");
+  check("typing goes on in the real field", await box.inputValue() === "curls");
+  check("the page behind didn't move", await page.evaluate(() => scrollY) === y);
+});
+
 const OLD_INCLINE = "Incline Barbell / Smith Press";
 const inclineHistory = account({ sessions: [[-20, [[25, 10], [25, 8], [25, 7]]], [-13, [[30, 9], [30, 7], [30, 6]]], [-6, [[30, 11], [30, 7], [30, 5]]]]
   .map(([d, sets], i) => workout(`inc${i}`, "push", day(d), { [OLD_INCLINE]: sets })) });

@@ -846,6 +846,9 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
 .sheet-scrim { position: absolute; inset: 0; background: var(--scrim); animation: fade var(--enter-ms) var(--enter); }
 .sheet.dragging { will-change: transform; }
 /* The copy a closing sheet leaves behind to animate out (ui.jsx): frozen as it was, never in the way. */
+/* The stand-in that opens the keyboard with a sheet (lib/keyboard.js, focusOnOpen): at the top, where
+   iOS has nothing to slide into view; unseen; 16px so iOS doesn't zoom in on it. */
+.kb-proxy { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; margin: 0; opacity: 0; font-size: 16px; caret-color: transparent; pointer-events: none; }
 .sheet-leaving, .sheet-leaving * { animation: none !important; transition: none !important; pointer-events: none !important; }
 .sheet-leaving::after { display: none; }
 .sheet-grab { width: 44px; height: 5px; background: var(--rule-2); border-radius: 3px; margin: 10px auto 2px; }
