@@ -861,6 +861,40 @@ test("keyboard: a sheet that opens typing hands the keyboard over without the pa
   check("the page behind didn't move", await page.evaluate(() => scrollY) === y);
 });
 
+// Rest alerts on, in the home screen app with notifications allowed: the phone's push address is faked,
+// and every alert the app schedules on the server is kept here to check its text.
+const scheduled = [];
+const alertsOn = {
+  ...account(),
+  localStorage: { "gymbuddy-rest-alerts": "on" },
+  rpc: { schedule_rest_alert: (b) => { scheduled.push(b); return true; }, cancel_rest_alert: () => null, save_push_subscription: () => null },
+  init: () => {
+    Object.defineProperty(navigator, "standalone", { get: () => true });
+    window.PushManager ||= function PushManager() {};
+    window.Notification = { permission: "granted", requestPermission: async () => "granted" };
+    const sub = { endpoint: "https://push.example/e2e", toJSON: () => ({ endpoint: "https://push.example/e2e", keys: { p256dh: "k", auth: "a" } }) };
+    const reg = { pushManager: { getSubscription: async () => sub, subscribe: async () => sub } };
+    Object.defineProperty(navigator, "serviceWorker", { value: { ready: Promise.resolve(reg), register: async () => reg, addEventListener() {}, removeEventListener() {}, getRegistration: async () => reg, controller: null } });
+  },
+};
+
+test("rest alert: says the next set as it stands when changed during rest", async ({ page }) => {
+  scheduled.length = 0;
+  await page.goto(new URL("#/session/push", page.url()).href);
+  await page.getByRole("spinbutton", { name: /^Weight/ }).first().fill("50");
+  await page.getByRole("spinbutton", { name: /^Reps/ }).first().fill("10");
+  await page.getByRole("button", { name: "Log set" }).click();
+  check("scheduled when rest starts", await until(async () => scheduled.length === 1), JSON.stringify(scheduled));
+  const first = scheduled[0].p_body;
+  check("it names the next set", /^Next: .+ × \d+$/.test(first), first);
+  // Rest is on; the next set's numbers changed before it's started.
+  await page.getByRole("spinbutton", { name: /^Weight/ }).first().fill("45");
+  await page.getByRole("spinbutton", { name: /^Reps/ }).first().fill("12");
+  check("scheduled again with the new numbers", await until(async () => scheduled.at(-1)?.p_body?.endsWith("45 × 12")), JSON.stringify(scheduled.map((x) => x.p_body)));
+  check("once the typing settled, not per keystroke", scheduled.length === 2, JSON.stringify(scheduled.map((x) => x.p_body)));
+  check("still due when rest ends", Math.abs(scheduled[1].p_seconds - scheduled[0].p_seconds) <= 3, `${scheduled[0].p_seconds} then ${scheduled[1].p_seconds}`);
+}, alertsOn);
+
 const OLD_INCLINE = "Incline Barbell / Smith Press";
 const inclineHistory = account({ sessions: [[-20, [[25, 10], [25, 8], [25, 7]]], [-13, [[30, 9], [30, 7], [30, 6]]], [-6, [[30, 11], [30, 7], [30, 5]]]]
   .map(([d, sets], i) => workout(`inc${i}`, "push", day(d), { [OLD_INCLINE]: sets })) });

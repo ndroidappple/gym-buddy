@@ -63,10 +63,11 @@ function query(rows, params) {
 
 /**
  * Answers the page's Supabase and /api requests. Call before page.goto.
- * seed: { tables: { name: rows[] }, userMeta, localStorage: { key: value } }; api: { "/api/food": (url, body) => json }.
+ * seed: { tables: { name: rows[] }, userMeta, localStorage: { key: value } }; api: { "/api/food": (url, body) => json };
+ * rpc: { schedule_rest_alert: (body) => json } for database functions; init: a script run before the app's own.
  * Returns { tables, requests }: the live tables (what the app saved) and every request seen, to assert on.
  */
-export async function installFakeBackend(context, { tables: seed = {}, userMeta = { name_asked: true }, localStorage: local = {}, api = {} } = {}) {
+export async function installFakeBackend(context, { tables: seed = {}, userMeta = { name_asked: true }, localStorage: local = {}, api = {}, rpc: rpcs = {}, init = null } = {}) {
   const tables = Object.fromEntries(Object.entries(seed).map(([k, rows]) => [k, rows.map((r) => ({ ...r }))]));
   const requests = [];
   let meta = { ...userMeta };
@@ -79,6 +80,8 @@ export async function installFakeBackend(context, { tables: seed = {}, userMeta 
     localStorage.setItem(key, JSON.stringify(s));
     for (const [k, v] of Object.entries(extra)) localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v));
   }, [`sb-${ref}-auth-token`, session(meta), local]);
+
+  if (init) await context.addInitScript(init);
 
   const json = (route, status, body, headers = {}) => route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*", ...headers }, body: body === undefined ? "" : JSON.stringify(body) });
 
@@ -101,7 +104,7 @@ export async function installFakeBackend(context, { tables: seed = {}, userMeta 
 
     // Database functions: nothing to report (no history, no push subscriptions).
     const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
-    if (rpc) return json(route, 200, rpc[1] === "food_daily_totals" ? [] : null);
+    if (rpc) return json(route, 200, rpcs[rpc[1]] ? await rpcs[rpc[1]](body) : rpc[1] === "food_daily_totals" ? [] : null);
 
     const table = url.pathname.match(/^\/rest\/v1\/(\w+)$/)?.[1];
     if (!table) return json(route, 404, { message: `e2e: no fake for ${url.pathname}` });
