@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { EmptyState } from "../components/ui.jsx";
-import { Pencil, ChevronLeft, ChevronRight, ChevronDown, Wine, Cannabis, CircleDot, Check } from "lucide-react";
+import { Pencil, ChevronLeft, ChevronRight, ChevronDown, Wine, Cannabis, CircleDot, Check, Watch } from "lucide-react";
 import { sumDays, dayLine, drinksLabel, alcoholOf, drinksFor, drinkKey, drinkName, drinkUnits, trackedPhrase, yourDrinks, STANDARD_DRINK } from "../lib/wellness.js";
 import WellnessSheet from "../components/WellnessSheet.jsx";
 import { WINDOW_DAYS } from "../lib/food.js";
@@ -11,10 +11,12 @@ import { fmtSet, bestSet, byDateDesc, longDate, shortDate, weekDates, compact, s
 
 /** Progress → Workouts: every logged workout as a list or a month calendar, filterable by day.
     The list/calendar switch lives in the Progress header (`calendar`). */
-export default function Workouts({ sessions, program, calendar, heart = false, well = null, calendarToggle = null }) {
+export default function Workouts({ sessions, program, calendar, heart = false, well = null, calendarToggle = null, cardio = [], cardioOps = null }) {
   const [filter, setFilter] = useState(null);
   const sorted = useMemo(() => [...sessions].sort(byDateDesc), [sessions]);
   const shown = filter ? sorted.filter((s) => s.day === filter) : sorted;
+  // Cardio from the watch sits among the workouts on its day (not under a day's filter: it isn't one).
+  const listed = useMemo(() => (filter ? shown : [...shown, ...cardio.map((c) => ({ ...c, cardio: true, finishedAt: c.end }))].sort(byDateDesc)), [shown, cardio, filter]);
 
   // Per session, the lifts that set a record: which set did it, the new best est. max and the old one.
   const prs = useMemo(() => {
@@ -55,16 +57,20 @@ export default function Workouts({ sessions, program, calendar, heart = false, w
       </div>
 
       {calendar
-        ? <MonthCalendar sessions={shown} program={program} prs={prs} heart={heart} well={well} />
+        ? <MonthCalendar sessions={shown} program={program} prs={prs} heart={heart} well={well} cardio={filter ? [] : cardio} cardioOps={cardioOps} />
         : (
           <>
             {shown.length === 0 && <p className="muted">No {filter ? program[filter].name : ""} sessions logged yet.</p>}
-            {byWeek(shown).map((w, wi) => (
-              <section key={w.start} className="hist-week" aria-label={w.label}>
-                <h2 className="lbl hist-week-head"><span>{w.label}</span><span className="hist-week-n">{plural(w.sessions.length, "workout")}</span></h2>
-                {w.sessions.map((s, i) => <HistCard key={s.id} s={s} program={program} prs={prs} heart={heart} defaultOpen={wi === 0 && i === 0} />)}
-              </section>
-            ))}
+            {byWeek(listed).map((w, wi) => {
+              const lifts = w.sessions.filter((s) => !s.cardio), extra = w.sessions.length - lifts.length;
+              return (
+                <section key={w.start} className="hist-week" aria-label={w.label}>
+                  <h2 className="lbl hist-week-head"><span>{w.label}</span><span className="hist-week-n">{[lifts.length && plural(lifts.length, "workout"), extra && `${extra} cardio`].filter(Boolean).join(" · ")}</span></h2>
+                  {w.sessions.map((s) => (s.cardio ? <CardioHistCard key={s.id} c={s} ops={cardioOps} />
+                    : <HistCard key={s.id} s={s} program={program} prs={prs} heart={heart} defaultOpen={wi === 0 && s === lifts[0]} />))}
+                </section>
+              );
+            })}
           </>
         )}
       </>)}
@@ -77,7 +83,7 @@ export default function Workouts({ sessions, program, calendar, heart = false, w
    under the dots marks alcohol (with the drink count) and cannabis; chips above the grid hide any layer. */
 const LAYERS_KEY = "ironlog-cal-layers";
 const readLayers = () => { try { return { workouts: true, drinks: true, cannabis: true, other: true, ...JSON.parse(localStorage.getItem(LAYERS_KEY)) }; } catch { return { workouts: true, drinks: true, cannabis: true, other: true }; } };
-function MonthCalendar({ sessions, program, prs, heart, well }) {
+function MonthCalendar({ sessions, program, prs, heart, well, cardio = [], cardioOps }) {
   const [layers, setLayers] = useState(readLayers);
   const [logging, setLogging] = useState(false); // the log sheet, for the picked day
   const flip = (k) => { const next = { ...layers, [k]: !layers[k] }; setLayers(next); try { localStorage.setItem(LAYERS_KEY, JSON.stringify(next)); } catch {} };
@@ -89,6 +95,12 @@ function MonthCalendar({ sessions, program, prs, heart, well }) {
     sessions.forEach((s) => { (m[s.date] ||= []).push(s); });
     return m;
   }, [sessions]);
+  const cardioBy = useMemo(() => {
+    const m = {};
+    cardio.forEach((c) => { (m[c.date] ||= []).push(c); });
+    Object.values(m).forEach((l) => l.sort((a, b) => a.start - b.start));
+    return m;
+  }, [cardio]);
   const latest = sessions[0]?.date; // sessions arrive newest first
   const [picked, setPicked] = useState(latest || today());
   const [month, setMonth] = useState(() => (latest || today()).slice(0, 7)); // "YYYY-MM"
@@ -135,14 +147,16 @@ function MonthCalendar({ sessions, program, prs, heart, well }) {
           {weekdays.map((w, i) => <span key={i} className="cal-wd" aria-hidden="true">{w}</span>)}
           {cells.map((d) => {
             const day = byDate[d] || [];
+            const runs = cardioBy[d] || [];
             const w = wd[d];
-            const label = `${longDate(d)}${day.length ? `: ${day.map((s) => program[s.day].name).join(", ")}` : ", no workout"}${w ? `, ${dayLine(w)}` : ""}`;
+            const label = `${longDate(d)}${day.length ? `: ${day.map((s) => program[s.day].name).join(", ")}` : ", no workout"}${runs.length ? `, cardio: ${runs.map((c) => c.name).join(", ")}` : ""}${w ? `, ${dayLine(w)}` : ""}`;
             return (
               <button key={d} type="button" className={"cal-day" + (d.startsWith(month) ? "" : " is-out") + (d === t ? " is-today" : "") + (d === picked ? " is-picked" : "") + (day.length ? " has" : "")}
                 aria-label={label} aria-pressed={d === picked} disabled={d > t} onClick={() => setPicked(d)}>
                 <span className="cal-num">{Number(d.slice(8))}</span>
                 <span className="cal-dots" aria-hidden="true">
                   {show.workouts && day.slice(0, 3).map((s) => <i key={s.id} data-day={s.day} />)}
+                  {show.workouts && runs.length > 0 && day.length < 3 && <i className="cal-cardio" />}
                 </span>
                 {well && (
                   <span className="cal-marks" aria-hidden="true">
@@ -155,12 +169,13 @@ function MonthCalendar({ sessions, program, prs, heart, well }) {
             );
           })}
         </div>
-        {well && (
+        {(well || cardio.length > 0) && (
           <p className="cal-legend" aria-hidden="true">
             <span><i className="dot" />Workout</span>
-            {tr.alcohol && <span className="drinks"><Wine size={13} strokeWidth={2.6} />Alcohol, with drink count</span>}
-            {tr.cannabis && <span className="weed"><Cannabis size={13} strokeWidth={2.6} />Cannabis</span>}
-            {tr.custom.length > 0 && <span className="own"><CircleDot size={13} strokeWidth={2.6} />{tr.custom.length === 1 ? tr.custom[0].name : "Your own (how many that day)"}</span>}
+            {cardio.length > 0 && <span><i className="dot cal-cardio" />Cardio</span>}
+            {tr?.alcohol && <span className="drinks"><Wine size={13} strokeWidth={2.6} />Alcohol, with drink count</span>}
+            {tr?.cannabis && <span className="weed"><Cannabis size={13} strokeWidth={2.6} />Cannabis</span>}
+            {tr?.custom.length > 0 && <span className="own"><CircleDot size={13} strokeWidth={2.6} />{tr.custom.length === 1 ? tr.custom[0].name : "Your own (how many that day)"}</span>}
           </p>
         )}
       </section>
@@ -172,6 +187,7 @@ function MonthCalendar({ sessions, program, prs, heart, well }) {
         {(byDate[picked] || []).length
           ? byDate[picked].map((s) => <HistCard key={s.id} s={s} program={program} prs={prs} heart={heart} defaultOpen inDay />)
           : <p className="cal-none">No workout this day.</p>}
+        {(cardioBy[picked] || []).map((c) => <CardioHistCard key={c.id} c={c} ops={cardioOps} />)}
         {/* Substances: one tap each to say yes (audit 2026-11-28). Any day can be logged here, however far
             back; drinks only within the days of food the app has loaded (lib/food.js) while food tracking is
             on, since a drink added further back would drop out at the next sync. */}
@@ -330,6 +346,23 @@ function HistCard({ s, program, prs, heart, defaultOpen = false, inDay = false }
         <a className="btn-quiet hist-more" href={href("summary", s.id, "view")} aria-label={`Open the ${name} recap for ${longDate(s.date)}`}>Recap<ChevronRight size={16} strokeWidth={2.6} aria-hidden="true" /></a>
       </div>
       </>}
+    </article>
+  );
+}
+
+/** Cardio recorded on the watch: what it was and what the watch measured. An add-on to its day, so it
+    doesn't open a recap or count toward anything; it can be taken off. */
+function CardioHistCard({ c, ops }) {
+  return (
+    <article className="hist cardio-hist">
+      <div className="hist-head">
+        <span className="hist-toggle">
+          <span className="hist-date"><i className="dot cal-cardio" aria-hidden="true" />{c.name}</span>
+          <span className="hist-meta hist-sum">{longDate(c.date)} · {outsideStats(c)}</span>
+          <span className="hist-meta"><Watch size={13} strokeWidth={2.6} aria-hidden="true" /> Cardio from Google Health</span>
+        </span>
+        {ops && <button type="button" className="btn-quiet hist-more" onClick={() => ops.remove(c)} aria-label={`Remove ${c.name} on ${longDate(c.date)}`}>Remove</button>}
+      </div>
     </article>
   );
 }

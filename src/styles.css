@@ -440,6 +440,16 @@ a.hero-text { color: inherit; text-decoration: none; }
 .outside-count { min-height: 52px; font-size: 18px; }
 .outside-quiet { display: flex; justify-content: space-between; }
 .outside-quiet .btn-quiet { min-height: var(--tap); padding: 0 4px; font-size: 13.5px; font-weight: 700; color: var(--mute); }
+/* Cardio from the watch: an add-on to the day, so a quiet card, not the day's colour. */
+.cardio-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 14px 12px; }
+.cardio-row { display: flex; align-items: center; gap: 8px; }
+.cardio-what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cardio-what b { font-size: 18px; font-weight: 800; }
+.cardio-what span { font-size: 13.5px; font-weight: 600; color: var(--mute); }
+.cardio-row .btn-quiet { min-height: var(--tap); padding: 0 4px; font-size: 13.5px; font-weight: 700; color: var(--mute); }
+.cardio-note { font-size: 12.5px; font-weight: 600; color: var(--mute); }
+.cardio-ask { font-size: 13.5px; font-weight: 600; color: var(--mute); }
+.cardio-ask button { min-height: var(--tap); padding: 0 2px; font: inherit; font-weight: 800; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 /* How hard it felt, 1-10, on the done card: Google Health's own question, asked again since Google keeps the answer. */
 .effort { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 6px; border-radius: 18px; background: color-mix(in srgb, #FFFFFF 18%, transparent); }
 .effort-q { font-size: 15px; font-weight: 700; }
@@ -1157,6 +1167,11 @@ button.coach-card:active { transform: scale(0.98); }
 .cal-dots { display: flex; gap: 3px; height: 6px; }
 .cal-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--day); }
 .cal-day.is-picked .cal-dots i { box-shadow: 0 0 0 1.5px var(--bg); }
+/* Cardio from the watch: a hollow ring, so it reads as extra to the day rather than one of its workouts. */
+.cal-dots i.cal-cardio, .dot.cal-cardio, .cal-legend .dot.cal-cardio { background: transparent; box-shadow: inset 0 0 0 1.75px var(--mute); }
+.cal-day.is-picked .cal-dots i.cal-cardio { box-shadow: inset 0 0 0 1.75px var(--bg); }
+.cardio-hist .hist-date .dot.cal-cardio { width: 10px; height: 10px; border-radius: 50%; }
+.cardio-hist .hist-meta svg { vertical-align: -2px; }
 .cal-day-panel { gap: 8px; }
 .cal-none { margin: 0 4px; font-size: 15px; font-weight: 600; color: var(--mute); }
 .hist-date .dot { display: inline-block; margin-right: 8px; vertical-align: 2px; }

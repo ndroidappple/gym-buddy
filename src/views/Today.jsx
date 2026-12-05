@@ -23,7 +23,7 @@ import { byDateDesc, bestSet, fmtW, num, shortDate, weekDates, today, nextDayAft
    picking it back up as a new start). It's still kept, on a line of its own, until it's finished or discarded. */
 const STALE_DRAFT = 12 * 3600e3;
 
-export default function Today({ name, sessions, program, drafts, weighins, prefs, go, onWeighin, foodToday, food, notify, well, review, head, recovery, outside = [], outsideOps, onDiscardDraft }) {
+export default function Today({ name, sessions, program, drafts, weighins, prefs, go, onWeighin, foodToday, food, notify, well, review, head, recovery, outside = [], outsideOps, cardio = [], cardioOps, onDiscardDraft }) {
   const sorted = useMemo(() => [...sessions].sort(byDateDesc), [sessions]);
   const fresh = (d) => drafts[d] && Date.now() - (drafts[d].updatedAt || 0) < STALE_DRAFT;
   const draftDay = [...activeDays(program), CUSTOM].find(fresh);
@@ -33,6 +33,7 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
   // A swapped day holds for today only, until the next session is logged.
   const picked = pick && pick.date === t && pick.after === sessions.length && program[pick.day] ? pick.day : null;
   const suggested = nextDayAfter(sessions, program);
+  const cardioToday = useMemo(() => cardio.filter((c) => c.date === t).sort((a, b) => a.start - b.start), [cardio, t]);
   // A workout in progress leads unless the lifter picked another day; that draft stays saved.
   const fallback = draftDay || suggested;
   const day = picked || fallback;
@@ -199,6 +200,10 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
             <a className="pill up-next-go" data-help="start" href={href("session", day)} aria-label={`Start ${p.name} anyway`}>Start</a>
           </div>
         )}
+
+        {/* Cardio recorded on the watch today: added on its own, never the day's workout unless they say so. */}
+        {cardioOps && cardioToday.length > 0 && <CardioCard list={cardioToday} ops={cardioOps}
+          countAs={!draftDay && !doneToday.length && cardioToday.length === 1 && suggested ? { day: suggested, name: suggested === CUSTOM ? "a workout" : program[suggested]?.name } : null} />}
 
         {/* Food tracking on: where the day stands, and the meal that fits the time one tap away. The full log is on Nutrition. */}
         {/* Alcohol and cannabis on: one quiet line that asks about last night (before noon) or today, and says
@@ -372,6 +377,24 @@ function OutsideCard({ w, more, guess, program, ops }) {
           </div>
         </Sheet>
       )}
+    </section>
+  );
+}
+
+/** Today's cardio from the watch: what it was, a way to take it off, and (only when nothing else was done
+    today) the exception asked quietly: was it the day's workout? */
+function CardioCard({ list, ops, countAs }) {
+  return (
+    <section className="card cardio-card" aria-label="Cardio today">
+      <span className="outside-src"><Watch size={14} strokeWidth={2.6} aria-hidden="true" />Cardio today · from Google Health</span>
+      {list.map((c) => (
+        <div key={c.id} className="cardio-row">
+          <span className="cardio-what"><b>{c.name}</b><span>{outsideStats(c)}</span></span>
+          <button type="button" className="btn-quiet" onClick={() => ops.remove(c)} aria-label={`Remove ${c.name}`}>Remove</button>
+        </div>
+      ))}
+      <p className="cardio-note">Extra to your program: it doesn't count toward the week.</p>
+      {countAs && <p className="cardio-ask">Was this your workout today? <button type="button" onClick={() => ops.count(list[0], countAs.day)}>Count as {countAs.name}</button></p>}
     </section>
   );
 }

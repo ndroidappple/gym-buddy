@@ -384,6 +384,7 @@ function Heart({ session, usualAvg = null, focus = null, walk = null, head, plan
           ? <div className="stat"><b>{num(h.hard)}</b><span>min vigorous or peak</span></div>
           : <div className="stat"><b>{h.low}</b><span>lowest bpm</span></div>}
       </div>
+      {h.cardioOut > 0 && <p className="small muted">Lifting only: the {h.cardioOut} min of cardio your watch recorded during it is left out.</p>}
       <div data-walk="chart" className="walk-place">
         {readings?.length ? <HeartChart session={session} readings={readings} focus={focus} />
           : <p className="small muted hr-chart-note">{failed ? "Couldn't load the heart rate chart. It'll be here next time you're online." : "Loading the heart rate chart…"}</p>}

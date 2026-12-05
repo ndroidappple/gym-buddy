@@ -233,6 +233,54 @@ test("today: skipping a watch workout leaves the rotation alone", async ({ page,
   check("remembered on the account, so other phones don't ask", await until(async () => (JSON.parse(backend.tables.storage_kv[0].value).prefs.outside?.skip || []).includes("yt-1")));
 }, watchWorkout);
 
+// Cardio recorded on the watch on its own (5 minutes on the stairs an hour ago): an add-on to the day,
+// never offered as the program day (lib/outside.js). Pull and Push are done, so Legs is up next.
+const stairs = { id: "st-1", start: Date.now() - 3600_000, end: Date.now() - 3600_000 + 5 * 60_000, date: day(0), type: "STAIR_CLIMBING_MACHINE", name: "Stair climbing machine", mins: 5, kcal: 45, hrAvg: 140 };
+const watchCardio = (sessions = [workout("w1", "push", day(-3), { "Flat DB Press": [[60, 10]] }), workout("w2", "pull", day(-2), { "Lat Pulldown (Wide Grip)": [[140, 10]] })]) => ({
+  ...account({ sessions, prefs: { googleHealth: { on: true, since: day(-30), heart: false, sleep: false, recovery: false } } }),
+  api: { "/api/google-health": (url, body) => (body?.action === "workouts" ? { connected: true, allowed: true, workouts: [stairs] } : { connected: true, sent: 0, removed: 0 }) },
+});
+const savedCardio = (backend) => JSON.parse(backend.tables.storage_kv[0].value).cardio || [];
+
+test("today: cardio from the watch is added as cardio, not offered as the day", async ({ page, backend }) => {
+  const card = page.getByRole("region", { name: "Cardio today" });
+  await card.waitFor();
+  check("said in a toast", await page.getByText("Added 5 min stair climbing machine as cardio").isVisible());
+  check("not asked as a program day", !(await page.getByRole("region", { name: "Stair climbing machine from Google Health" }).count()));
+  check("it says what the watch recorded", await card.getByText("5 min · 45 kcal · avg 140 bpm").isVisible());
+  check("Legs is still up next", await page.getByRole("region", { name: "Up next: Legs" }).isVisible());
+  const headline = await page.getByRole("heading", { level: 1 }).innerText();
+  check("the week's count leaves it out", /2 of/.test(headline), `got "${headline}"`);
+  check("nothing else done today, so the exception is offered quietly", await card.getByRole("button", { name: "Count as Legs" }).isVisible());
+  check("saved to the account as cardio", await until(async () => savedCardio(backend).some((c) => c.id === "st-1" && c.mins === 5)));
+  check("not saved as a workout", (await savedSessions(backend)).length === 2);
+  await card.getByRole("button", { name: "Remove Stair climbing machine" }).click();
+  await until(async () => !(await card.count()));
+  check("removed, and stays off on the account", await until(async () => !savedCardio(backend).length
+    && (JSON.parse(backend.tables.storage_kv[0].value).prefs.outside?.noCardio || []).includes("st-1")));
+}, watchCardio());
+
+test("today: cardio that was the day's workout counts as the day up next", async ({ page, backend }) => {
+  const card = page.getByRole("region", { name: "Cardio today" });
+  await card.waitFor();
+  await card.getByRole("button", { name: "Count as Legs" }).click();
+  await page.getByRole("region", { name: "Legs done today" }).waitFor();
+  check("no longer cardio", !(await card.count()));
+  check("saved as Legs, and off the cardio list", await until(async () => (await savedSessions(backend)).some((s) => s.day === "legs" && s.ext?.gid === "st-1") && !savedCardio(backend).length));
+}, watchCardio());
+
+test("today: cardio on a lifting day sits beside it, with no offer to count it", async ({ page, backend }) => {
+  const card = page.getByRole("region", { name: "Cardio today" });
+  await card.waitFor();
+  check("the lifting stays the day", await page.getByRole("region", { name: "Push done today" }).isVisible());
+  check("no offer to count it as a day", !(await card.getByRole("button", { name: /^Count as/ }).count()));
+  await page.goto(new URL("#/progress/workouts", page.url()).href);
+  const week = page.getByRole("region", { name: "This week" });
+  await week.waitFor();
+  check("the list counts it apart", await week.getByText("1 workout · 1 cardio").isVisible());
+  check("and shows it", await week.getByText("Stair climbing machine").isVisible());
+}, watchCardio([workout("w3", "push", day(0), { "Flat DB Press": [[60, 10]] })]));
+
 test("today: after a workout, Today recaps it instead of the next one", async ({ page }) => {
   await page.getByRole("heading", { level: 1 }).waitFor();
   const headline = await page.getByRole("heading", { level: 1 }).innerText();

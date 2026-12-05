@@ -45,15 +45,16 @@ export function timedSets(session) {
  * (`bounds`, bpm each zone starts at; Google's when `source` is "google"). Returns { summary, sets }
  * or null with no readings in the workout:
  *   summary: { v, avg, max, low, bounds, source, zones: { light, moderate, vigorous, peak } (minutes),
- *              hard (vigorous + peak minutes), maxHr, n, complete }
+ *              hard (vigorous + peak minutes), maxHr, n, complete, cardioOut (minutes of cardio left out) }
  *   sets: { lift: [{ hr, hrRest } or null, ...] } for sets that know when they were done: the set's
  *         peak, and the lowest heart rate after it before the next set started.
  */
-export function summarize(readings, session, { bounds = null, source = null, maxHr = null } = {}) {
+export function summarize(readings, session, { bounds = null, source = null, maxHr = null, exclude = [] } = {}) {
   const start = session.startedAt, end = session.finishedAt;
   if (!start || !end || end <= start) return null;
   const all = sorted(readings);
-  const xs = all.filter(([t]) => t >= start && t <= end);
+  // `exclude`: [start, end] spans of cardio recorded inside the workout, which aren't the lifting.
+  const xs = all.filter(([t]) => t >= start && t <= end && !exclude.some(([a, b]) => t >= a && t <= b));
   if (!xs.length) return null;
 
   let weighted = 0, total = 0, max = 0, low = Infinity;
@@ -79,7 +80,8 @@ export function summarize(readings, session, { bounds = null, source = null, max
     } : {}),
     ...(maxHr ? { maxHr } : {}),
     n: xs.length,
-    complete: xs[xs.length - 1][0] >= end - ENDS_MS,
+    complete: all.some(([t]) => t >= end - ENDS_MS && t <= end),
+    ...(exclude.length ? { cardioOut: Math.round(exclude.reduce((n, [a, b]) => n + Math.min(b, end) - Math.max(a, start), 0) / 60_000) } : {}),
   };
 
   const order = timedSets(session);
@@ -136,7 +138,7 @@ export function hardestLift(session) {
 export function heartLine(s) {
   const h = s.hr;
   if (!h || h.none) return "";
-  let line = `heart rate avg ${h.avg}, peak ${h.max}`;
+  let line = `heart rate avg ${h.avg}, peak ${h.max}${h.cardioOut ? ` (lifting only: ${h.cardioOut} min of cardio recorded separately during it is left out)` : ""}`;
   if (h.zones) {
     const zone = ZONES[zoneOf(h.max, h.bounds)]?.label;
     line += ` (${zone ? `${zone.toLowerCase()} zone` : "below light"}; zones ${h.source === "google" ? "from Google Health" : "estimated from age"}: moderate ${h.bounds[1]}+, vigorous ${h.bounds[2]}+, peak ${h.bounds[3]}+)`;

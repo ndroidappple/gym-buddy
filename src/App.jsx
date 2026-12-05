@@ -6,7 +6,7 @@ import { loadState, createSaver } from "./lib/store.js";
 import { merge3 } from "./lib/merge.js";
 import { DEFAULT_PREFS } from "./lib/prefs.js";
 import { today, uid } from "./lib/util.js";
-import { pendingOutside, outsideSession, outsideSince } from "./lib/outside.js";
+import { pendingOutside, outsideSession, outsideSince, newCardio, cardioWithin, cardioPhrase } from "./lib/outside.js";
 import { applyIcon } from "./lib/icons.js";
 import { applyTheme } from "./lib/theme.js";
 import { applyView } from "./lib/view.js";
@@ -42,7 +42,7 @@ import { cachedReview, loadReview, requestReview, syncSchedule } from "./lib/rev
 import { phoneState, ensureSubscribed } from "./lib/push.js";
 import { useGoogleHealthSync, useHeartRate, useRecovery, useRecordedWorkouts } from "./lib/googleHealth.js";
 import { mergeRecovery } from "./lib/recovery.js";
-import { summarize, withHeart, maxHrFor, estimatedBounds, hasHeart, withoutHeart, clearCurves } from "./lib/heart.js";
+import { summarize, withHeart, maxHrFor, estimatedBounds, hasHeart, withoutHeart, clearCurves, cachedCurve } from "./lib/heart.js";
 import { useTabFade } from "./lib/tabFade.js";
 
 const TAB_VIEWS = ["today", "nutrition", "progress", "settings", "lift"];
@@ -59,6 +59,8 @@ const fromData = (saved) => { const data = renameLifts(saved); return {
   recovery: data?.recovery || {},
   // Cannabis (and drinks with food tracking off), a day at a time (lib/wellness.js).
   wellness: data?.wellness || {},
+  // Cardio recorded on the watch (stairs, treadmill, a run): an add-on to its day, not a program day (lib/outside.js).
+  cardio: data?.cardio || [],
 }; };
 
 export default function App() {
@@ -72,6 +74,7 @@ export default function App() {
   const [prefs, setPrefs] = useState(DEFAULT_PREFS);
   const [recovery, setRecovery] = useState({});
   const [wellness, setWellness] = useState({});
+  const [cardio, setCardio] = useState([]);
   const [name, setName] = useState(null); // first name from the account, once known
   const [nameSettled, setNameSettled] = useState(false); // the name prompt is done, so the welcome can show
   const onNameSettled = useCallback(() => setNameSettled(true), []);
@@ -96,6 +99,7 @@ export default function App() {
       setPrefs(s.prefs);
       setRecovery(s.recovery);
       setWellness(s.wellness);
+      setCardio(s.cardio);
       // In the same shape as app state, so a merge only sees real edits (not filled-in defaults).
       saver.current.start({ ...base, data: base.data && fromData(base.data) });
       if (offline) setSync("offline");
@@ -117,13 +121,14 @@ export default function App() {
     setPrefs((cur) => merge3(was.prefs, cur, next.prefs));
     setRecovery((cur) => merge3(was.recovery, cur, next.recovery));
     setWellness((cur) => merge3(was.wellness, cur, next.wellness));
+    setCardio((cur) => merge3(was.cardio, cur, next.cardio));
   };
   const saver = useRef(null);
   if (!saver.current) saver.current = createSaver(setSync, onRemote, fromData);
 
   useEffect(() => {
-    if (ready) saver.current.save({ sessions, program, drafts, weighins, prefs, recovery, wellness });
-  }, [sessions, program, drafts, weighins, prefs, recovery, wellness, ready]);
+    if (ready) saver.current.save({ sessions, program, drafts, weighins, prefs, recovery, wellness, cardio });
+  }, [sessions, program, drafts, weighins, prefs, recovery, wellness, cardio, ready]);
 
   /* The icon choice follows the account, so a fresh Safari sign-in offers the same icon to Add to Home Screen. */
   useEffect(() => { if (ready) applyIcon(prefs.icon); }, [ready, prefs.icon]);
@@ -227,6 +232,8 @@ export default function App() {
     onNights: (r, to) => setRecovery((cur) => mergeRecovery(cur, r, to)) });
   // Heart rate from their watch: each recent workout's intensity, worked out against their age's max.
   const maxHr = maxHrFor(prefs.nutrition?.age);
+  const cardioRef = useRef(cardio);
+  cardioRef.current = cardio;
   useHeartRate({ on: ready && !!prefs.googleHealth?.on && prefs.googleHealth.heart !== false, sessions, onGone: ghGone,
     onAllowed: () => setPrefs((p) => (p.googleHealth ? { ...p, googleHealth: { ...p.googleHealth, heart: false } } : p)),
     // Google's own zones for the lifter when it has them, else estimated from their age.
@@ -234,7 +241,7 @@ export default function App() {
     onReadings: (id, readings, zones) => setSessions((prev) => prev.map((s) => {
       if (s.id !== id) return s;
       try {
-        return withHeart(s, summarize(readings, s, { bounds: zones || estimatedBounds(maxHr), source: zones ? "google" : maxHr ? "age" : null, maxHr }));
+        return withHeart(s, summarize(readings, s, { bounds: zones || estimatedBounds(maxHr), source: zones ? "google" : maxHr ? "age" : null, maxHr, exclude: cardioWithin(cardioRef.current, s) }));
       } catch (e) {
         console.error("heart rate not worked out for", id, e);
         return s;
@@ -265,6 +272,62 @@ export default function App() {
       go(href("today"), { replace: true });
     },
     effort: (s, effort) => upsertSession({ ...s, effort }),
+  };
+
+  /* Cardio from the watch goes straight onto its day, said in a toast with Undo (taking one off keeps it
+     off). Nothing to answer: it's never a program day unless they say so (countCardio). */
+  const cardioOff = prefs.outside?.noCardio;
+  const fresh = useMemo(() => newCardio(recorded, cardio, sessions, cardioOff, since), [recorded, cardio, sessions, cardioOff, since]);
+  const offCardio = useCallback((ids, on = true) => setPrefs((p) => {
+    const was = p.outside?.noCardio || [];
+    return { ...p, outside: { ...p.outside, noCardio: on ? [...ids, ...was.filter((x) => !ids.includes(x))].slice(0, 120) : was.filter((x) => !ids.includes(x)) } };
+  }), []);
+  useEffect(() => {
+    if (!fresh.length) return;
+    setCardio((cur) => [...fresh.filter((c) => !cur.some((x) => x.id === c.id)), ...cur].sort((a, b) => b.start - a.start));
+    const ids = fresh.map((c) => c.id);
+    notify(fresh.length === 1 ? `Added ${cardioPhrase(fresh[0])} as cardio` : `Added ${fresh.length} cardio workouts`,
+      () => { setCardio((cur) => cur.filter((x) => !ids.includes(x.id))); offCardio(ids); });
+  }, [fresh, notify, offCardio]);
+  // Cardio inside a lifting session comes out of its heart rate: worked out again from this phone's readings.
+  useEffect(() => {
+    if (!cardio.length) return;
+    setSessions((prev) => {
+      let changed = false;
+      const next = prev.map((s) => {
+        if (!s.hr || s.hr.none || s.ext) return s;
+        const spans = cardioWithin(cardio, s);
+        const out = spans.length ? Math.round(spans.reduce((n, [a, b]) => n + Math.min(b, s.finishedAt) - Math.max(a, s.startedAt), 0) / 60_000) : undefined;
+        if ((s.hr.cardioOut || undefined) === (out || undefined)) return s;
+        const curve = cachedCurve(s.id);
+        if (!curve) return s;
+        try {
+          const r = summarize(curve, s, { bounds: s.hr.bounds || null, source: s.hr.source || null, maxHr: s.hr.maxHr || null, exclude: spans });
+          if (!r) return s;
+          changed = true;
+          return withHeart(s, r, s.hr.at);
+        } catch { return s; }
+      });
+      return changed ? next : prev;
+    });
+  }, [cardio]);
+  const cardioOps = {
+    // Taken off: it stays off, so it isn't added again.
+    remove: (c) => {
+      setCardio((cur) => cur.filter((x) => x.id !== c.id));
+      offCardio([c.id]);
+      notify("Cardio removed", () => { setCardio((cur) => [c, ...cur.filter((x) => x.id !== c.id)].sort((a, b) => b.start - a.start)); offCardio([c.id], false); });
+    },
+    // The exception: this cardio was the day's workout. It becomes a counted workout like any other.
+    count: (c, day) => {
+      const s = outsideSession(c, day, uid());
+      setCardio((cur) => cur.filter((x) => x.id !== c.id));
+      upsertSession(s);
+      notify(`Counted as ${day === CUSTOM ? "a workout" : program[day]?.name || "a workout"}`, () => {
+        setSessions((p) => p.filter((x) => x.id !== s.id));
+        setCardio((cur) => [c, ...cur.filter((x) => x.id !== c.id)].sort((a, b) => b.start - a.start));
+      });
+    },
   };
   // Opening this week's review stops the glow; the button stays for the rest of the day.
   const opening = route.name === "review" && review?.glow && route.id === reviewWeek;
@@ -430,11 +493,11 @@ export default function App() {
   } : null;
   const buildHead = (day) => headContext({ sessions, program, weighins, profile: prefs.profile, phase: prefs.phase,
     n: nutritionOn ? prefs.nutrition : null, entries: nutritionOn ? food.entries : [], foodDays: nutritionOn ? food.history : {}, notes: thread.notes, day, recovery,
-    wellness: wellnessOn ? { entries: nutritionOn && track.alcohol ? food.entries : null, log: wellness, track } : null });
+    wellness: wellnessOn ? { entries: nutritionOn && track.alcohol ? food.entries : null, log: wellness, track } : null, cardio });
   const coachChat = { thread, buildHead, foodLog: nutritionOn ? food : null, recovery };
   // `food`: the food log store while tracking is on (Today's quick add, Nutrition, Export), null while it's off.
   const common = { sessions, program, drafts, weighins, prefs, setPref, name, go, back, notify, onWeighin: logWeighin, onProgramChange: applyCoachProgram, nutrition, foodToday, food: nutritionOn ? food : null, well,
-    head, coachNotes: thread.notes, recovery, outside, outsideOps, onDiscardDraft: discardDraft };
+    head, coachNotes: thread.notes, recovery, outside, outsideOps, cardio, cardioOps, onDiscardDraft: discardDraft };
   let view;
   switch (route.name) {
     case "session": {
