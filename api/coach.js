@@ -355,8 +355,9 @@ export function nutritionInstructions(context = "", coach = "tank") {
 
 /* Ask-a-coach. Runs as a Vercel Function; the model is reached through Vercel AI Gateway,
    which authenticates with the deployment's OIDC token (no API key in the app).
-   Models are Gemini 2.5, the ones AI Gateway's free $5 a month covers (no Claude model is eligible
-   for the free credit: the gateway skips them without trying). Flash itemizes meals and reviews
+   The head coach is Claude Sonnet, paid from bought gateway credits: no Claude model is eligible for
+   the free $5 a month, so until credits are bought the gateway skips it without trying and the
+   Gemini fallback answers. Everything else is Gemini 2.5. Flash itemizes meals and reviews
    programs, where getting the numbers right matters; Flash-Lite answers chat, where speed does
    (a reply is well under $0.001, a meal about $0.004). AI_GATEWAY_MODEL forces one model for every
    mode. If the first model fails (credit used up, an outage) the gateway tries the other Gemini,
@@ -364,9 +365,12 @@ export function nutritionInstructions(context = "", coach = "tank") {
 const FLASH = "google/gemini-2.5-flash";
 const LITE = "google/gemini-2.5-flash-lite";
 const FREE = ["inclusionai/ling-3.1-flash-free", "poolside/laguna-s-2.1-free"];
-// The head coach reads 30 days of training and food and connects them: Flash, for the reasoning.
+// The head coach is the conversation lifters judge the whole app by: it reads 30 days of training
+// and food, connects them, and changes their plan. Claude Sonnet, falling back to Gemini. About
+// 1-3 cents a reply (prompt caching cuts the repeated context on follow-ups); HEAD_MODEL overrides it.
+const SONNET = "anthropic/claude-sonnet-5.5";
 // A workout walkthrough judges every set against history and the plan: Flash too.
-const MODELS = { chat: LITE, nutrition: LITE, head: FLASH, food: FLASH, review: FLASH, walk: FLASH, lift: FLASH };
+const MODELS = { chat: LITE, nutrition: LITE, head: process.env.HEAD_MODEL || SONNET, food: FLASH, review: FLASH, walk: FLASH, lift: FLASH };
 export const modelFor = (mode) => process.env.AI_GATEWAY_MODEL || MODELS[mode] || MODELS.chat;
 export const fallbacksFor = (model) => [FLASH, LITE, ...FREE].filter((m) => m !== model);
 
@@ -538,7 +542,9 @@ export async function POST(request) {
     ...(food ? { stopWhen: [stepCountIs(5), noLookup], prepareStep: ({ stepNumber }) => (stepNumber >= 4 ? { activeTools: ["log_meal", "offer_replies"] } : undefined) } : {}),
     // The head coach may look a product up before changing a meal: same limit, then it answers with what it has.
     ...(head ? { stopWhen: [stepCountIs(5), noLookup], prepareStep: ({ stepNumber }) => (stepNumber >= 4 ? { activeTools: ["edit_food_log", "propose_program_change", "remember", "offer_replies"] } : undefined) } : {}),
-    providerOptions: { gateway: { models: fallbacksFor(model) } },
+    // caching "auto": the gateway marks the instructions (with the lifter's context) for Anthropic's
+    // prompt cache, so a follow-up in the same chat reads them at a tenth of the price.
+    providerOptions: { gateway: { models: fallbacksFor(model), caching: "auto" } },
     abortSignal: request.signal,
   });
 
