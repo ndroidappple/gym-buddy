@@ -486,6 +486,18 @@ export function coachInstructions(coach, context = "", head = "tank") {
    still carry the whole answer, which the next step may write again: toReplyStream drops that. */
 export const noLookup = ({ steps }) => !steps.at(-1)?.toolCalls?.some((c) => c.toolName === "look_up_food" || c.toolName === "search_web");
 
+/* Told to the model on a step after a lookup when it has already written to the lifter this turn:
+   the lifter has read it, so the next step adds to it instead of saying it again in other words. */
+export const NO_REPEAT = "You already wrote a reply this turn, and the lifter has read it. Don't write it again, in the same words or in others. If what you just looked up changes it, write only the correction or the new detail, in a sentence or two. If it changes nothing, write nothing more: just make any tool calls you still need.";
+
+/** prepareStep for a reply that may take several steps: from step 5 only `lastTools`, and once the
+    model has written something, NO_REPEAT on top of its instructions. */
+export const laterSteps = (instructions, lastTools) => ({ stepNumber, steps }) => {
+  const said = steps.some((x) => x.text?.trim());
+  if (stepNumber < 4 && !said) return undefined;
+  return { ...(stepNumber >= 4 ? { activeTools: lastTools } : {}), ...(said ? { instructions: `${instructions}\n\n${NO_REPEAT}` } : {}) };
+};
+
 export async function POST(request) {
   if (!supabase) return new Response("Coach chat isn't configured: missing Supabase URL/key env vars.", { status: 500 });
   // Only the signed-in GymBuddy user can spend the free credits.
@@ -515,10 +527,11 @@ export async function POST(request) {
   const headCoach = COACHES[body.head] ? body.head : "tank";
 
   const model = modelFor(body.mode);
+  const instructions = head ? headInstructions(body.coach, context) : lift ? liftInstructions(context, body.coach) : walk ? walkInstructions(body.coach, context) : review ? reviewInstructions(context, body.coach) : food ? foodInstructions(context, body.coach)
+    : eat ? nutritionInstructions(context, body.coach) : coachInstructions(body.coach, context, headCoach);
   const result = streamText({
     model,
-    instructions: head ? headInstructions(body.coach, context) : lift ? liftInstructions(context, body.coach) : walk ? walkInstructions(body.coach, context) : review ? reviewInstructions(context, body.coach) : food ? foodInstructions(context, body.coach)
-      : eat ? nutritionInstructions(context, body.coach) : coachInstructions(body.coach, context, headCoach),
+    instructions,
     messages,
     tools: head ? { ...COACH_TOOLS, ...FOOD_LOG_TOOLS, ...MEMORY_TOOL, look_up_food: FOOD_TOOLS.look_up_food, search_web: FOOD_TOOLS.search_web } : lift ? LIFT_TOOL : walk ? WALK_TOOL : review ? REVIEW_TOOLS : food ? FOOD_TOOLS : eat ? { ...FOOD_LOG_TOOLS, offer_replies: COACH_TOOLS.offer_replies } : COACH_TOOLS,
     // Brevity comes from the prompt, not this cap. The model thinks before it answers and that counts
@@ -541,9 +554,9 @@ export async function POST(request) {
     reasoning: review ? "medium" : "low",
     // A meal may look products up first (the databases, then the web for what they don't have):
     // each round of lookups is a step, then log_meal. After 4 steps it has to log with what it has.
-    ...(food ? { stopWhen: [stepCountIs(5), noLookup], prepareStep: ({ stepNumber }) => (stepNumber >= 4 ? { activeTools: ["log_meal", "offer_replies"] } : undefined) } : {}),
+    ...(food ? { stopWhen: [stepCountIs(5), noLookup], prepareStep: laterSteps(instructions, ["log_meal", "offer_replies"]) } : {}),
     // The head coach may look a product up before changing a meal: same limit, then it answers with what it has.
-    ...(head ? { stopWhen: [stepCountIs(5), noLookup], prepareStep: ({ stepNumber }) => (stepNumber >= 4 ? { activeTools: ["edit_food_log", "propose_program_change", "remember", "offer_replies"] } : undefined) } : {}),
+    ...(head ? { stopWhen: [stepCountIs(5), noLookup], prepareStep: laterSteps(instructions, ["edit_food_log", "propose_program_change", "remember", "offer_replies"]) } : {}),
     // caching "auto": the gateway marks the instructions (with the lifter's context) for Anthropic's
     // prompt cache, so a follow-up in the same chat reads them at a tenth of the price.
     providerOptions: { gateway: { models: fallbacksFor(model), caching: "auto" } },
@@ -552,6 +565,16 @@ export async function POST(request) {
 
   return new Response(toReplyStream(result, model), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
 }
+
+/* Two steps' text compared by what they say, not how: the words that carry meaning (numbers kept). */
+const FILLER = new Set("the and for you your are that this with have has had was were but not can its it's just what when then than them they from will would into about our out all any some been also yeah yes".split(" "));
+const wordsOf = (text) => (text.toLowerCase().match(/[a-z0-9]+(?:'[a-z]+)?/g) || []).filter((w) => (w.length > 2 || /\d/.test(w)) && !FILLER.has(w));
+/** The share of `a`'s words that `b` also has. */
+const shareOf = (a, b) => { const in_b = new Set(b); return a.length ? a.filter((w) => in_b.has(w)).length / a.length : 0; };
+/** Later text that says what the earlier text said, in other words: most of each is in the other. */
+export const restates = (later, earlier) => { const a = wordsOf(later), b = wordsOf(earlier); return a.length >= 4 && shareOf(a, b) >= 0.6 && shareOf(b, a) >= 0.5; };
+/** Enough of a later step to tell new text from a restatement before it ends. */
+const TELL_WORDS = 12;
 
 /** Whitespace runs as one space, leading space dropped: how two steps' text is compared. */
 const squash = (text) => text.replace(/\s+/g, " ").trimStart();
@@ -593,7 +616,22 @@ export function toReplyStream(result, asked) {
         wrote = wrote || !!text.trim();
         ctl.enqueue(enc.encode(gap + text));
       };
-      const dropHeld = () => { if (held?.trim()) repeats++; held = null; };
+      // Records (proposals, chips, memory...) wait for the end: the app reads text up to the first MARK,
+      // so text released after one (held text, below) would otherwise be lost.
+      const records = [];
+      const record = (r) => records.push(r);
+      // A later step that says the reply again in other words replaces it (it has the lookup's facts):
+      // a {rewrite} record with the whole reply as it should read, which the app shows instead.
+      let rewrote = 0;
+      const settle = () => {
+        if (held === null) return;
+        const t = held;
+        held = null;
+        if (!t.trim()) return;
+        if (refs.some((r) => r.startsWith(squash(t).trimEnd()))) { repeats++; return; } // only said it again
+        if (restates(t, said)) { rewrote++; said = t.trim(); starts.length = 0; starts.push(0); return; }
+        say(t);
+      };
       try {
         for await (const part of result.fullStream) {
           if (part.type === "text-delta" && part.text) {
@@ -602,47 +640,54 @@ export function toReplyStream(result, asked) {
             const h = squash(held);
             // Still word for word what an earlier step said (from where that step began): keep holding.
             if (refs.some((r) => r.startsWith(h.trimEnd()))) continue;
-            // Said it all again and now goes on: only the new part. Otherwise it's new: all of it.
+            // Said it all again and now goes on: only the new part.
             const again = refs.filter((r) => h.startsWith(r)).sort((a, b) => b.length - a.length)[0];
-            const fresh = again ? held.slice(rawLength(held, again.length)) : held;
-            if (again) repeats++;
+            if (again) { repeats++; const fresh = held.slice(rawLength(held, again.length)); held = null; say(fresh); continue; }
+            // Different words. New, or the reply again in other words? Once there's enough to tell,
+            // new text streams; a likely restatement waits for the step's end (settle).
+            const w = wordsOf(held);
+            if (w.length < TELL_WORDS || shareOf(w, wordsOf(said)) >= 0.5) continue;
+            const fresh = held;
             held = null;
             say(fresh);
-          } else if (part.type === "start-step") {
-            dropHeld();
+          } else if (part.type === "finish-step") settle();
+          else if (part.type === "start-step") {
+            settle();
             newStep = true;
             refs = starts.map((i) => squash(said.slice(i)).trimEnd()).filter(Boolean);
             starts.push(said.length);
             held = refs.length ? "" : null;
           } else if (part.type === "tool-call" && part.toolName === "propose_program_change") {
             wrote = true;
-            ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify(part.input)}\n`));
+            record(part.input);
           } else if (part.type === "tool-call" && part.toolName === "edit_food_log") {
             wrote = true;
-            ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify({ foodEdits: part.input?.edits })}\n`));
+            record({ foodEdits: part.input?.edits });
           } else if (part.type === "tool-call" && part.toolName === "log_meal") {
             wrote = true;
-            ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify({ meal: part.input })}\n`));
+            record({ meal: part.input });
           } else if (part.type === "tool-call" && part.toolName === "suggest_lifts") {
             wrote = true;
-            ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify({ lifts: part.input?.lifts })}\n`));
+            record({ lifts: part.input?.lifts });
           } else if (part.type === "tool-call" && part.toolName === "walk_through") {
             wrote = true;
-            ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify({ walk: part.input })}\n`));
+            record({ walk: part.input });
           } else if (part.type === "tool-call" && part.toolName === "remember") {
             wrote = true;
-            ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify({ memory: part.input?.notes })}\n`));
+            record({ memory: part.input?.notes });
           } else if (part.type === "tool-call" && part.toolName === "offer_replies") {
             // Buttons only: a reply that's nothing but these still counts as empty.
-            ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify({ replies: part.input?.replies })}\n`));
+            record({ replies: part.input?.replies });
           } else if (part.type === "error") failure = part.error;
         }
       } catch (e) {
         if (e?.name === "AbortError") { ctl.close(); return; }
         failure = e;
       }
-      dropHeld();
-      if (repeats) console.warn("coach repeat dropped", JSON.stringify({ asked, repeats, steps: starts.length }));
+      settle();
+      if (repeats || rewrote) console.warn("coach repeat dropped", JSON.stringify({ asked, repeats, rewrote }));
+      if (rewrote) record({ rewrite: said.trim() });
+      for (const r of records) ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify(r)}\n`));
       let status = null;
       let finish = null;
       if (failure) {

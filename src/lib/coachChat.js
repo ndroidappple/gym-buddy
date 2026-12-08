@@ -386,8 +386,13 @@ export async function askCoach({ coach, messages, context, onText, signal, mode,
   // Text first, then records after the mark: program-change proposals, food log edits, a meal,
   // tap-to-reply options, and a final status when the reply failed or came back empty
   // ("rate" = a real 429, "empty" = nothing written, "error").
-  const [text, ...rest] = raw.split(PROPOSAL_MARK);
+  const [streamed, ...rest] = raw.split(PROPOSAL_MARK);
   const records = rest.map((line) => { try { return JSON.parse(line.trim()); } catch { return null; } }).filter(Boolean);
+  // The coach said its reply again in other words after a lookup: the server sends the reply as it
+  // should read (the later version, with what the lookup found), and that's what stays on screen.
+  const rewrite = records.filter((r) => typeof r.rewrite === "string" && r.rewrite.trim()).map((r) => r.rewrite).pop();
+  const text = rewrite ?? streamed;
+  if (rewrite) onText(rewrite);
   const proposals = records.map((r) => r.changes).filter((c) => Array.isArray(c) && c.length);
   const { status, finish } = records.find((r) => r.status) || {};
   const meal = records.filter((r) => r.meal).map((r) => r.meal).pop() || null;

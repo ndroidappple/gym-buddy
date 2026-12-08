@@ -5,7 +5,7 @@
    Run: node scripts/test-reply-stream.mjs   (exits 1 on any failure) */
 import { streamText, stepCountIs, tool, jsonSchema } from "ai";
 import { MockLanguageModelV4, convertArrayToReadableStream } from "ai/test";
-import { toReplyStream, PROPOSAL_MARK, COACH_TOOLS, FOOD_LOG_TOOLS, MEMORY_TOOL, noLookup } from "../api/coach.js";
+import { toReplyStream, PROPOSAL_MARK, COACH_TOOLS, FOOD_LOG_TOOLS, MEMORY_TOOL, noLookup, laterSteps, NO_REPEAT, restates } from "../api/coach.js";
 
 let failed = 0;
 const ok = (name, cond, detail = "") => { if (!cond) { failed++; console.error(`✗ ${name}${detail ? `\n    ${String(detail).slice(0, 1500)}` : ""}`); } };
@@ -23,7 +23,7 @@ const step = (text, calls = []) => [
 ];
 
 /** Runs the head coach's tools and step rules over the given steps; returns what the app gets. */
-async function run(steps) {
+async function run(steps, { prepareStep } = {}) {
   let n = 0;
   const lookups = [];
   const model = new MockLanguageModelV4({ doStream: async () => ({ stream: convertArrayToReadableStream(steps[Math.min(n++, steps.length - 1)]) }) });
@@ -34,10 +34,16 @@ async function run(steps) {
     messages: [{ role: "user", content: "Can you list my workouts?" }],
     tools: { ...COACH_TOOLS, ...FOOD_LOG_TOOLS, ...MEMORY_TOOL, look_up_food: stub("look_up_food"), search_web: stub("search_web") },
     stopWhen: [stepCountIs(5), noLookup],
+    ...(prepareStep ? { instructions: "BASE", prepareStep } : {}),
   });
   const raw = await new Response(toReplyStream(result, "mock-model")).text();
   const [text, ...rest] = raw.split(PROPOSAL_MARK);
-  return { text, records: rest.map((l) => JSON.parse(l)), modelCalls: n, lookups };
+  const records = rest.map((l) => JSON.parse(l));
+  // What the app shows once the reply is in (askCoach): a rewrite, else the streamed text.
+  const shown = records.filter((r) => typeof r.rewrite === "string").map((r) => r.rewrite).pop() ?? text;
+  // What each model call was told: its instructions (the system message).
+  const told = model.doStreamCalls.map((c) => c.prompt.filter((m) => m.role === "system").map((m) => m.content).join("\n"));
+  return { text, shown, records, modelCalls: n, lookups, told };
 }
 
 const ANSWER = "You've got two workouts in your program: Workout A (push) and Workout B (pull).";
@@ -111,6 +117,55 @@ const REPLIES = ["offer_replies", { replies: ["Swap a lift", "Add a leg day"] }]
   ]);
   eq("three steps: each sentence once", r.text, "Checking USDA. Nothing there, trying the web. Found it: 170 kcal.");
 }
+
+// The same answer in other words after a lookup: one answer on screen, the later version (it read
+// the lookup), and the chips still arrive.
+{
+  const reworded = "Two workouts in your program right now: Workout A, your push day, and Workout B, your pull day.";
+  const r = await run([step(ANSWER, [["look_up_food", { query: "workouts" }]]), step(reworded, [REPLIES])]);
+  eq("reworded repeat: nothing more streamed", r.text, ANSWER);
+  eq("reworded repeat: the app shows the later version once", r.shown, reworded);
+  ok("reworded repeat: the chips still arrive", r.records.some((x) => x.replies?.length === 2), JSON.stringify(r.records));
+}
+
+// A guess, then the label: said again with the real numbers. The corrected one stays.
+{
+  const guess = "Logged the Core Power shake at about 160 kcal and 25 g protein.";
+  const fixed = "Core Power is 170 kcal and 26 g protein a bottle, so that's what I logged for the shake.";
+  const r = await run([step(guess, [["look_up_food", { query: "Fairlife Core Power" }]]), step(fixed, [REPLIES])]);
+  eq("guess then label: the label's numbers stay", r.shown, fixed);
+}
+
+// A short note, then a long real answer: new, so it streams (no rewrite), and nothing's lost.
+{
+  const long = "Found it on the maker's site: 170 kcal, 26 g protein, 8 g carbs and 4.5 g fat a bottle, which puts you at 142 g protein for the day with dinner still to go.";
+  const r = await run([step("Let me check that label.", [["look_up_food", { query: "q" }]]), step(long, [REPLIES])]);
+  eq("note then long answer: both, streamed", r.text, `Let me check that label. ${long}`);
+  ok("note then long answer: no rewrite", !r.records.some((x) => "rewrite" in x), JSON.stringify(r.records));
+}
+
+// Records come after all the text, even when a later step's text was held back while its records came in.
+{
+  const reworded = "Two workouts in your program right now: Workout A, your push day, and Workout B, your pull day.";
+  const r = await run([step(ANSWER, [["look_up_food", { query: "q" }]]), step(reworded, [["remember", { notes: ["Trains 2 days"] }], REPLIES])]);
+  ok("held text: no text after the first record", !r.records.some((x) => x === null), JSON.stringify(r.records));
+  ok("held text: memory record kept", r.records.some((x) => x.memory?.[0] === "Trains 2 days"), JSON.stringify(r.records));
+}
+
+// Prevention: once the model has written something, the next step is told not to say it again.
+{
+  const r = await run([step(ANSWER, [["look_up_food", { query: "q" }]]), step("", [REPLIES])], { prepareStep: laterSteps("BASE", ["offer_replies"]) });
+  ok("no-repeat note: not on the first step", !r.told[0].includes(NO_REPEAT), r.told[0]);
+  ok("no-repeat note: on the step after a reply was written", r.told[1]?.includes("BASE") && r.told[1].includes(NO_REPEAT), r.told[1]);
+  const q = await run([step("", [["look_up_food", { query: "q" }]]), step(ANSWER, [REPLIES])], { prepareStep: laterSteps("BASE", ["offer_replies"]) });
+  ok("no-repeat note: not after a silent lookup", !q.told[1].includes(NO_REPEAT), q.told[1]);
+  eq("no-repeat note: the answer after a silent lookup", q.text, ANSWER);
+}
+
+// The restatement test itself: the same point in other words, yes; a follow-up on the same topic, no.
+ok("restates: reworded answer", restates("Two workouts in your program right now: Workout A, your push day, and Workout B, your pull day.", ANSWER));
+ok("restates: not a follow-up on the same lift", !restates("Core Power protein: 170 kcal and 26 g protein a bottle.", "Let me look up Core Power protein."));
+ok("restates: not a different answer", !restates("Add a leg day: squats, leg curls and calf raises on Fridays.", ANSWER));
 
 if (failed) { console.error(`\n${failed} reply stream check(s) failed`); process.exit(1); }
 console.log("reply stream: all checks passed");
