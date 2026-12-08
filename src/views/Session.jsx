@@ -4,6 +4,7 @@ import { BorderBeam } from "border-beam";
 import { fmtSet, uid, e1rm, fmtW, today, shortDate, mmss, byDateDesc, priorSessions, allTimeBest, bestSet, vibrate, readyToIncrease, nextGoal, workingSet, fmtGoal, weightStep, bodyweightSeries, daysBetween, setChange, lifting, num } from "../lib/util.js";
 import { readiness, lowLine } from "../lib/recovery.js";
 import { primeAudio, chime } from "../lib/sound.js";
+import { celebrate } from "../lib/confetti.js";
 import { restAlertState, scheduleRestAlert, cancelRestAlert, enableRestAlerts, declineRestAlerts, warmRestAlerts } from "../lib/restAlerts.js";
 import { Sheet, ConfirmSheet } from "../components/ui.jsx";
 import ExercisePicker from "../components/ExercisePicker.jsx";
@@ -444,6 +445,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
     markStart();
     setFlash({ ex: ex.n, i });
     vibrate(pr ? [40, 60, 40, 60, 80] : 20);
+    if (pr && !existing) celebrate(); // live, not when fixing up a past workout
     // What the lock-screen alert says when this rest is over: the next set of this lift (its numbers read
     // from the grid when it's scheduled, so changing them during rest changes the alert), or the next lift.
     const more = grid[ex.n].some((r, j) => j !== i && !r.done);

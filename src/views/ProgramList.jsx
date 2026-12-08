@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { ChevronLeft, ChevronRight, Pencil, ClipboardPaste } from "lucide-react";
 import { Sheet, InfoButton } from "../components/ui.jsx";
-import { DAYS, allDays, activeDays } from "../data/program.js";
+import { allDays, activeDays } from "../data/program.js";
 import { href } from "../lib/router.js";
 import { COACHES } from "../data/coaches.js";
 
@@ -9,6 +9,7 @@ import { COACHES } from "../data/coaches.js";
 export default function ProgramList({ program, back, onRename, head = "tank" }) {
   const who = COACHES[head].name;
   const [renaming, setRenaming] = useState(false);
+  const off = allDays(program).filter((d) => program[d].off);
   return (
     <main className="screen">
       <header className="top ruled">
@@ -21,16 +22,31 @@ export default function ProgramList({ program, back, onRename, head = "tank" }) 
         <section className="section">
           <h2 className="lbl">Workouts</h2>
           <div className="list" data-help="program">
-            {/* Built-in days show even when switched off; extra days only while in the rotation. */}
-            {allDays(program).filter((d) => DAYS.includes(d) || !program[d].off).map((d) => (
+            {activeDays(program).map((d) => (
               <a key={d} className="list-row" href={href("settings", "program", d)} data-day={d}>
                 <span className="dot" aria-hidden="true" />
-                <span className="name">{program[d].name}<span className="sub detail">{program[d].off ? "Not in your rotation" : `${program[d].detail} · ${program[d].exercises.length} lifts`}</span></span>
+                <span className="name">{program[d].name}<span className="sub detail">{`${program[d].detail} · ${program[d].exercises.length} lifts`}</span></span>
                 <ChevronRight size={18} aria-hidden="true" className="muted" />
               </a>
             ))}
           </div>
         </section>
+        {/* Workouts taken out of the rotation (or never in it, for a 2- or 3-day split): apart from the ones
+            you train, each a tap from being added back. */}
+        {off.length > 0 && (
+          <section className="section">
+            <h2 className="lbl">Not in your rotation</h2>
+            <div className="list off-days">
+              {off.map((d) => (
+                <a key={d} className="list-row" href={href("settings", "program", d)} data-day={d}>
+                  <span className="dot" aria-hidden="true" />
+                  <span className="name">{program[d].name}<span className="sub detail">Tap to add it back</span></span>
+                  <ChevronRight size={18} aria-hidden="true" className="muted" />
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
         <section className="section">
           <div className="list">
             <button className="list-row" data-help="rename" onClick={() => setRenaming(true)}>

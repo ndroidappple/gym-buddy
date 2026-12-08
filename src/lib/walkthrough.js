@@ -163,18 +163,26 @@ export function cleanWalk(input, places, session, program = null) {
 }
 
 /** What a walkthrough was written from: the sets as logged and the heart rate summary. */
-export function walkBasis(session) {
-  const sets = Object.entries(session.sets || {}).map(([n, v]) => `${n}:${v.map((x) => `${x.w ?? ""}x${x.r ?? ""}${x.rir != null ? `@${x.rir}` : ""}`).join(",")}`).join("|");
-  const src = `${sets}#${session.hr ? `${session.hr.at || ""}${session.hr.none ? "n" : ""}` : ""}`;
+const hash = (src) => {
   let h = 5381;
   for (let i = 0; i < src.length; i++) h = ((h * 33) ^ src.charCodeAt(i)) >>> 0;
   return h.toString(36);
+};
+const setsKey = (session) => Object.entries(session.sets || {}).map(([n, v]) => `${n}:${v.map((x) => `${x.w ?? ""}x${x.r ?? ""}${x.rir != null ? `@${x.rir}` : ""}`).join(",")}`).join("|");
+/* The workout a walkthrough was about: its sets and its heart rate numbers. Not when heart rate was last
+   fetched: for a day after a workout it's fetched again every 15 minutes and on reopening the app, and a
+   fetch that changes nothing mustn't make the walkthrough look out of date. */
+export function walkBasis(session) {
+  const { at: _at, ...hr } = session.hr || {};
+  return hash(`${setsKey(session)}#${session.hr ? JSON.stringify(hr) : ""}`);
 }
+// How walkthroughs saved before that were keyed (by the fetch time), so they still count.
+const oldBasis = (session) => hash(`${setsKey(session)}#${session.hr ? `${session.hr.at || ""}${session.hr.none ? "n" : ""}` : ""}`);
 
 /** The workout's walkthrough, if it's still about the workout as it is now. */
 export const freshWalk = (session) => {
   const w = session.walk;
-  return w && w.v === WALK_VERSION && Array.isArray(w.steps) && w.steps.length && w.basis === walkBasis(session) ? w : null;
+  return w && w.v === WALK_VERSION && Array.isArray(w.steps) && w.steps.length && (w.basis === walkBasis(session) || w.basis === oldBasis(session)) ? w : null;
 };
 
 /** What the coach reads: the workout in full, the plan for that day, earlier heart rate, the places. */

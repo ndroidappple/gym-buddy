@@ -279,10 +279,13 @@ Every review is saved to the account: the latest show on **Progress**, all in **
   GPT-5.2 fails, the gateway falls back to Gemini 2.5 Flash, then Flash-Lite; if no model answers
   (or the credit runs out), the review is written by code from the same facts. `AI_REVIEW_MODEL`
   switches the first model.
-- Coach chat and Tank's food logging (`api/coach.js`) use the same credit and the same model:
-  GPT-5.2 for every coach (about $0.02 a meal), falling back to Gemini 2.5 Flash, then Flash-Lite.
-  There are no free fallbacks: the gateway's free models may keep prompts, and these carry the
-  lifter's food and substance logs. `AI_GATEWAY_MODEL` forces one model for everything.
+- The head coach chat (`api/coach.js`, mode `head`) asks for Claude Sonnet 5.5 with the gateway's
+  automatic prompt caching, paid from bought credits (about 1 to 3 cents a reply); without credits the
+  gateway skips it and GPT-5.2 answers. `HEAD_MODEL` switches it.
+- The rest of coach chat and Tank's food logging (`api/coach.js`) use the free credit: GPT-5.2 for
+  every coach (about $0.02 a meal), falling back to Gemini 2.5 Flash, then Flash-Lite. There are no
+  free fallbacks: the gateway's free models may keep prompts, and these carry the lifter's food and
+  substance logs. `AI_GATEWAY_MODEL` forces one model for everything.
   The fallback is silent, so every reply logs a `coach answered` line in the function logs with
   the model asked for, the one that answered, and the gateway's routing record of what it tried.
 

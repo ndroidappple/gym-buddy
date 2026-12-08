@@ -250,7 +250,9 @@ test("today: cardio from the watch is added as cardio, not offered as the day", 
   check("it says what the watch recorded", await card.getByText("5 min · 45 kcal · avg 140 bpm").isVisible());
   check("Legs is still up next", await page.getByRole("region", { name: "Up next: Legs" }).isVisible());
   const headline = await page.getByRole("heading", { level: 1 }).innerText();
-  check("the week's count leaves it out", /2 of/.test(headline), `got "${headline}"`);
+  // Only the strength sessions that fall in this (Sunday-first) week, whatever day the test runs.
+  const lifted = [day(-3), day(-2)].filter((d) => d >= day(-new Date().getDay())).length;
+  check("the week's count leaves it out", lifted ? new RegExp(`^${lifted} of`).test(headline) : !/^1 of/.test(headline), `got "${headline}", want ${lifted}`);
   check("nothing else done today, so the exception is offered quietly", await card.getByRole("button", { name: "Count as Legs" }).isVisible());
   check("saved to the account as cardio", await until(async () => savedCardio(backend).some((c) => c.id === "st-1" && c.mins === 5)));
   check("not saved as a workout", (await savedSessions(backend)).length === 2);
@@ -293,6 +295,16 @@ test("today: after a workout, Today recaps it instead of the next one", async ({
   await card.getByRole("link", { name: "See summary" }).click();
   await page.waitForURL(/#\/summary\/w3/);
 }, trainedToday);
+
+test("summary: once the review's been opened, it stays opened after leaving and coming back", async ({ page, backend }) => {
+  await page.goto(new URL("#/summary/w3", page.url()).href);
+  await page.getByRole("button", { name: /Review this session/ }).click();
+  await page.getByRole("button", { name: "Close the review" }).click(); // before it's even written
+  check("saved on the workout", await until(async () => JSON.parse(backend.tables.storage_kv[0].value).sessions?.find((s) => s.id === "w3")?.walkedAt > 0));
+  await page.reload();
+  await page.getByRole("button", { name: /Review it again/ }).waitFor();
+  check("not offered as new", !(await page.getByRole("button", { name: /Review this session/ }).count()));
+}, { ...trainedToday, api: { "/api/coach": () => ({}) } });
 
 test("today: the next workout can still be started after one's done", async ({ page }) => {
   await page.getByRole("link", { name: "Start Legs anyway" }).click();
@@ -926,6 +938,23 @@ test("workout: the old incline history reads as Smith, and its history opens hal
   await sheet.getByRole("button", { name: /^Full history/ }).waitFor();
 }, inclineHistory);
 
+// An iPhone: no navigator.vibrate, so buzzes are flips of a hidden switch (counted here).
+const asIphone = `delete Navigator.prototype.vibrate; window.__ticks = 0;
+  const click = HTMLLabelElement.prototype.click;
+  HTMLLabelElement.prototype.click = function () { if (this.querySelector("input[switch]")) window.__ticks++; return click.call(this); };`;
+test("PR: logging one buzzes on an iPhone and throws gold confetti that never blocks a tap", async ({ page }) => {
+  await page.goto(new URL("#/session/push", page.url()).href);
+  await page.getByRole("spinbutton", { name: /^Weight/ }).fill("35"); // last best 30 × 11
+  await page.getByRole("spinbutton", { name: /^Reps/ }).fill("10");
+  await page.getByRole("button", { name: "Log set" }).click();
+  check("confetti over the screen", await until(async () => await page.locator("body > canvas").count() === 1));
+  check("three buzzes", await until(async () => await page.evaluate(() => window.__ticks) === 3), `${await page.evaluate(() => window.__ticks)}`);
+  await page.waitForTimeout(400);
+  await page.getByRole("button", { name: "Not now" }).click(); // through the confetti
+  check("taps go through it", await page.getByRole("button", { name: "Not now" }).count() === 0);
+  check("gone after a few seconds", await until(async () => await page.locator("body > canvas").count() === 0, 8000));
+}, { ...inclineHistory, init: asIphone });
+
 test("workout: Barbell on the card takes the logged set with it and keeps its own history", async ({ page, backend }) => {
   await logInclineSet(page, 30, 8);
   await page.getByRole("group", { name: "Equipment today" }).getByRole("button", { name: "Barbell" }).click();
@@ -971,6 +1000,29 @@ test("today: a workout in progress leads, with a quiet Discard under Resume", as
   await hero.getByRole("link", { name: "Start lifting" }).waitFor();
   check("gone from the account", await until(async () => !Object.keys(savedState(backend).drafts || {}).length));
 }, withDraft("legs", 1));
+
+// Ed trains two days and named the other two "." to get past the editor: he takes them out of the
+// rotation, they move to their own section, and one comes back with a tap.
+test("program: a workout taken out of the rotation moves aside and comes back", async ({ page, backend }) => {
+  await page.goto(new URL("#/settings/program", page.url()).href);
+  const workouts = page.locator("section", { has: page.getByRole("heading", { name: "Workouts" }) });
+  await workouts.getByRole("link", { name: /^Legs/ }).click();
+  await page.getByRole("button", { name: "Take Legs out of your rotation" }).click();
+  await page.getByRole("button", { name: "Take it out" }).click();
+  await page.getByText("Legs taken out of your rotation").waitFor();
+  await page.getByRole("button", { name: "Add back to your rotation" }).waitFor();
+  check("saved as off", await until(() => savedState(backend).program?.legs?.off === true));
+
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  const offList = page.locator("section", { has: page.getByRole("heading", { name: "Not in your rotation" }) });
+  await offList.getByRole("link", { name: /^Legs/ }).waitFor();
+  check("gone from the workouts", !(await workouts.getByRole("link", { name: /^Legs/ }).count()));
+
+  await offList.getByRole("link", { name: /^Legs/ }).click();
+  await page.getByRole("button", { name: "Add back to your rotation" }).click();
+  await page.getByText("Legs is back in your rotation").waitFor();
+  check("saved as on", await until(() => !savedState(backend).program?.legs?.off));
+});
 
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();

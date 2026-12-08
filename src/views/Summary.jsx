@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, MessageCircle, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, MessageCircle, Sparkles, Trash2 } from "lucide-react";
 import Effort from "../components/Effort.jsx";
 import { isCardio } from "../data/program.js";
 import { href } from "../lib/router.js";
@@ -33,6 +33,9 @@ export default function Summary({ session, sessions, program, prefs, go, back, o
   const [walking, setWalking] = useState(false);
   const [walkStep, setWalkStep] = useState(null);
   const walk = freshWalk(session);
+  // Whether they've ever opened the walkthrough for this workout, kept on the workout so it holds after
+  // leaving the app (and on their other phones). Notes can go out of date; having walked through doesn't.
+  const walked = !!(walk || session.walk || session.walkedAt);
   const heart = showsHeart(session, prefs);
   // The night before, from Google Health: how it compares with the lifter's usual (lib/recovery.js).
   const night = prefs.googleHealth?.on ? readiness(recovery, session.date) : null;
@@ -137,9 +140,15 @@ export default function Summary({ session, sessions, program, prefs, go, back, o
           {coachChat?.thread && (
             <div className="summary-ask" style={{ "--c": COACHES[head].color }}>
               <Coach id={head} mood={r.records.length ? "pr" : "proud"} size={64} />
-              <button type="button" className="coach-bubble bubble-btn" onClick={() => setWalking(true)} aria-expanded={walking}>
+              <button type="button" className="coach-bubble bubble-btn" onClick={() => { setWalking(true); if (!session.walkedAt) onUpdate({ ...latest.current, walkedAt: Date.now() }); }} aria-expanded={walking}>
                 {recap || (walk ? "My notes are under each part of the recap." : `Want my take? I'll go over what went well${heart ? ", your heart rate," : ""} and what to fix.`)}
-                <span className="bubble-cta">{walk ? "Walk through it again" : "Walk me through it"}<ChevronRight size={15} strokeWidth={2.8} aria-hidden="true" /></span>
+                {/* The walkthrough is the best thing on this screen, so until it's been done once it's a chip with
+                    a light circling its rim (like Week in review), not more of the sentence. After, plain text. */}
+                <span className={`bubble-cta${walked ? " done" : ""}`}>
+                  {!walked && <Sparkles size={15} strokeWidth={2.6} aria-hidden="true" />}
+                  {walked ? "Review it again" : "Review this session"}
+                  <ChevronRight size={15} strokeWidth={2.8} aria-hidden="true" />
+                </span>
               </button>
               <button className="ask-btn compact" onClick={() => setAsking(true)} aria-label={`Ask ${COACHES[head].name}, your head coach, about this workout`}><MessageCircle size={18} strokeWidth={2.6} aria-hidden="true" /><span>Ask</span></button>
             </div>

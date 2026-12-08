@@ -43,12 +43,15 @@ Import the repo as a Vite project (no settings to change) and add environment va
 | `REST_ALERT_SECRET` | rest alerts, scheduled reviews, Google Health | any long random string |
 | `GOOGLE_HEALTH_CLIENT_ID`, `GOOGLE_HEALTH_CLIENT_SECRET` | Google Health | see below |
 | `GOOGLE_HEALTH_REDIRECT_URI` | Google Health | optional, only if the callback isn't on the site's own address |
-| `AI_GATEWAY_MODEL`, `AI_REVIEW_MODEL` | coaches | optional model overrides |
+| `AI_GATEWAY_MODEL`, `AI_REVIEW_MODEL`, `HEAD_MODEL` | coaches | optional model overrides (`HEAD_MODEL`: the head coach chat) |
 
 The coaches use [Vercel AI Gateway](https://vercel.com/docs/ai-gateway). On Vercel it authenticates on
-its own; to call it from `vercel dev` on your machine, set `AI_GATEWAY_API_KEY`. The models
-(GPT-5.2, with Gemini 2.5 Flash and Flash-Lite as fallbacks) are eligible for the gateway's free
-monthly credit, which covers one lifter's use comfortably.
+its own; to call it from `vercel dev` on your machine, set `AI_GATEWAY_API_KEY`. The crew,
+food logging and reviews use GPT-5.2 (with Gemini 2.5 Flash and Flash-Lite as fallbacks), which the
+gateway's free monthly credit covers. The head coach chat asks for Claude Sonnet 5.5 first (about 1
+to 3 cents a reply), which needs bought AI Gateway credits: Claude isn't eligible for the free
+credit, so without them the head coach quietly answers with GPT-5.2. Set a monthly budget on the
+gateway too.
 
 ## 3. Background jobs (rest alerts and weekly reviews)
 

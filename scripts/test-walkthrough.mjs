@@ -68,7 +68,12 @@ const walk = { v: W.WALK_VERSION, basis: W.walkBasis(workout), coach: "tank", at
 ok("fresh while nothing changed", W.freshWalk({ ...workout, walk }) === walk);
 ok("fresh after a note changes", W.freshWalk({ ...workout, note: "edited", walk }) === walk);
 ok("stale once a set changes", !W.freshWalk({ ...workout, sets: { ...workout.sets, "Machine Pec Dec": [{ w: 120, r: 11, rir: 2 }] }, walk }));
-ok("stale once more heart rate arrives", !W.freshWalk({ ...workout, hr: { ...hr, at: hr.at + 1 }, walk }));
+ok("fresh after heart rate is fetched again with the same numbers", W.freshWalk({ ...workout, hr: { ...hr, at: hr.at + 900_000 }, walk }) === walk);
+ok("stale once heart rate brings new numbers", !W.freshWalk({ ...workout, hr: { ...hr, avg: hr.avg + 3, at: hr.at + 900_000 }, walk }));
+// Saved before the basis left out the fetch time: still fresh until the heart rate is fetched again.
+const oldKey = (s) => { let h = 5381; const src = `${Object.entries(s.sets).map(([n, v]) => `${n}:${v.map((x) => `${x.w ?? ""}x${x.r ?? ""}${x.rir != null ? `@${x.rir}` : ""}`).join(",")}`).join("|")}#${s.hr.at || ""}${s.hr.none ? "n" : ""}`; for (let i = 0; i < src.length; i++) h = ((h * 33) ^ src.charCodeAt(i)) >>> 0; return h.toString(36); };
+const oldWalk = { ...walk, basis: oldKey(workout) };
+ok("a walkthrough saved the old way still counts", W.freshWalk({ ...workout, walk: oldWalk }) === oldWalk);
 ok("stale from an older version", !W.freshWalk({ ...workout, walk: { ...walk, v: 0 } }));
 
 // What the coach reads.
