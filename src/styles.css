@@ -963,7 +963,6 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
    again, and a quiet line when the coach saves something to memory. */
 .sheet-chat.sheet-head-chat { height: calc(100% - var(--safe-t) - 8px); max-height: none; }
 .chat-day { flex: none; align-self: center; margin: 6px 0 0; font-size: 12.5px; font-weight: 700; color: var(--faint); letter-spacing: 0.02em; }
-.chat-by { flex: none; align-self: flex-start; margin: -4px 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--mute); }
 .chat-memory { flex: none; align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; margin: -4px 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--mute); }
 
 /* The coach chat as a conversation screen (CoachChat), modeled on messaging apps: full height, a

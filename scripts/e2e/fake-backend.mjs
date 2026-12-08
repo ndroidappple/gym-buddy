@@ -14,13 +14,13 @@ const KEYS = { storage_kv: ["user_id", "key"], coach_memory: ["user_id"], week_r
 const keyOf = (table) => KEYS[table] || ["id"];
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
-const user = (meta, app = {}) => ({ id: USER.id, aud: "authenticated", role: "authenticated", email: USER.email, app_metadata: { provider: "email", ...app }, user_metadata: meta, created_at: "2026-01-01T00:00:00Z" });
+const user = (meta) => ({ id: USER.id, aud: "authenticated", role: "authenticated", email: USER.email, app_metadata: { provider: "email" }, user_metadata: meta, created_at: "2026-01-01T00:00:00Z" });
 
 /** A session the app reads as signed in (its token is never checked: every request it signs is answered here). */
-function session(meta, app) {
+function session(meta) {
   const exp = Math.floor(Date.now() / 1000) + 365 * 86400;
   const access_token = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: USER.id, email: USER.email, role: "authenticated", aud: "authenticated", exp })}.e2e`;
-  return { access_token, refresh_token: "e2e-refresh", token_type: "bearer", expires_in: 365 * 86400, expires_at: exp, user: user(meta, app) };
+  return { access_token, refresh_token: "e2e-refresh", token_type: "bearer", expires_in: 365 * 86400, expires_at: exp, user: user(meta) };
 }
 
 /** PostgREST's filters, enough of them for this app: `col=op.value`. */
@@ -67,7 +67,7 @@ function query(rows, params) {
  * rpc: { schedule_rest_alert: (body) => json } for database functions; init: a script run before the app's own.
  * Returns { tables, requests }: the live tables (what the app saved) and every request seen, to assert on.
  */
-export async function installFakeBackend(context, { tables: seed = {}, userMeta = { name_asked: true }, appMeta = {}, localStorage: local = {}, api = {}, rpc: rpcs = {}, init = null } = {}) {
+export async function installFakeBackend(context, { tables: seed = {}, userMeta = { name_asked: true }, localStorage: local = {}, api = {}, rpc: rpcs = {}, init = null } = {}) {
   const tables = Object.fromEntries(Object.entries(seed).map(([k, rows]) => [k, rows.map((r) => ({ ...r }))]));
   const requests = [];
   let meta = { ...userMeta };
@@ -79,7 +79,7 @@ export async function installFakeBackend(context, { tables: seed = {}, userMeta 
     sessionStorage.setItem("e2e-seeded", "1");
     localStorage.setItem(key, JSON.stringify(s));
     for (const [k, v] of Object.entries(extra)) localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v));
-  }, [`sb-${ref}-auth-token`, session(meta, appMeta), local]);
+  }, [`sb-${ref}-auth-token`, session(meta), local]);
 
   if (init) await context.addInitScript(init);
 
@@ -97,9 +97,9 @@ export async function installFakeBackend(context, { tables: seed = {}, userMeta 
     // Auth: the one signed-in lifter.
     if (url.pathname === "/auth/v1/user") {
       if (req.method() === "PUT") meta = { ...meta, ...(body?.data || {}) };
-      return json(route, 200, user(meta, appMeta));
+      return json(route, 200, user(meta));
     }
-    if (url.pathname === "/auth/v1/token") return json(route, 200, session(meta, appMeta));
+    if (url.pathname === "/auth/v1/token") return json(route, 200, session(meta));
     if (url.pathname === "/auth/v1/logout") return json(route, 204);
 
     // Database functions: nothing to report (no history, no push subscriptions).

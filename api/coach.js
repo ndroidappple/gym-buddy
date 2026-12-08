@@ -368,11 +368,6 @@ const FREE = ["inclusionai/ling-3.1-flash-free", "poolside/laguna-s-2.1-free"];
 // A workout walkthrough judges every set against history and the plan: Flash too.
 const MODELS = { chat: LITE, nutrition: LITE, head: FLASH, food: FLASH, review: FLASH, walk: FLASH, lift: FLASH };
 export const modelFor = (mode) => process.env.AI_GATEWAY_MODEL || MODELS[mode] || MODELS.chat;
-// The head coach on a frontier model, for lifters trying it out: on when they turn it on in
-// Settings AND their account has app_metadata.coach_labs (set by hand in Supabase, so the cost stays
-// with the people we chose). If it fails, the usual Gemini fallbacks answer.
-export const SMART = process.env.HEAD_SMART_MODEL || "anthropic/claude-sonnet-5.5";
-export const smartFor = (user, body) => body?.mode === "head" && body?.smart === true && user?.app_metadata?.coach_labs === true;
 export const fallbacksFor = (model) => [FLASH, LITE, ...FREE].filter((m) => m !== model);
 
 const COACHES = {
@@ -509,7 +504,7 @@ export async function POST(request) {
   const context = typeof body.context === "string" ? body.context.slice(0, head ? 48000 : review ? 8000 : walk ? 24000 : 16000) : "";
   const headCoach = COACHES[body.head] ? body.head : "tank";
 
-  const model = smartFor(data.user, body) ? SMART : modelFor(body.mode);
+  const model = modelFor(body.mode);
   // Another step only after a lookup ran on the server. Any other tool call (or a malformed one,
   // which the SDK would otherwise answer with an error and loop on) ends the reply, so a coach
   // never says its piece twice.

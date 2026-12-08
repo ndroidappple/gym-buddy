@@ -355,14 +355,6 @@ function headLines({ sessions, program, weighins, profile, phase, n, entries = [
 const PROPOSAL_MARK = "\u001E"; // must match api/coach.js
 const withName = (context, first) => (first ? `Lifter's first name: ${first}.\n${context}` : context);
 
-/* The head coach on the frontier model (Settings › Coach, for accounts in coach labs). The server
-   checks the account too, so this only asks for it. */
-let smart = false;
-export const setSmartCoach = (on) => { smart = on === true; };
-export const smartCoachOn = () => smart;
-/** "anthropic/claude-sonnet-5.5" → "Claude Sonnet 5.5", for the labs label under a reply. */
-export const modelName = (id) => String(id).split("/").pop().replace(/-/g, " ").replace(/\b[a-z]/g, (c) => c.toUpperCase());
-
 export async function askCoach({ coach, messages, context, onText, signal, mode, head }) {
   if (!navigator.onLine) throw Object.assign(new Error("offline"), { kind: "offline" });
   const { data } = await supabase.auth.getSession();
@@ -371,7 +363,7 @@ export async function askCoach({ coach, messages, context, onText, signal, mode,
     res = await fetch("/api/coach", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${data.session?.access_token || ""}` },
-      body: JSON.stringify({ coach, mode, head, ...(smart && mode === "head" ? { smart: true } : {}), messages, context: withName(context, data.session?.user?.user_metadata?.first_name) }),
+      body: JSON.stringify({ coach, mode, head, messages, context: withName(context, data.session?.user?.user_metadata?.first_name) }),
       signal,
     });
   } catch (e) {
@@ -413,9 +405,7 @@ export async function askCoach({ coach, messages, context, onText, signal, mode,
   }
   const replies = [...new Set(records.flatMap((r) => (Array.isArray(r.replies) ? r.replies : []))
     .filter((x) => typeof x === "string").map((x) => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 3);
-  // Which model answered (the gateway may have fallen back), for the labs label in the chat.
-  const model = records.find((r) => typeof r.model === "string")?.model || null;
-  return { text, changes: proposals.flat(), replies, meal, foodEdits, memory, walk, lifts, model };
+  return { text, changes: proposals.flat(), replies, meal, foodEdits, memory, walk, lifts };
 }
 
 /** What Tank reads to review a program the lifter brought in: their goals, days, and every workout. */
