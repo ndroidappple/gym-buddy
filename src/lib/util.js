@@ -178,9 +178,34 @@ export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 let haptics = true;
 export const setHaptics = (on) => { haptics = on !== false; };
 export const canVibrate = () => typeof navigator !== "undefined" && typeof navigator.vibrate === "function";
+/* Vibrates where the browser can (Android). iPhone Safari has no vibrate(), but since iOS 18 flipping a
+   switch control plays the system's tap haptic, so there each buzz of the pattern is one flip of a hidden
+   switch. Only works from a tap (or just after one), which is when the app buzzes anyway. */
+let tick = null;
+function iosTick() {
+  if (!tick) {
+    tick = document.createElement("label");
+    tick.ariaHidden = "true";
+    tick.style.display = "none";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.setAttribute("switch", "");
+    tick.appendChild(box);
+    tick.addEventListener("click", (e) => e.stopPropagation()); // never reaches the app's tap-outside handlers
+    document.body.appendChild(tick);
+  }
+  tick.click();
+}
 export function vibrate(pattern) {
   if (!haptics) return;
-  try { navigator.vibrate?.(pattern); } catch {}
+  try {
+    if (typeof navigator.vibrate === "function") { navigator.vibrate(pattern); return; }
+    if (typeof document === "undefined") return;
+    // [on, off, on, …]: one tick at the start of each buzz.
+    const steps = Array.isArray(pattern) ? pattern : [pattern];
+    let at = 0;
+    steps.forEach((ms, i) => { if (i % 2 === 0) { if (at) setTimeout(iosTick, at); else iosTick(); } at += ms; });
+  } catch {}
 }
 
 /* Estimated max suits big multi-joint lifts. For isolation work (curls, raises, flyes, cable

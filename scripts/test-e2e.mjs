@@ -250,7 +250,9 @@ test("today: cardio from the watch is added as cardio, not offered as the day", 
   check("it says what the watch recorded", await card.getByText("5 min · 45 kcal · avg 140 bpm").isVisible());
   check("Legs is still up next", await page.getByRole("region", { name: "Up next: Legs" }).isVisible());
   const headline = await page.getByRole("heading", { level: 1 }).innerText();
-  check("the week's count leaves it out", /2 of/.test(headline), `got "${headline}"`);
+  // Only the strength sessions that fall in this (Sunday-first) week, whatever day the test runs.
+  const lifted = [day(-3), day(-2)].filter((d) => d >= day(-new Date().getDay())).length;
+  check("the week's count leaves it out", lifted ? new RegExp(`^${lifted} of`).test(headline) : !/^1 of/.test(headline), `got "${headline}", want ${lifted}`);
   check("nothing else done today, so the exception is offered quietly", await card.getByRole("button", { name: "Count as Legs" }).isVisible());
   check("saved to the account as cardio", await until(async () => savedCardio(backend).some((c) => c.id === "st-1" && c.mins === 5)));
   check("not saved as a workout", (await savedSessions(backend)).length === 2);
@@ -925,6 +927,23 @@ test("workout: the old incline history reads as Smith, and its history opens hal
   await until(async () => (await sheet.boundingBox()).height > half + 100);
   await sheet.getByRole("button", { name: /^Full history/ }).waitFor();
 }, inclineHistory);
+
+// An iPhone: no navigator.vibrate, so buzzes are flips of a hidden switch (counted here).
+const asIphone = `delete Navigator.prototype.vibrate; window.__ticks = 0;
+  const click = HTMLLabelElement.prototype.click;
+  HTMLLabelElement.prototype.click = function () { if (this.querySelector("input[switch]")) window.__ticks++; return click.call(this); };`;
+test("PR: logging one buzzes on an iPhone and throws gold confetti that never blocks a tap", async ({ page }) => {
+  await page.goto(new URL("#/session/push", page.url()).href);
+  await page.getByRole("spinbutton", { name: /^Weight/ }).fill("35"); // last best 30 × 11
+  await page.getByRole("spinbutton", { name: /^Reps/ }).fill("10");
+  await page.getByRole("button", { name: "Log set" }).click();
+  check("confetti over the screen", await until(async () => await page.locator("canvas.confetti").count() === 1));
+  check("three buzzes", await until(async () => await page.evaluate(() => window.__ticks) === 3), `${await page.evaluate(() => window.__ticks)}`);
+  await page.waitForTimeout(400);
+  await page.getByRole("button", { name: "Not now" }).click(); // through the confetti
+  check("taps go through it", await page.getByRole("button", { name: "Not now" }).count() === 0);
+  check("gone after a few seconds", await until(async () => await page.locator("canvas.confetti").count() === 0, 5000));
+}, { ...inclineHistory, init: asIphone });
 
 test("workout: Barbell on the card takes the logged set with it and keeps its own history", async ({ page, backend }) => {
   await logInclineSet(page, 30, 8);

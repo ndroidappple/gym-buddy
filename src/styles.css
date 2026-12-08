@@ -380,6 +380,8 @@ button.chip { min-height: 38px; padding: 0 14px; border: 2px solid var(--rule); 
 @keyframes c-vein { 50% { transform: scale(1.25); } }
 /* Coaches in lists hold their pose; blinking keeps them alive. */
 .coach-still .coach-body, .coach-still .coach-look, .coach-still .cz-tails { animation: none; }
+/* A PR's confetti (lib/confetti.js): over everything, never in the way of a tap. */
+.confetti { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1000; pointer-events: none; }
 .coach-stack { display: flex; }
 .coach-stack > * + * { margin-left: -12px; }
 /* Speech bubbles. The tail is a curved wedge in the bubble's own colour, joined at a tightened corner. */
