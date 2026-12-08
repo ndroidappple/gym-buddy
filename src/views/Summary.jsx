@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, MessageCircle, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, MessageCircle, Sparkles, Trash2 } from "lucide-react";
 import Effort from "../components/Effort.jsx";
 import { isCardio } from "../data/program.js";
 import { href } from "../lib/router.js";
@@ -139,7 +139,13 @@ export default function Summary({ session, sessions, program, prefs, go, back, o
               <Coach id={head} mood={r.records.length ? "pr" : "proud"} size={64} />
               <button type="button" className="coach-bubble bubble-btn" onClick={() => setWalking(true)} aria-expanded={walking}>
                 {recap || (walk ? "My notes are under each part of the recap." : `Want my take? I'll go over what went well${heart ? ", your heart rate," : ""} and what to fix.`)}
-                <span className="bubble-cta">{walk ? "Walk through it again" : "Walk me through it"}<ChevronRight size={15} strokeWidth={2.8} aria-hidden="true" /></span>
+                {/* The walkthrough is the best thing on this screen, so it looks like a button, not more of the sentence.
+                    Until it's been done once it's filled in the coach's color with a passing shine; after, an outline. */}
+                <span className={`bubble-cta${walk ? " done" : ""}`}>
+                  {!walk && <Sparkles size={16} strokeWidth={2.6} aria-hidden="true" />}
+                  {walk ? "Walk through it again" : "Walk me through it"}
+                  <ChevronRight size={16} strokeWidth={2.8} aria-hidden="true" />
+                </span>
               </button>
               <button className="ask-btn compact" onClick={() => setAsking(true)} aria-label={`Ask ${COACHES[head].name}, your head coach, about this workout`}><MessageCircle size={18} strokeWidth={2.6} aria-hidden="true" /><span>Ask</span></button>
             </div>
