@@ -1,6 +1,6 @@
 /* The coach taking workouts out of the rotation, putting them back and deleting them (src/lib/programChange.js).
    Run: node scripts/test-rotation.mjs */
-import { PROGRAM, activeDays, allDays, listedDays, isDeleted } from "../src/data/program.js";
+import { PROGRAM, activeDays, allDays, listedDays, isDeleted, readyDays } from "../src/data/program.js";
 import { planFor } from "../src/lib/setup.js";
 import { applyChanges, describeProgram } from "../src/lib/programChange.js";
 
@@ -56,6 +56,13 @@ check("never the last workout", r.errors.length === 1 && /only workout/.test(r.e
 // A 4-day split after Shoulders was deleted brings back the built-in Shoulders day, not an empty one.
 const fourDay = planFor({ ...PROGRAM, shoulders: { ...PROGRAM.shoulders, off: true, exercises: [] } }, { days: 4 }).program;
 check("4 days after deleting Shoulders: Shoulders has its lifts", !fourDay.shoulders.off && fourDay.shoulders.exercises.length > 0, JSON.stringify(fourDay.shoulders));
+
+// A workout just added (in the rotation, no lifts yet) is listed and active, but doesn't count toward the week until it has a lift.
+const added = { ...PROGRAM, day5: { name: "Arms", detail: "", exercises: [], own: true } };
+check("a new empty workout is in the rotation", activeDays(added).includes("day5"));
+check("but isn't a training day yet", !readyDays(added).includes("day5") && readyDays(added).length === activeDays(PROGRAM).length, readyDays(added).join());
+check("its first lift makes it one", readyDays({ ...added, day5: { ...added.day5, exercises: [{ n: "Curl", s: 3, r: "10" }] } }).includes("day5"));
+check("with none ready, every active day counts", readyDays({ push: { name: "Push", exercises: [] } }).join() === "push");
 
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
 console.log("\nall passed");

@@ -4,7 +4,7 @@ import { Scale, ArrowLeftRight, Check, X, Moon, Watch, Plus, Wine, Cannabis, Cir
 import { outsideStats, whenRecorded, isOutside } from "../lib/outside.js";
 import Effort from "../components/Effort.jsx";
 import { readiness, lowLine } from "../lib/recovery.js";
-import { DAYS, CUSTOM, activeDays, dayName } from "../data/program.js";
+import { DAYS, CUSTOM, activeDays, readyDays, dayName } from "../data/program.js";
 import { href } from "../lib/router.js";
 import { COACHES, coachesFor } from "../data/coaches.js";
 import SetupCard from "../components/SetupCard.jsx";
@@ -110,7 +110,7 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
   const doneName = done && (done.day === CUSTOM ? (done.ext?.name || "Workout") : (program[done.day] ? dayName(program, done.day) : "Workout"));
   /* The headline says what the card under it doesn't: where the week stands. The card already names the
      day, what's in progress and what was done (audit 2026-11-28: "Push" twice in the first 450pt). */
-  const aim = prefs?.profile?.days || activeDays(program).length;
+  const aim = prefs?.profile?.days || readyDays(program).length;
   const goalHit = doneThisWeek >= aim;
   const next = doneThisWeek + (byDate[t] ? 0 : 1); // the week's count once today's workout is in (a second one today adds no day)
   const headline = draft ? (goalHit ? `Finish this one${to}. It's a bonus.` : `Finish this one${to} and that's ${next} of ${aim} this week.`)
@@ -152,7 +152,7 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
           : <DoneCard session={done} sessions={sessions} name={doneName} detail={done.day === CUSTOM ? null : program[done.day]?.detail} />) : (
         <section className={"hero-card" + (canPreview ? " can-preview" : "")} aria-label={draft ? `${pName} in progress` : `Up next: ${pName}`} onClick={openPreview}>
           <div className="hero-top">
-            <span className="pill day-lbl">{draft ? `In progress · ${plural(setsLogged, "set")} logged` : day === CUSTOM ? "Today · Custom workout" : `${picked ? "Today" : "Up next"} · Day ${activeDays(program).indexOf(day) + 1}`}</span>
+            <span className="pill day-lbl">{draft ? `In progress · ${plural(setsLogged, "set")} logged` : day === CUSTOM ? "Today · Custom workout" : `${picked ? "Today" : "Up next"} · Day ${readyDays(program).indexOf(day) + 1 || activeDays(program).indexOf(day) + 1}`}</span>
             <button type="button" className="pill hero-switch" data-help="change" onClick={() => setChoosing(true)} aria-haspopup="dialog">
               <ArrowLeftRight size={14} strokeWidth={2.6} aria-hidden="true" />Change
             </button>
@@ -215,7 +215,14 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
         {choosing && (
           <Sheet title="Train something else" sub={draftDay ? `Your ${dayName(program, draftDay)} workout in progress stays saved. Tap it to pick back up.` : "Swap today's workout. Your rotation picks back up after you log it."} onClose={() => setChoosing(false)} labelledBy="swap-title">
             <div className="list">
-              {[...activeDays(program), CUSTOM].map((d) => (
+              {[...activeDays(program), CUSTOM].map((d) => d !== CUSTOM && !program[d].exercises?.length ? (
+                /* Added in Settings, no lifts yet: there's nothing to train, so the row says so and opens it to fill in. */
+                <button key={d} type="button" className="list-row" data-day={d} data-empty onClick={() => { setChoosing(false); go(href("settings", "program", d)); }}>
+                  <span className="dot" aria-hidden="true" />
+                  <span className="name">{dayName(program, d)}
+                    <span className="sub detail">No lifts yet · Add some</span></span>
+                </button>
+              ) : (
                 <button key={d} type="button" className="list-row" data-day={d} aria-pressed={d === day} onClick={() => choose(d)}>
                   <span className="dot" aria-hidden="true" />
                   <span className="name">{d === CUSTOM ? "Custom workout" : dayName(program, d)}{drafts[d] ? " · in progress" : d === suggested ? " · up next" : ""}

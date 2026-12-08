@@ -115,6 +115,14 @@ export const MAX_DAYS = DAYS.length + EXTRA_DAYS.length;
 export const allDays = (program) => [...DAYS, ...EXTRA_DAYS.filter((d) => program?.[d])];
 /** The days in the rotation right now, in order. */
 export const activeDays = (program) => allDays(program).filter((d) => program?.[d] && !program[d].off);
+/** The days in the rotation that have at least one lift: what counts toward the week and gets a day
+    number. A workout just added in Settings is in the rotation but empty until it gets its first lift,
+    and until then it's a plan, not a training day. With none ready (never in practice), every active day. */
+export const readyDays = (program) => {
+  const active = activeDays(program);
+  const ready = active.filter((d) => program[d].exercises?.length);
+  return ready.length ? ready : active;
+};
 /** A workout deleted from the program: out of the rotation with no lifts (setup and import keep the
     lifts on a slot they set aside, so only Delete leaves one empty). The slot itself stays, so past
     sessions logged on it keep their name. */

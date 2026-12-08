@@ -1293,6 +1293,13 @@ test("program: a new workout skips a slot with past sessions, opens in its edito
   const hero = page.locator(".hero-card");
   await hero.waitFor();
   check("empty, it isn't up next", !(await hero.getByText("Arms").count()), await hero.innerText());
+  await hero.getByRole("button", { name: "Change" }).click();
+  const row = page.locator('.list-row[data-day="shoulders"]');
+  await row.waitFor();
+  check("in Change, it asks for lifts instead of opening empty", (await row.innerText()).includes("No lifts yet · Add some"), await row.innerText());
+  await row.click();
+  await page.getByRole("heading", { name: "Arms", exact: true }).waitFor();
+  check("tapping it opens its editor", page.url().endsWith("#/settings/program/shoulders"), page.url());
 
   await page.goto(new URL("#/settings/program/shoulders", page.url()).href);
   await page.getByRole("button", { name: "Add a lift" }).click();
