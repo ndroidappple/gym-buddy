@@ -146,7 +146,7 @@ export default function Summary({ session, sessions, program, prefs, go, back, o
                     a light circling its rim (like Week in review), not more of the sentence. After, plain text. */}
                 <span className={`bubble-cta${walked ? " done" : ""}`}>
                   {!walked && <Sparkles size={15} strokeWidth={2.6} aria-hidden="true" />}
-                  {walked ? "Walk through it again" : "Walk me through it"}
+                  {walked ? "Review it again" : "Review this session"}
                   <ChevronRight size={15} strokeWidth={2.8} aria-hidden="true" />
                 </span>
               </button>

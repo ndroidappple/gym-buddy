@@ -110,12 +110,12 @@ export default function Walkthrough({ session, sessions, program, prefs, head = 
   const Icon = step ? KIND_ICONS[step.kind] : null;
   const lines = sleep ? [...(heart ? WAIT_HEART : WAIT).slice(0, 2), "Checking how you slept…", ...(heart ? WAIT_HEART : WAIT).slice(2)] : heart ? WAIT_HEART : WAIT;
   return createPortal((
-    <section ref={card} className="walk-card" data-day={day} style={{ "--c": coach.color }} role="region" aria-label={`${coach.name}'s walkthrough of this workout`}>
+    <section ref={card} className="walk-card" data-day={day} style={{ "--c": coach.color }} role="region" aria-label={`${coach.name}'s review of this session`}>
       <div className="walk-top">
         <Coach id={head} size={40} mood={status === "writing" ? "idle" : step?.kind === "improve" ? "idle" : "proud"} />
         <span className="walk-who">{coach.name}'s take</span>
         {status === "ready" && <span className="walk-count mono small muted">{idx + 1} of {steps.length}</span>}
-        <button type="button" className="icon-btn walk-x" onClick={onClose} aria-label="Close the walkthrough"><X size={18} /></button>
+        <button type="button" className="icon-btn walk-x" onClick={onClose} aria-label="Close the review"><X size={18} /></button>
       </div>
 
       {status === "writing" && (
@@ -128,7 +128,7 @@ export default function Walkthrough({ session, sessions, program, prefs, head = 
       {status === "error" && (
         <div className="walk-body">
           <p className="walk-text">
-            {error === "offline" ? "You're offline. I'll walk you through it once you're back online."
+            {error === "offline" ? "You're offline. I'll review it with you once you're back online."
               : error === "rate" ? "Too many people asking me at once. Give it a minute and try again."
               : "I couldn't put my take together just now."}
           </p>
