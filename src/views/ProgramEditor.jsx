@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { ChevronLeft, ChevronUp, ChevronDown, Trash2, Plus, Pencil, Flame } from "lucide-react";
 import { InfoButton, ConfirmSheet, Sheet } from "../components/ui.jsx";
 import ExercisePicker from "../components/ExercisePicker.jsx";
-import { isCardio, isWarmup, specLine, cardioLibrary, WARMUP_MIN, PROGRAM, allDays, capRest, isTimed, MAX_TOP } from "../data/program.js";
+import { isCardio, isWarmup, specLine, cardioLibrary, WARMUP_MIN, PROGRAM, allDays, activeDays, capRest, isTimed, MAX_TOP } from "../data/program.js";
 import { checkRange } from "../lib/repRange.js";
 
 export default function ProgramEditor({ day, program, back, ops, head = "tank" }) {
@@ -22,7 +22,13 @@ export default function ProgramEditor({ day, program, back, ops, head = "tank" }
         <InfoButton screen="program" />
       </header>
       <div className="body" style={{ paddingTop: 12 }}>
-        <p className="small muted detail">Changes apply to future {p.name} sessions. Past sessions keep what you logged.</p>
+        {/* Out of the rotation: it says so first, with the way back in. */}
+        {p.off ? (
+          <div className="card rotation-note">
+            <p><b>Not in your rotation.</b> {p.name} won't come up on Today or count toward your week.</p>
+            <button className="btn btn-ink" onClick={() => ops.rotation(day, true)}>Add back to your rotation</button>
+          </div>
+        ) : <p className="small muted detail">Changes apply to future {p.name} sessions. Past sessions keep what you logged.</p>}
         <div>
           {p.exercises.map((ex, i) => (
             <div key={ex.n} className="prog">
@@ -41,6 +47,8 @@ export default function ProgramEditor({ day, program, back, ops, head = "tank" }
         <button className="btn btn-ghost" data-help="add-lift" onClick={() => setSheet("picker")}><Plus size={18} aria-hidden="true" /> Add a lift</button>
         {!hasWarmup && <button className="btn btn-ghost" onClick={() => setSheet("warmup")}><Flame size={18} aria-hidden="true" /> Add a cardio warm-up</button>}
         {(p.orig || PROGRAM[day]) && <button className="btn-quiet" onClick={() => setSheet("restore")}>Restore {p.name} to its original lifts</button>}
+        {/* Fewer workouts than the four slots (a 2- or 3-day split): take one out. Never the last one. */}
+        {!p.off && activeDays(program).length > 1 && <button className="btn-quiet" onClick={() => setSheet("rotation")}>Take {p.name} out of your rotation</button>}
       </div>
 
       {sheet === "picker" && (
@@ -63,6 +71,10 @@ export default function ProgramEditor({ day, program, back, ops, head = "tank" }
         </Sheet>
       )}
       {sheet === "rename" && <RenameDay name={p.name} onSave={(n) => ops.rename(day, n)} onClose={() => setSheet(null)} />}
+      {sheet === "rotation" && (
+        <ConfirmSheet title={`Take ${p.name} out of your rotation?`} body={`It won't come up on Today or count toward your week. Its lifts and past sessions stay, and you can add it back here.`}
+          confirm="Take it out" onClose={() => setSheet(null)} onConfirm={() => ops.rotation(day, false)} />
+      )}
       {sheet === "restore" && (
         <ConfirmSheet title={`Restore ${p.name}?`} body={`${p.name} goes back to its original lifts, sets and rest times. Other days are not changed.`}
           confirm="Restore" onClose={() => setSheet(null)} onConfirm={() => ops.restore(day)} />

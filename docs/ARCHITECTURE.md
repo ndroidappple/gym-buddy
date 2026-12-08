@@ -277,7 +277,10 @@ Every review is saved to the account: the latest show on **Progress**, all in **
   and goes straight to the fallbacks. If Gemini 2.5 Flash fails or the credit runs out, the gateway
   falls back to Gemini 2.5 Flash-Lite, then a free model; if no model answers, the review is
   written by code from the same facts. `AI_REVIEW_MODEL` switches the first model.
-- Coach chat and Tank's food logging (`api/coach.js`) use the same credit: Gemini 2.5 Flash for
+- The head coach chat (`api/coach.js`, mode `head`) runs on Claude Sonnet 5.5 with the gateway's
+  automatic prompt caching, paid from bought credits (about 1 to 3 cents a reply); without credits the
+  gateway skips it and Gemini 2.5 Flash answers. `HEAD_MODEL` switches it.
+- The rest of coach chat and Tank's food logging (`api/coach.js`) use the same credit: Gemini 2.5 Flash for
   logging a meal and reviewing a program (about $0.004 a meal), Gemini 2.5 Flash-Lite for chat
   (well under $0.001 a reply). Each falls back to the other Gemini, then to free models.
   `AI_GATEWAY_MODEL` forces one model for everything.
