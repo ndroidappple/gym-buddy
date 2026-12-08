@@ -52,6 +52,62 @@ function installNoPan() {
   }, true);
 }
 
+/* A sheet that opens with the keyboard up (Add for today's search): the field gets focus the moment the
+   sheet starts sliding in, while it's still drawn below the screen, so iOS slid the whole page up to
+   bring it into view and back down as the sheet arrived: two motions fighting (Nick's recording,
+   2026-12-05). The trick above can't help: measured, the field is already where it'll end up, high on
+   the screen.
+
+   So the keyboard is opened by a stand-in instead: an invisible field at the very top of the sheet's
+   layer, focused in the same tap (iOS only raises the keyboard for focus that comes from a tap). There's
+   nothing there to slide into view. Once the sheet has slid in, the real field takes focus (the keyboard
+   stays up, moving between fields) from where it sits, clear of the keyboard. Anything typed in between
+   shows in the field as it's typed. Elsewhere (no iOS, no touch) the field just takes focus. */
+export const isIosTouch = () => IOS && matchMedia("(pointer: coarse)").matches;
+const HANDOFF_MAX = 700; // ms: never longer than this, whatever the animations say
+export function focusOnOpen(field, wrap, sheet) {
+  if (!isIosTouch() || !isField(field) || !wrap) { field.focus(); return; }
+  const proxy = document.createElement("input");
+  proxy.className = "kb-proxy";
+  proxy.tabIndex = -1;
+  proxy.setAttribute("aria-hidden", "true");
+  // The same keyboard as the field's, so it doesn't change under the finger at the handover.
+  proxy.type = field.type === "search" ? "search" : field.type === "number" ? "text" : field.type || "text";
+  for (const a of ["inputmode", "enterkeyhint", "autocapitalize", "autocorrect", "autocomplete", "spellcheck"]) {
+    const v = field.getAttribute(a);
+    if (v != null) proxy.setAttribute(a, v);
+  }
+  if (field.type === "number" && !field.getAttribute("inputmode")) proxy.setAttribute("inputmode", "decimal");
+  wrap.appendChild(proxy); // inside the sheet's layer, so the sheet counts it as typing and sizes for the keyboard
+  proxy.focus({ preventScroll: true });
+  // What's typed before the handover shows in the field as it's typed.
+  const was = field.value;
+  const mirror = () => {
+    if (!field.isConnected) return;
+    const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set;
+    set ? set.call(field, was + proxy.value) : (field.value = was + proxy.value);
+    field.dispatchEvent(new Event("input", { bubbles: true })); // React hears it like typing
+  };
+  proxy.addEventListener("input", mirror);
+  let done = false;
+  const hand = () => {
+    if (done) return;
+    done = true;
+    const still = document.activeElement === proxy;
+    proxy.removeEventListener("input", mirror);
+    proxy.remove();
+    if (!still || !field.isConnected) return; // they tapped something else meanwhile, or the sheet closed
+    field.focus({ preventScroll: true });
+    try { const n = field.value.length; field.setSelectionRange(n, n); } catch {} // some field types have no caret API
+  };
+  // After the sheet's slide in and its move above the keyboard (both start this frame), or a cap.
+  requestAnimationFrame(() => {
+    const moving = [...(sheet?.getAnimations?.() || []), ...(wrap.getAnimations?.() || [])];
+    Promise.all(moving.map((a) => a.finished.catch(() => {}))).then(hand);
+    setTimeout(hand, HANDOFF_MAX);
+  });
+}
+
 export function installKeyboardWatch() {
   const vv = window.visualViewport;
   if (!vv || !matchMedia("(pointer: coarse)").matches) return;

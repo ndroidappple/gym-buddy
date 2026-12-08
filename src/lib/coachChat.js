@@ -6,7 +6,7 @@ import { GOALS } from "./setup.js";
 import { cleanMeal, todayFood, totals, addDays } from "./nutrition.js";
 import { PHASE_TYPES, phaseStatus, statusLine } from "./phase.js";
 import { fmtSet, liftSeries, trend, num, fmtW, bestSet, bodyweightSeries, byDateAsc, byDateDesc, daysBetween, today, nextDayAfter, readyToIncrease, compact, lifting, volume, longTrend, iso, longDate, mmss, bestE1rm, priorSessions, isCardioSet } from "./util.js";
-import { outsideLine } from "./outside.js";
+import { outsideLine, cardioLine } from "./outside.js";
 import { heartLine } from "./heart.js";
 import { nightLine, recoveryLines } from "./recovery.js";
 import { wellnessLines } from "./wellness.js";
@@ -273,7 +273,7 @@ export function headContext(args) {
   }
 }
 
-function headLines({ sessions, program, weighins, profile, phase, n, entries = [], foodDays = {}, notes, day, recovery, wellness = null }, detail) {
+function headLines({ sessions, program, weighins, profile, phase, n, entries = [], foodDays = {}, notes, day, recovery, wellness = null, cardio = [] }, detail) {
   const t = today();
   const ago = (d) => daysBetween(d, t);
   const lines = notes?.length ? notesLines(notes, "Your notes on the lifter") : ["Your notes on the lifter: none yet."];
@@ -286,6 +286,9 @@ function headLines({ sessions, program, weighins, profile, phase, n, entries = [
   if (nights.length) lines.push("Sleep and recovery, last 14 mornings (from their watch; a night is the one that ended that morning):", ...nights);
   // Drinks and cannabis, when they track them (Settings → Nutrition & Wellness). Facts for the coach to weigh, not to lecture about.
   if (wellness) lines.push(...wellnessLines({ entries: wellness.entries, wellness: wellness.log, days: HEAD_DAYS, to: t, track: wellness.track }));
+  // Cardio from their watch: on top of the program, never one of its workouts (lib/outside.js).
+  const runs = cardio.filter((c) => ago(c.date) >= 0 && ago(c.date) < HEAD_DAYS).sort((a, b) => a.start - b.start);
+  if (runs.length) lines.push(`Cardio recorded on their watch, last ${HEAD_DAYS} days (extra to the program: not workouts, not in the rotation or the weekly count; lifting heart rate leaves it out):`, ...runs.map((c) => `- ${c.date} ${cardioLine(c)}`));
 
   // Training, week by week and workout by workout.
   const recent = sessions.filter((s) => ago(s.date) >= 0 && ago(s.date) < HEAD_DAYS).sort(byDateAsc);

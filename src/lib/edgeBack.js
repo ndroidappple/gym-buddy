@@ -9,7 +9,12 @@
    While the screen moves, it's a containing block for anything fixed inside it, so the bars pinned to
    the bottom (Finish, the rest timer) would jump; they fade out for the drag instead (styles.css,
    html[data-edge-drag]). The router is told the slide already happened, so it doesn't play its own
-   back transition on top (lib/router.js, skipNextTransition). */
+   back transition on top (lib/router.js, skipNextTransition).
+
+   A swipe always ends, even when iOS loses the finger: if the element under it is replaced mid-swipe
+   (the rest timer re-renders every second), its touchend fires on that detached element and never
+   reaches the window. So each swipe also listens on the touched element itself, and a new touch or a
+   route change cancels any swipe still open, so the shade behind can't stay over the app. */
 import { skipNextTransition } from "./router.js";
 import { reducedMotion } from "./motion.js";
 
@@ -30,10 +35,19 @@ export function installEdgeBack() {
     const done = () => { el.style.transition = ""; el.classList.remove("edge-moving"); };
     if (animate) setTimeout(done, 240); else done();
   };
-  const endUnder = (under) => { under.style.opacity = "0"; setTimeout(() => under.remove(), 240); };
+  const endUnder = (under) => { under.dataset.ending = ""; under.style.opacity = "0"; setTimeout(() => under.remove(), 240); };
+  // A swipe that never got its end: put everything back where it was, at once.
+  const abandon = () => {
+    const s = g;
+    g = null;
+    if (s?.on) reset(s.el, false);
+    root.removeAttribute("data-edge-drag");
+    document.querySelectorAll(".edge-under:not([data-ending])").forEach((u) => u.remove());
+  };
+  addEventListener("hashchange", () => { if (g?.on) abandon(); });
 
   addEventListener("touchstart", (e) => {
-    g = null;
+    abandon();
     if (e.touches.length !== 1) return;
     const t = e.touches[0];
     if (t.clientX > EDGE || document.querySelector(".sheet-wrap, .review")) return;
@@ -41,6 +55,12 @@ export function installEdgeBack() {
     const btn = el?.querySelector(BACK);
     if (!btn) return;
     g = { el, btn, x0: t.clientX, y0: t.clientY, t0: performance.now(), dx: 0, on: false, under: null };
+    // The end on the touched element too, for when it leaves the page mid-swipe (the window's goes first
+    // otherwise, and this one then finds no swipe).
+    const off = new AbortController();
+    const onEnd = (cancelled) => () => { off.abort(); end(cancelled); };
+    e.target.addEventListener("touchend", onEnd(false), { signal: off.signal });
+    e.target.addEventListener("touchcancel", onEnd(true), { signal: off.signal });
   }, { passive: true, capture: true });
 
   addEventListener("touchmove", (e) => {

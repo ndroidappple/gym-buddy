@@ -24,6 +24,19 @@ import LiftHistory from "../components/LiftHistory.jsx";
 import { href } from "../lib/router.js";
 
 const hasVal = (v) => v !== "" && v != null;
+/** The rest alert's text: the next set of the lift just done, with the numbers in its row now, or what the
+    timer says (the next lift, or just time for the next set). */
+function restAlertBody(timer, grid) {
+  if (!timer.lift) return timer.alert || "Time for your next set.";
+  const rows = grid[timer.lift] || [];
+  const nx = rows.findIndex((r, j) => j > timer.after && !r.done);
+  const row = rows[nx >= 0 ? nx : rows.findIndex((r) => !r.done)];
+  if (!row) return "Time for your next set.";
+  const val = (v, f) => (hasVal(v) && Number.isFinite(f(v)) ? f(v) : null);
+  const w = val(row.w, parseFloat), r = val(row.r, (v) => parseInt(v));
+  const numbers = w != null && r != null ? ` ${fmtW(w)} × ${r}` : r != null ? ` × ${r}` : "";
+  return `Next: ${timer.lift}${numbers}`;
+}
 // A draft untouched this long is a new workout when lifting picks back up (a set tapped days ago isn't when it started).
 const RESUME_GAP = 12 * 3600e3;
 
@@ -299,21 +312,36 @@ export default function Session({ day, existing, draft, preview, sessions, progr
   const [alerts, setAlerts] = useState(restAlertState);
   const [alertSet, setAlertSet] = useState(null);
   const alertPending = useRef(false);
+  // The alert's text: the next set as it stands in the grid now (the coach's numbers, or the lifter's own
+  // once they've changed them), so it says what they'll actually lift.
+  const alertBody = timer ? restAlertBody(timer, grid) : null;
+  const sentAlert = useRef(null); // { endsAt, body } last scheduled
   useEffect(() => {
     if (existing) return;
     const ms = timer ? timer.endsAt - Date.now() : 0;
     if (ms <= 0 || allDone || alerts !== "on") {
       if (alertPending.current) cancelRestAlert();
       alertPending.current = false;
+      sentAlert.current = null;
       setAlertSet(null);
       return;
     }
+    const was = sentAlert.current;
+    const sameRest = was?.endsAt === timer.endsAt;
+    if (sameRest && was.body === alertBody) return;
+    // Only the text changed: wait for the typing to settle, and leave it be in the last seconds, when the
+    // alert has been handed to the chime on screen (RestDock) and scheduling again would bring it back.
+    if (sameRest && ms < 6000) return;
     let alive = true;
-    alertPending.current = true;
-    scheduleRestAlert({ seconds: ms / 1000, title: "Rest over", body: timer.alert || "Time for your next set.", url: "/" + location.hash })
-      .then((ok) => { if (alive) setAlertSet(ok); });
-    return () => { alive = false; };
-  }, [timer?.endsAt, allDone, alerts]); // eslint-disable-line react-hooks/exhaustive-deps
+    const send = () => {
+      sentAlert.current = { endsAt: timer.endsAt, body: alertBody };
+      alertPending.current = true;
+      scheduleRestAlert({ seconds: (timer.endsAt - Date.now()) / 1000, title: "Rest over", body: alertBody, url: "/" + location.hash })
+        .then((ok) => { if (alive) setAlertSet(ok); });
+    };
+    const t = sameRest ? setTimeout(send, 800) : (send(), null);
+    return () => { alive = false; clearTimeout(t); };
+  }, [timer?.endsAt, allDone, alerts, alertBody]); // eslint-disable-line react-hooks/exhaustive-deps
   const [askAlerts, setAskAlerts] = useState(false); // the one-time "turn on rest alerts?" card
   const [askShown, askLeaving] = usePresence(askAlerts && !!timer && !allDone);
   useEffect(() => { if (timer && alerts === "ask" && !existing) { setAskAlerts(true); warmRestAlerts().catch(() => {}); } }, [timer, alerts, existing]);
@@ -416,13 +444,13 @@ export default function Session({ day, existing, draft, preview, sessions, progr
     markStart();
     setFlash({ ex: ex.n, i });
     vibrate(pr ? [40, 60, 40, 60, 80] : 20);
-    const next = call?.w != null ? `${fmtW(call.w)} × ${call.r}` : null;
-    // What the lock-screen alert says when this rest is over: the next set, or the next lift.
+    // What the lock-screen alert says when this rest is over: the next set of this lift (its numbers read
+    // from the grid when it's scheduled, so changing them during rest changes the alert), or the next lift.
     const more = grid[ex.n].some((r, j) => j !== i && !r.done);
     const upNext = more ? null : nextAfter(ex.n)?.n;
-    const alert = more ? `Next: ${ex.n}${next ? ` ${next}` : ""}` : upNext ? `Next up: ${upNext}` : "Time for your next set.";
+    const alert = more ? null : upNext ? `Next up: ${upNext}` : "Time for your next set.";
     const rest = capRest(ex.n, ex.rest);
-    setTimer({ id: Date.now(), endsAt: Date.now() + rest * 1000, total: rest, coach: coachFor(ex.n), alert });
+    setTimer({ id: Date.now(), endsAt: Date.now() + rest * 1000, total: rest, coach: coachFor(ex.n), alert, ...(more ? { lift: ex.n, after: i } : {}) });
     setActiveIdx(null);
     setEditing(false);
     // The coach reacts first, then settles into recovering while the rest timer runs.

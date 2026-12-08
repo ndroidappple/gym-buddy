@@ -233,6 +233,54 @@ test("today: skipping a watch workout leaves the rotation alone", async ({ page,
   check("remembered on the account, so other phones don't ask", await until(async () => (JSON.parse(backend.tables.storage_kv[0].value).prefs.outside?.skip || []).includes("yt-1")));
 }, watchWorkout);
 
+// Cardio recorded on the watch on its own (5 minutes on the stairs an hour ago): an add-on to the day,
+// never offered as the program day (lib/outside.js). Pull and Push are done, so Legs is up next.
+const stairs = { id: "st-1", start: Date.now() - 3600_000, end: Date.now() - 3600_000 + 5 * 60_000, date: day(0), type: "STAIR_CLIMBING_MACHINE", name: "Stair climbing machine", mins: 5, kcal: 45, hrAvg: 140 };
+const watchCardio = (sessions = [workout("w1", "push", day(-3), { "Flat DB Press": [[60, 10]] }), workout("w2", "pull", day(-2), { "Lat Pulldown (Wide Grip)": [[140, 10]] })]) => ({
+  ...account({ sessions, prefs: { googleHealth: { on: true, since: day(-30), heart: false, sleep: false, recovery: false } } }),
+  api: { "/api/google-health": (url, body) => (body?.action === "workouts" ? { connected: true, allowed: true, workouts: [stairs] } : { connected: true, sent: 0, removed: 0 }) },
+});
+const savedCardio = (backend) => JSON.parse(backend.tables.storage_kv[0].value).cardio || [];
+
+test("today: cardio from the watch is added as cardio, not offered as the day", async ({ page, backend }) => {
+  const card = page.getByRole("region", { name: "Cardio today" });
+  await card.waitFor();
+  check("said in a toast", await page.getByText("Added 5 min stair climbing machine as cardio").isVisible());
+  check("not asked as a program day", !(await page.getByRole("region", { name: "Stair climbing machine from Google Health" }).count()));
+  check("it says what the watch recorded", await card.getByText("5 min · 45 kcal · avg 140 bpm").isVisible());
+  check("Legs is still up next", await page.getByRole("region", { name: "Up next: Legs" }).isVisible());
+  const headline = await page.getByRole("heading", { level: 1 }).innerText();
+  check("the week's count leaves it out", /2 of/.test(headline), `got "${headline}"`);
+  check("nothing else done today, so the exception is offered quietly", await card.getByRole("button", { name: "Count as Legs" }).isVisible());
+  check("saved to the account as cardio", await until(async () => savedCardio(backend).some((c) => c.id === "st-1" && c.mins === 5)));
+  check("not saved as a workout", (await savedSessions(backend)).length === 2);
+  await card.getByRole("button", { name: "Remove Stair climbing machine" }).click();
+  await until(async () => !(await card.count()));
+  check("removed, and stays off on the account", await until(async () => !savedCardio(backend).length
+    && (JSON.parse(backend.tables.storage_kv[0].value).prefs.outside?.noCardio || []).includes("st-1")));
+}, watchCardio());
+
+test("today: cardio that was the day's workout counts as the day up next", async ({ page, backend }) => {
+  const card = page.getByRole("region", { name: "Cardio today" });
+  await card.waitFor();
+  await card.getByRole("button", { name: "Count as Legs" }).click();
+  await page.getByRole("region", { name: "Legs done today" }).waitFor();
+  check("no longer cardio", !(await card.count()));
+  check("saved as Legs, and off the cardio list", await until(async () => (await savedSessions(backend)).some((s) => s.day === "legs" && s.ext?.gid === "st-1") && !savedCardio(backend).length));
+}, watchCardio());
+
+test("today: cardio on a lifting day sits beside it, with no offer to count it", async ({ page, backend }) => {
+  const card = page.getByRole("region", { name: "Cardio today" });
+  await card.waitFor();
+  check("the lifting stays the day", await page.getByRole("region", { name: "Push done today" }).isVisible());
+  check("no offer to count it as a day", !(await card.getByRole("button", { name: /^Count as/ }).count()));
+  await page.goto(new URL("#/progress/workouts", page.url()).href);
+  const week = page.getByRole("region", { name: "This week" });
+  await week.waitFor();
+  check("the list counts it apart", await week.getByText("1 workout · 1 cardio").isVisible());
+  check("and shows it", await week.getByText("Stair climbing machine").isVisible());
+}, watchCardio([workout("w3", "push", day(0), { "Flat DB Press": [[60, 10]] })]));
+
 test("today: after a workout, Today recaps it instead of the next one", async ({ page }) => {
   await page.getByRole("heading", { level: 1 }).waitFor();
   const headline = await page.getByRole("heading", { level: 1 }).innerText();
@@ -794,6 +842,59 @@ test("week in review chip: the rainbow rim turns while it's new", async ({ page 
 }, account());
 
 // Incline press logged before Barbell and Smith were split: one name for both, all of it on the Smith.
+test("keyboard: a sheet that opens typing hands the keyboard over without the page moving", async ({ page }) => {
+  await page.goto(new URL("#/session/push", page.url()).href);
+  const add = page.getByRole("button", { name: "Add a lift or cardio" });
+  await add.scrollIntoViewIfNeeded();
+  const y = await page.evaluate(() => scrollY);
+  await add.click();
+  // iPhone: a stand-in at the top has the keyboard while the sheet slides in (lib/keyboard.js, focusOnOpen).
+  check("the stand-in has focus first", await page.evaluate(() => document.activeElement?.classList.contains("kb-proxy")));
+  await page.keyboard.type("curl");
+  const box = page.getByRole("searchbox", { name: /Search lifts/ });
+  check("it shows in the field as it's typed", await box.inputValue() === "curl", await box.inputValue());
+  await page.waitForFunction(() => document.activeElement?.id === "lift-search", null, { timeout: 2000 });
+  check("what was typed meanwhile carried over", await box.inputValue() === "curl", await box.inputValue());
+  check("the stand-in is gone", !(await page.locator(".kb-proxy").count()));
+  await page.keyboard.type("s");
+  check("typing goes on in the real field", await box.inputValue() === "curls");
+  check("the page behind didn't move", await page.evaluate(() => scrollY) === y);
+});
+
+// Rest alerts on, in the home screen app with notifications allowed: the phone's push address is faked,
+// and every alert the app schedules on the server is kept here to check its text.
+const scheduled = [];
+const alertsOn = {
+  ...account(),
+  localStorage: { "gymbuddy-rest-alerts": "on" },
+  rpc: { schedule_rest_alert: (b) => { scheduled.push(b); return true; }, cancel_rest_alert: () => null, save_push_subscription: () => null },
+  init: () => {
+    Object.defineProperty(navigator, "standalone", { get: () => true });
+    window.PushManager ||= function PushManager() {};
+    window.Notification = { permission: "granted", requestPermission: async () => "granted" };
+    const sub = { endpoint: "https://push.example/e2e", toJSON: () => ({ endpoint: "https://push.example/e2e", keys: { p256dh: "k", auth: "a" } }) };
+    const reg = { pushManager: { getSubscription: async () => sub, subscribe: async () => sub } };
+    Object.defineProperty(navigator, "serviceWorker", { value: { ready: Promise.resolve(reg), register: async () => reg, addEventListener() {}, removeEventListener() {}, getRegistration: async () => reg, controller: null } });
+  },
+};
+
+test("rest alert: says the next set as it stands when changed during rest", async ({ page }) => {
+  scheduled.length = 0;
+  await page.goto(new URL("#/session/push", page.url()).href);
+  await page.getByRole("spinbutton", { name: /^Weight/ }).first().fill("50");
+  await page.getByRole("spinbutton", { name: /^Reps/ }).first().fill("10");
+  await page.getByRole("button", { name: "Log set" }).click();
+  check("scheduled when rest starts", await until(async () => scheduled.length === 1), JSON.stringify(scheduled));
+  const first = scheduled[0].p_body;
+  check("it names the next set", /^Next: .+ × \d+$/.test(first), first);
+  // Rest is on; the next set's numbers changed before it's started.
+  await page.getByRole("spinbutton", { name: /^Weight/ }).first().fill("45");
+  await page.getByRole("spinbutton", { name: /^Reps/ }).first().fill("12");
+  check("scheduled again with the new numbers", await until(async () => scheduled.at(-1)?.p_body?.endsWith("45 × 12")), JSON.stringify(scheduled.map((x) => x.p_body)));
+  check("once the typing settled, not per keystroke", scheduled.length === 2, JSON.stringify(scheduled.map((x) => x.p_body)));
+  check("still due when rest ends", Math.abs(scheduled[1].p_seconds - scheduled[0].p_seconds) <= 3, `${scheduled[0].p_seconds} then ${scheduled[1].p_seconds}`);
+}, alertsOn);
+
 const OLD_INCLINE = "Incline Barbell / Smith Press";
 const inclineHistory = account({ sessions: [[-20, [[25, 10], [25, 8], [25, 7]]], [-13, [[30, 9], [30, 7], [30, 6]]], [-6, [[30, 11], [30, 7], [30, 5]]]]
   .map(([d, sets], i) => workout(`inc${i}`, "push", day(d), { [OLD_INCLINE]: sets })) });

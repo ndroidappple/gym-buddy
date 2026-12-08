@@ -4,6 +4,7 @@ import { X, Home, TrendingUp, Settings as Gear, Utensils, Plus, Info, ChevronLef
 import { HELP } from "../data/help.js";
 import { vibrate } from "../lib/util.js";
 import { reducedMotion, usePresence, EXIT_MS, EXIT_EASE, MS, EASE } from "../lib/motion.js";
+import { focusOnOpen } from "../lib/keyboard.js";
 import Coach from "./Coach.jsx";
 
 /* Keeps a sheet inside the part of the screen the keyboard leaves visible, moving once, with the
@@ -72,7 +73,9 @@ function useVisibleViewport(wrap) {
     const tap = (e) => { if (isField(e.target)) tapped = Date.now(); };
     const focusin = (e) => {
       const kb = recall("kb");
-      if (touch && isField(e.target) && kb && Date.now() - tapped < 800 && full - vv.height < KB_MIN) {
+      // The stand-in that opens the keyboard with the sheet (lib/keyboard.js, focusOnOpen) came from a tap too.
+      const fromTap = Date.now() - tapped < 800 || e.target.classList.contains("kb-proxy");
+      if (touch && isField(e.target) && kb && fromTap && full - vv.height < KB_MIN) {
         predicted = Date.now() + 900;
         set(0, full - kb, true);
       } else fit();
@@ -246,7 +249,8 @@ export function Sheet({ title, sub, lead, actions, onClose, children, labelledBy
   useEffect(() => {
     const prev = document.activeElement;
     const first = focusField ? ref.current?.querySelector("input, textarea") : null;
-    (first || ref.current)?.focus();
+    // On an iPhone, a field focused while the sheet slides in made iOS slide the page too (lib/keyboard.js).
+    if (first) focusOnOpen(first, wrap.current, ref.current); else ref.current?.focus();
     const me = {};
     openSheets.push(me);
     const onKey = (e) => {

@@ -44,7 +44,7 @@ export default function Progress({ open, go, ...props }) {
       </header>
       <div className="body">
         {workouts
-          ? <Workouts sessions={sessions} program={props.program} calendar={calendar} heart={!!props.prefs?.googleHealth?.on} well={props.well}
+          ? <Workouts sessions={sessions} program={props.program} calendar={calendar} heart={!!props.prefs?.googleHealth?.on} well={props.well} cardio={props.cardio} cardioOps={props.cardioOps}
             calendarToggle={sessions.length > 0 && (
               <button className="icon-btn" data-help="calendar" onClick={toggleCalendar} aria-pressed={calendar}
                 aria-label={calendar ? "Show as a list" : "Show as a calendar"}>
