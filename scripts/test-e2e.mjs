@@ -296,6 +296,16 @@ test("today: after a workout, Today recaps it instead of the next one", async ({
   await page.waitForURL(/#\/summary\/w3/);
 }, trainedToday);
 
+test("summary: once the walkthrough's been opened, it stays opened after leaving and coming back", async ({ page, backend }) => {
+  await page.goto(new URL("#/summary/w3", page.url()).href);
+  await page.getByRole("button", { name: /Walk me through it/ }).click();
+  await page.getByRole("button", { name: "Close the walkthrough" }).click(); // before it's even written
+  check("saved on the workout", await until(async () => JSON.parse(backend.tables.storage_kv[0].value).sessions?.find((s) => s.id === "w3")?.walkedAt > 0));
+  await page.reload();
+  await page.getByRole("button", { name: /Walk through it again/ }).waitFor();
+  check("not offered as new", !(await page.getByRole("button", { name: /Walk me through it/ }).count()));
+}, { ...trainedToday, api: { "/api/coach": () => ({}) } });
+
 test("today: the next workout can still be started after one's done", async ({ page }) => {
   await page.getByRole("link", { name: "Start Legs anyway" }).click();
   await page.waitForURL(/#\/session\/legs/);
