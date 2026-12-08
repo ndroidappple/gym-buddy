@@ -1467,18 +1467,21 @@ a.hist-open:active { opacity: 0.6; }
 /* Today, after a short or under-recovered night: one quiet line under the hero. */
 .night-note { display: flex; gap: 8px; align-items: flex-start; margin: 2px 4px 0; font-size: 13.5px; font-weight: 500; line-height: 1.4; color: var(--mute); }
 .night-note svg { flex: none; margin-top: 2px; }
-/* The summary's "Walk me through it": a real button inside the bubble, in the coach's color with a lip
-   like the app's other buttons. A shine passes over it a few times as the screen opens, then it rests. */
-.bubble-cta { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; max-width: 100%; white-space: nowrap; min-height: 40px; margin: 10px 0 4px; padding: 0 12px 0 14px;
-  border-radius: 999px; background: var(--c); color: #1C1A22; font-weight: 800; font-size: 15px; box-shadow: 0 3px 0 color-mix(in srgb, var(--c) 62%, #1C1A22); }
-.bubble-cta::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .55) 48%, transparent 66%); transform: translateX(-110%);
-  animation: cta-shine 1.1s 700ms ease-in-out 3; animation-fill-mode: backwards; pointer-events: none; }
-.bubble-cta.done { color: var(--ink); background: transparent; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 70%, var(--ink)); padding: 0 10px 0 14px; }
-.bubble-cta.done::after { display: none; }
-.bubble-btn:active .bubble-cta { transform: translateY(2px); box-shadow: 0 1px 0 color-mix(in srgb, var(--c) 62%, #1C1A22); }
-.bubble-btn:active .bubble-cta.done { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 70%, var(--ink)); }
-@keyframes cta-shine { 0% { transform: translateX(-110%); } 60%, 100% { transform: translateX(110%); } }
-@media (prefers-reduced-motion: reduce) { .bubble-cta::after { animation: none; display: none; } }
+/* The summary's "Walk me through it": a small chip in the bubble with the Week in review's light circling
+   its rim and a soft halo, until the walkthrough's been done once; then plain text. The gradient is on the
+   layers that animate --rv-spin (see .review-chip.glow). Reduced motion (global rule) holds it still. */
+.bubble-cta { position: relative; isolation: isolate; display: flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; height: 32px; margin-top: 8px; padding: 0 8px 0 10px;
+  border-radius: 12px; background: var(--surface); color: var(--ink); font-weight: 800; white-space: nowrap; }
+.bubble-cta > svg:first-child { color: var(--pr-ink); }
+.bubble-cta::before, .bubble-cta::after { content: ""; position: absolute; inset: -2px; border-radius: 14px; pointer-events: none;
+  background: conic-gradient(from var(--rv-spin), #5BD68A, #6FA8FF, #B9A6FF, #FF6F91, #FF9A4D, #FFC93D, #5BD68A); animation: rv-spin 5s linear infinite; }
+.bubble-cta::before { z-index: 1; padding: 2px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; }
+.bubble-cta::after { z-index: -1; filter: blur(8px); opacity: .45; animation: rv-spin 5s linear infinite, rv-halo 3.2s ease-in-out infinite; }
+:root:not([data-theme="dark"]) .bubble-cta::after { opacity: .32; }
+.bubble-cta.done { height: auto; margin-top: 6px; padding: 0; background: none; gap: 2px; }
+.bubble-cta.done::before, .bubble-cta.done::after { display: none; }
 
 /* The coach's walkthrough of a workout (Walkthrough.jsx): a card pinned to the bottom, one point at a
    time, and the part of the recap it's about outlined in the day's color. Nothing dimmed or blocked. */
