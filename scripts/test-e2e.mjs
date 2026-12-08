@@ -6,6 +6,8 @@ import { mkdirSync } from "node:fs";
 import { startApp, launch, openApp } from "./e2e/app.mjs";
 import { USER, text, streaming } from "./e2e/fake-backend.mjs";
 import { account, SEARCH_RESULT, SET_UP, workout, day, entry } from "./e2e/fixtures.mjs";
+import { demoAccount } from "./test-week-review.mjs";
+import { buildWeekFacts, fallbackStory, reviewKey } from "../src/lib/weekReview.js";
 
 const only = process.argv[2]; // a test's name, or part of it, to run just that one
 const tests = [];
@@ -1363,6 +1365,51 @@ test("settings: What GymBuddy knows lists chat notes and what it spotted in the 
   check("gone from the list", !(await sheet.innerText()).includes("Usually trains"));
   check("kept out on the account", await until(() => !!savedState(backend).prefs?.knows?.hidden?.schedule), JSON.stringify(savedState(backend).prefs?.knows));
 }, knowsSeed);
+
+/* A written week in review on the account (the server's code-written story, as when the agent can't be
+   reached), for the gestures on its cards. */
+const REVIEW_WEEK = "2026-10-11";
+const withReview = (() => {
+  const facts = buildWeekFacts({ ...demoAccount(REVIEW_WEEK), weekEnd: REVIEW_WEEK, tz: "America/New_York" });
+  const review = { v: 1, weekEnd: REVIEW_WEEK, start: facts.start, generatedAt: Date.parse("2026-10-12T15:00:00Z"), gens: 1, source: "code", model: null, fingerprint: facts.fingerprint, facts, story: fallbackStory(facts) };
+  const seed = account();
+  seed.tables.storage_kv.push({ user_id: USER.id, key: reviewKey(REVIEW_WEEK), value: JSON.stringify(review), updated_at: "2026-10-12T15:00:00Z" });
+  return seed;
+})();
+
+test("week in review: scrolling a long card back up never closes it; a pull down from the top does", async ({ page, context }) => {
+  await page.goto(new URL(`#/review/${REVIEW_WEEK}`, page.url()).href);
+  const review = page.getByRole("dialog", { name: /^Week in review/ });
+  const stage = review.locator(".review-stage");
+  await review.locator(".review-card").waitFor();
+  // The longest card: the one that scrolls (Nick's recording was on the coach's write-up, card 2).
+  const cards = await review.locator(".review-bars span").count();
+  for (let i = 0; i < cards && !(await stage.evaluate((el) => el.scrollHeight > el.clientHeight + 100)); i++) {
+    await review.getByRole("button", { name: "Next card" }).click();
+  }
+  check("a card that scrolls", await stage.evaluate((el) => el.scrollHeight > el.clientHeight + 100), await stage.evaluate((el) => `${el.scrollHeight} / ${el.clientHeight}`));
+  const open = () => review.isVisible();
+
+  // Read to the bottom, then swipe down to scroll back up, as in the recording: it scrolls, and stays open.
+  await stage.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const bottom = await stage.evaluate((el) => el.scrollTop);
+  await pull(page, context, { x: 195, from: 220, to: 520 });
+  await page.waitForTimeout(400);
+  check("scrolling back up keeps it open", await open());
+  check("and it scrolled", await stage.evaluate((el) => el.scrollTop) < bottom, `${await stage.evaluate((el) => el.scrollTop)} of ${bottom}`);
+  check("nothing moved the review itself", await review.evaluate((el) => !el.style.transform || el.style.transform === "none"), await review.evaluate((el) => el.style.transform));
+
+  // At the top, a short slow pull follows the finger and springs back.
+  await stage.evaluate((el) => { el.scrollTop = 0; });
+  await pull(page, context, { x: 195, from: 300, to: 360, steps: 10, ms: 40 });
+  await page.waitForTimeout(500);
+  check("a short pull springs back", await open() && await review.evaluate((el) => !el.style.transform));
+
+  // A real pull down from the top closes it, back to Today.
+  await pull(page, context, { x: 195, from: 300, to: 560 });
+  await review.waitFor({ state: "detached" });
+  check("a pull down from the top closes it", page.url().includes("#/today") || !page.url().includes("#/review"), page.url());
+}, withReview);
 
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();

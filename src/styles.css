@@ -1706,7 +1706,8 @@ button.rest-open:active { opacity: 0.75; }
 
 /* The cards: full screen, the speaking coach's colour washing in from the top. */
 .review { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; background: var(--bg); color: var(--ink);
-  padding-top: var(--safe-t); padding-bottom: var(--safe-b); overscroll-behavior: contain; animation: rv-in var(--glide-ms) var(--glide) both; }
+  padding-top: var(--safe-t); padding-bottom: var(--safe-b); overscroll-behavior: contain; animation: rv-in var(--glide-ms) var(--glide) backwards; }
+/* backwards, not both: once in, the entrance lets go of transform, so a pull down can move it (WeekReview). */
 @keyframes rv-in { from { opacity: 0; transform: scale(.98); } }
 .review-glow { position: absolute; inset: 0 0 auto; height: 60%; pointer-events: none;
   background: radial-gradient(120% 75% at 50% -12%, color-mix(in srgb, var(--c) 30%, transparent), transparent 72%); }

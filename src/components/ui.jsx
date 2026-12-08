@@ -162,7 +162,9 @@ function useExitCopy(wrap) {
    `headOnly` (chats): only the grab bar and header drag. A swipe down through a conversation is
    reading back or putting the keyboard away, and closing it by accident loses your place. */
 const DRAG_START = 8, DRAG_CLOSE = 140, FLICK = 0.5; // px, px, px/ms
-function useDragToClose(sheetRef, wrapRef, close, headOnly, expand = { current: null }) {
+/* close.current() can return "leaving": it plays its own exit from where the finger let go (the week
+   in review), so the drag doesn't spring it back first. */
+export function useDragToClose(sheetRef, wrapRef, close, headOnly, expand = { current: null }) {
   useEffect(() => {
     const sheet = sheetRef.current, wrap = wrapRef.current;
     const scrim = wrap?.querySelector(".sheet-scrim");
@@ -213,8 +215,9 @@ function useDragToClose(sheetRef, wrapRef, close, headOnly, expand = { current: 
       const [a, b] = [d.trail[0], d.trail[d.trail.length - 1]];
       const speed = a && b && b[1] > a[1] ? (b[0] - a[0]) / (b[1] - a[1]) : 0;
       if (e.type === "touchend" && (d.dy > Math.min(DRAG_CLOSE, sheet.offsetHeight * 0.35) || (speed > FLICK && d.dy > 24))) {
-        flushSync(() => close.current()); // closed now, so the exit copy starts from where the finger let go
-        if (sheet.isConnected) settle(); // the parent kept it open after all
+        let leaving = false;
+        flushSync(() => { leaving = close.current() === "leaving"; }); // closed now, so the exit copy starts from where the finger let go
+        if (!leaving && sheet.isConnected) settle(); // the parent kept it open after all
       } else settle();
     };
     sheet.addEventListener("touchstart", start, { passive: true });

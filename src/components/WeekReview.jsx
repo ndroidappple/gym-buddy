@@ -3,17 +3,18 @@ import { createPortal } from "react-dom";
 import { X, ChevronLeft, ChevronRight, RefreshCw, Trophy, TrendingDown, ArrowUp } from "lucide-react";
 import { ThinkingOrb } from "thinking-orbs";
 import Coach from "./Coach.jsx";
-import { LineChart } from "./ui.jsx";
+import { LineChart, useDragToClose } from "./ui.jsx";
 import { COACHES, COACH_ORDER } from "../data/coaches.js";
 import { useTheme } from "../lib/theme.js";
-import { reducedMotion } from "../lib/motion.js";
+import { reducedMotion, EXIT_MS, EXIT_EASE } from "../lib/motion.js";
 import { cachedReview, loadReview, requestReview } from "../lib/reviews.js";
 import { rangeLabel, MAX_GENERATIONS, WEEKDAYS, wholeSentences } from "../lib/weekReview.js";
 import { hm } from "../lib/recovery.js";
 import { num, fmtW, shortDate } from "../lib/util.js";
 
 /* The week in review, as full-screen story cards. Tap the right of the screen (or swipe left) for
-   the next card, the left for the previous one; ✕, Escape or a swipe down closes it at any card.
+   the next card, the left for the previous one; ✕, Escape or a pull down closes it at any card (from
+   the top of a card: scrolling a long one back up never closes it, Nick's recording 2026-12-08).
    The numbers and charts come from the review's facts (worked out in code); the words from the
    coaches (the agent in api/review.js, or code when it couldn't be reached). */
 
@@ -90,15 +91,29 @@ export default function WeekReview({ weekEnd, current, fingerprint, head = "tank
     return () => removeEventListener("keydown", onKey);
   }, [go, onClose]);
 
-  // Swipes: left/right move between cards, down closes. A tap is handled by onClick.
+  // Pull down to close, like a sheet: the review follows the finger, far enough or a flick closes it,
+  // otherwise it springs back. Only from the top of a card: a swipe down that scrolls a long card back
+  // up is reading, and used to close it outright once the finger had gone 90px.
+  const root = useRef(null);
+  const leave = useRef(null);
+  leave.current = () => {
+    const el = root.current;
+    if (!el?.animate || reducedMotion()) { onClose(); return; }
+    el.style.pointerEvents = "none";
+    el.animate([{ transform: el.style.transform || "translateY(0)" }, { transform: "translateY(100%)" }], { duration: EXIT_MS + 40, easing: EXIT_EASE, fill: "forwards" })
+      .finished.catch(() => {}).then(onClose);
+    return "leaving";
+  };
+  useDragToClose(root, root, leave, false);
+
+  // Swipes left/right move between cards (a pull down is the drag above). A tap is handled by onClick.
   const touch = useRef(null);
   const onTouchStart = (e) => { const t = e.touches[0]; touch.current = { x: t.clientX, y: t.clientY }; };
   const onTouchEnd = (e) => {
     const s = touch.current; touch.current = null;
     if (!s) return;
     const t = e.changedTouches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
-    if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.4) onClose();
-    else if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) go(dx < 0 ? 1 : -1);
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) go(dx < 0 ? 1 : -1);
   };
   const onStageClick = (e) => {
     if (e.target.closest("button, a, .chart")) return;
@@ -113,7 +128,7 @@ export default function WeekReview({ weekEnd, current, fingerprint, head = "tank
   const range = rangeLabel(weekEnd);
 
   return createPortal((
-    <div className="review" role="dialog" aria-modal="true" aria-label={`Week in review, ${range}`}
+    <div className="review" ref={root} role="dialog" aria-modal="true" aria-label={`Week in review, ${range}`}
       style={{ "--c": COACHES[coach].color }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       <div className="review-glow" aria-hidden="true" />
       <header className="review-top">
