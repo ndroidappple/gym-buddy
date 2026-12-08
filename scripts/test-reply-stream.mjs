@@ -1,0 +1,116 @@
+/* Checks the coach's reply stream (toReplyStream in api/coach.js) over a real multi-step streamText run
+   with a mock model, set up like the head coach: a lookup step lets the SDK run another step, and the
+   model may write its whole answer in the lookup step, then write it again in the next one. The lifter
+   should see it once, and text a later step really adds (the answer after a lookup) still comes through.
+   Run: node scripts/test-reply-stream.mjs   (exits 1 on any failure) */
+import { streamText, stepCountIs, tool, jsonSchema } from "ai";
+import { MockLanguageModelV4, convertArrayToReadableStream } from "ai/test";
+import { toReplyStream, PROPOSAL_MARK, COACH_TOOLS, FOOD_LOG_TOOLS, MEMORY_TOOL, noLookup } from "../api/coach.js";
+
+let failed = 0;
+const ok = (name, cond, detail = "") => { if (!cond) { failed++; console.error(`✗ ${name}${detail ? `\n    ${String(detail).slice(0, 1500)}` : ""}`); } };
+const eq = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), `got  ${JSON.stringify(got)}\n    want ${JSON.stringify(want)}`);
+
+const usage = { inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 10, text: 10, reasoning: 0 } };
+let callId = 0;
+/** One model step: text (streamed in small pieces, like a real model), then tool calls. */
+const step = (text, calls = []) => [
+  { type: "stream-start", warnings: [] },
+  { type: "response-metadata", id: "r", modelId: "mock-model", timestamp: new Date(0) },
+  ...(text ? [{ type: "text-start", id: "t" }, ...(text.match(/.{1,7}/gs) || []).map((delta) => ({ type: "text-delta", id: "t", delta })), { type: "text-end", id: "t" }] : []),
+  ...calls.map(([toolName, input]) => ({ type: "tool-call", toolCallId: `c${++callId}`, toolName, input: JSON.stringify(input) })),
+  { type: "finish", finishReason: { unified: calls.length ? "tool-calls" : "stop", raw: undefined }, usage },
+];
+
+/** Runs the head coach's tools and step rules over the given steps; returns what the app gets. */
+async function run(steps) {
+  let n = 0;
+  const lookups = [];
+  const model = new MockLanguageModelV4({ doStream: async () => ({ stream: convertArrayToReadableStream(steps[Math.min(n++, steps.length - 1)]) }) });
+  // The real lookups go to USDA and the web; these answer at once, like a found label.
+  const stub = (name) => tool({ description: name, inputSchema: jsonSchema({ type: "object", properties: { query: { type: "string" } } }), execute: async ({ query }) => { lookups.push(query); return { found: true, name: query, kcal: 150, protein: 15 }; } });
+  const result = streamText({
+    model,
+    messages: [{ role: "user", content: "Can you list my workouts?" }],
+    tools: { ...COACH_TOOLS, ...FOOD_LOG_TOOLS, ...MEMORY_TOOL, look_up_food: stub("look_up_food"), search_web: stub("search_web") },
+    stopWhen: [stepCountIs(5), noLookup],
+  });
+  const raw = await new Response(toReplyStream(result, "mock-model")).text();
+  const [text, ...rest] = raw.split(PROPOSAL_MARK);
+  return { text, records: rest.map((l) => JSON.parse(l)), modelCalls: n, lookups };
+}
+
+const ANSWER = "You've got two workouts in your program: Workout A (push) and Workout B (pull).";
+const REPLIES = ["offer_replies", { replies: ["Swap a lift", "Add a leg day"] }];
+
+// The bug: the answer, a lookup in the same step, then the same answer again after it.
+{
+  const r = await run([step(ANSWER, [["look_up_food", { query: "workouts" }]]), step(ANSWER, [REPLIES])]);
+  eq("repeat after a lookup: two model steps ran", r.modelCalls, 2);
+  eq("repeat after a lookup: the answer shows once", r.text, ANSWER);
+  ok("repeat after a lookup: the reply chips still arrive", r.records.some((x) => x.replies?.length === 2), JSON.stringify(r.records));
+  ok("repeat after a lookup: not flagged empty", !r.records.some((x) => x.status), JSON.stringify(r.records));
+}
+
+// Why the repeat came with no chips the first time: a step that also calls a tool with no execute
+// (offer_replies, remember, a proposal) ends the reply, so only a lookup-only step gets a second step.
+{
+  const r = await run([step(ANSWER, [["look_up_food", { query: "workouts" }], REPLIES]), step(ANSWER, [REPLIES])]);
+  eq("lookup plus chips in one step: no second step", r.modelCalls, 1);
+  eq("lookup plus chips in one step: the answer once", r.text, ANSWER);
+}
+
+// The same repeat with different spacing (a line break where there was a space) still counts.
+{
+  const r = await run([step(ANSWER, [["search_web", { query: "x" }]]), step(`\n${ANSWER.replace(": ", ":\n\n")}`, [REPLIES])]);
+  eq("repeat with other whitespace: shows once", r.text, ANSWER);
+}
+
+// The legit case: look a product up first, then answer and propose the edit.
+{
+  const fix = "Ratio ProFiber is 150 kcal and 15 g protein a cup, so I swapped it in.";
+  const edits = [{ action: "update", entry: 2, items: [{ name: "Ratio ProFiber Yogurt", kcal: 150, protein: 15, carbs: 12, fat: 3 }] }];
+  const r = await run([step("", [["look_up_food", { query: "Ratio ProFiber yogurt" }]]), step(fix, [["edit_food_log", { edits }], REPLIES])]);
+  eq("lookup then answer: the lookup ran", r.lookups, ["Ratio ProFiber yogurt"]);
+  eq("lookup then answer: the answer comes through", r.text, fix);
+  ok("lookup then answer: the food edit arrives", r.records.some((x) => x.foodEdits?.length === 1), JSON.stringify(r.records));
+}
+
+// A sentence before the lookup, then the answer: both, a space apart.
+{
+  const r = await run([step("Let me check that label.", [["look_up_food", { query: "Fairlife Core Power" }]]), step("Core Power is 170 kcal and 26 g protein a bottle.", [REPLIES])]);
+  eq("note then answer: both, spaced", r.text, "Let me check that label. Core Power is 170 kcal and 26 g protein a bottle.");
+}
+
+// The next step repeats the note, then adds the answer: only the new part is added.
+{
+  const r = await run([step("Let me check that label.", [["look_up_food", { query: "q" }]]), step("Let me check that label. Found it: 170 kcal, 26 g protein.", [REPLIES])]);
+  eq("note repeated then answer: the note once", r.text, "Let me check that label. Found it: 170 kcal, 26 g protein.");
+}
+
+// A later step that starts like the last one but says something new is kept whole.
+{
+  const r = await run([step("Checking the label.", [["look_up_food", { query: "q" }]]), step("Checking the web gave 170 kcal a bottle.", [REPLIES])]);
+  eq("same opening, new sentence: kept", r.text, "Checking the label. Checking the web gave 170 kcal a bottle.");
+}
+
+// Memory and proposals are untouched by any of this, and a one-step answer streams as written.
+{
+  const r = await run([step(ANSWER, [["remember", { notes: ["Trains at home"] }], REPLIES])]);
+  eq("one step: one model call", r.modelCalls, 1);
+  eq("one step: the answer", r.text, ANSWER);
+  ok("one step: memory record", r.records.some((x) => x.memory?.[0] === "Trains at home"), JSON.stringify(r.records));
+}
+
+// Three steps: a note, a second lookup, then the whole reply repeated with the answer on the end.
+{
+  const r = await run([
+    step("Checking USDA.", [["look_up_food", { query: "q" }]]),
+    step("Nothing there, trying the web.", [["search_web", { query: "q" }]]),
+    step("Checking USDA. Nothing there, trying the web. Found it: 170 kcal.", [REPLIES]),
+  ]);
+  eq("three steps: each sentence once", r.text, "Checking USDA. Nothing there, trying the web. Found it: 170 kcal.");
+}
+
+if (failed) { console.error(`\n${failed} reply stream check(s) failed`); process.exit(1); }
+console.log("reply stream: all checks passed");

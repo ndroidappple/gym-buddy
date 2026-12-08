@@ -481,6 +481,11 @@ export function coachInstructions(coach, context = "", head = "tank") {
   ].filter(Boolean).join("\n");
 }
 
+/* Another step only after a lookup ran on the server. Any other tool call (or a malformed one,
+   which the SDK would otherwise answer with an error and loop on) ends the reply. A lookup step can
+   still carry the whole answer, which the next step may write again: toReplyStream drops that. */
+export const noLookup = ({ steps }) => !steps.at(-1)?.toolCalls?.some((c) => c.toolName === "look_up_food" || c.toolName === "search_web");
+
 export async function POST(request) {
   if (!supabase) return new Response("Coach chat isn't configured: missing Supabase URL/key env vars.", { status: 500 });
   // Only the signed-in GymBuddy user can spend the free credits.
@@ -510,10 +515,6 @@ export async function POST(request) {
   const headCoach = COACHES[body.head] ? body.head : "tank";
 
   const model = modelFor(body.mode);
-  // Another step only after a lookup ran on the server. Any other tool call (or a malformed one,
-  // which the SDK would otherwise answer with an error and loop on) ends the reply, so a coach
-  // never says its piece twice.
-  const noLookup = ({ steps }) => !steps.at(-1)?.toolCalls?.some((c) => c.toolName === "look_up_food" || c.toolName === "search_web");
   const result = streamText({
     model,
     instructions: head ? headInstructions(body.coach, context) : lift ? liftInstructions(context, body.coach) : walk ? walkInstructions(body.coach, context) : review ? reviewInstructions(context, body.coach) : food ? foodInstructions(context, body.coach)
@@ -552,6 +553,18 @@ export async function POST(request) {
   return new Response(toReplyStream(result, model), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
 }
 
+/** Whitespace runs as one space, leading space dropped: how two steps' text is compared. */
+const squash = (text) => text.replace(/\s+/g, " ").trimStart();
+/** How many characters of text it takes to cover the first n characters of squash(text). */
+function rawLength(text, n) {
+  let got = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (got >= n) return i;
+    if (!/\s/.test(text[i]) || (got > 0 && !/\s/.test(text[i - 1]))) got++;
+  }
+  return text.length;
+}
+
 /** Plain text as it streams, then any proposal as its own line: MARK + JSON. When the reply fails
     or comes back empty, a final MARK + {"status": ...} line tells the app why, so it can say the
     right thing (and retry an empty reply) instead of calling everything a rate limit. */
@@ -562,16 +575,46 @@ export function toReplyStream(result, asked) {
       let wrote = false;
       let newStep = false;
       let failure = null;
+      // The text shown so far, and where each step's text began in it.
+      let said = "";
+      const starts = [];
+      // A later step's text, held back while it only repeats what was already said (null: not holding).
+      // A model can write its whole answer in the same step as a lookup; the SDK then runs another
+      // step, and the model often writes the answer again there, word for word.
+      let held = null;
+      let refs = [];
+      let repeats = 0;
+      const say = (text) => {
+        if (!text) return;
+        // Text from a later step (after a lookup) starts a new sentence, not glued to the last word.
+        const gap = newStep && said.trim() && !/^\s/.test(text) ? " " : "";
+        newStep = false;
+        said += gap + text;
+        wrote = wrote || !!text.trim();
+        ctl.enqueue(enc.encode(gap + text));
+      };
+      const dropHeld = () => { if (held?.trim()) repeats++; held = null; };
       try {
         for await (const part of result.fullStream) {
           if (part.type === "text-delta" && part.text) {
-            // Text from a later step (after a lookup) starts a new sentence, not glued to the last word.
-            const gap = newStep && wrote && !/^\s/.test(part.text) ? " " : "";
-            newStep = false;
-            wrote = wrote || !!part.text.trim();
-            ctl.enqueue(enc.encode(gap + part.text));
-          } else if (part.type === "start-step") newStep = true;
-          else if (part.type === "tool-call" && part.toolName === "propose_program_change") {
+            if (held === null) { say(part.text); continue; }
+            held += part.text;
+            const h = squash(held);
+            // Still word for word what an earlier step said (from where that step began): keep holding.
+            if (refs.some((r) => r.startsWith(h.trimEnd()))) continue;
+            // Said it all again and now goes on: only the new part. Otherwise it's new: all of it.
+            const again = refs.filter((r) => h.startsWith(r)).sort((a, b) => b.length - a.length)[0];
+            const fresh = again ? held.slice(rawLength(held, again.length)) : held;
+            if (again) repeats++;
+            held = null;
+            say(fresh);
+          } else if (part.type === "start-step") {
+            dropHeld();
+            newStep = true;
+            refs = starts.map((i) => squash(said.slice(i)).trimEnd()).filter(Boolean);
+            starts.push(said.length);
+            held = refs.length ? "" : null;
+          } else if (part.type === "tool-call" && part.toolName === "propose_program_change") {
             wrote = true;
             ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify(part.input)}\n`));
           } else if (part.type === "tool-call" && part.toolName === "edit_food_log") {
@@ -598,6 +641,8 @@ export function toReplyStream(result, asked) {
         if (e?.name === "AbortError") { ctl.close(); return; }
         failure = e;
       }
+      dropHeld();
+      if (repeats) console.warn("coach repeat dropped", JSON.stringify({ asked, repeats, steps: starts.length }));
       let status = null;
       let finish = null;
       if (failure) {
