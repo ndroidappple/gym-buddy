@@ -235,7 +235,7 @@ export const SHEET_OPEN = "gymbuddy-sheet-open";
    inside Add food): only the top one answers Escape, and the page behind stays locked until the last closes. */
 const openSheets = [];
 
-export function Sheet({ title, sub, lead, actions, onClose, children, labelledBy = "sheet-title", className = "", focusField = true, dragFromHead = false, detent = false }) {
+export function Sheet({ title, sub, lead, actions, head, onClose, children, labelledBy = "sheet-title", className = "", focusField = true, dragFromHead = false, detent = false }) {
   const ref = useRef(null);
   const wrap = useRef(null);
   useVisibleViewport(wrap);
@@ -285,7 +285,8 @@ export function Sheet({ title, sub, lead, actions, onClose, children, labelledBy
         onFocus={expanded ? undefined : (e) => { if (e.target.closest(".sheet-body")) setExpanded(true); }}>
         {expanded ? <div className="sheet-grab" aria-hidden="true" />
           : <button type="button" className="sheet-grab-btn" onClick={() => setExpanded(true)} aria-label="Show all"><span className="sheet-grab" aria-hidden="true" /></button>}
-        <div className="sheet-head">
+        {/* `head` replaces the standard header (it must hold the element `labelledBy` names). */}
+        {head ? <div className="sheet-head">{head}</div> : <div className="sheet-head">
           {lead}
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 className="sheet-title" id={labelledBy}>{title}</h2>
@@ -293,7 +294,7 @@ export function Sheet({ title, sub, lead, actions, onClose, children, labelledBy
           </div>
           {actions}
           <button className="icon-btn" onClick={onClose} aria-label="Close"><X size={20} /></button>
-        </div>
+        </div>}
         <div className="sheet-body">{children}</div>
       </div>
     </div>
