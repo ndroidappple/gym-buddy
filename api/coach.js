@@ -566,13 +566,53 @@ export async function POST(request) {
   return new Response(toReplyStream(result, model), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
 }
 
-/* Two steps' text compared by what they say, not how: the words that carry meaning (numbers kept). */
-const FILLER = new Set("the and for you your are that this with have has had was were but not can its it's just what when then than them they from will would into about our out all any some been also yeah yes".split(" "));
-const wordsOf = (text) => (text.toLowerCase().match(/[a-z0-9]+(?:'[a-z]+)?/g) || []).filter((w) => (w.length > 2 || /\d/.test(w)) && !FILLER.has(w));
+/* Two steps' text compared by what they say, not how: the words that carry meaning (numbers kept,
+   small ones written as words counted as digits, so "Four workouts" and "4 days" match). */
+const FILLER = new Set("the and for you your are that this with have has had was were but not can its it's just what when then than them they from will would into about our out all any some been also yeah yes got you've you're i've i'm i'll i'd that's there's here's let's".split(" "));
+const NUMBER = Object.fromEntries("one two three four five six seven eight nine ten eleven twelve".split(" ").map((w, i) => [w, String(i + 1)]));
+const plain = (text) => text.replace(/[‘’]/g, "'");
+const wordsOf = (text) => (plain(text).toLowerCase().match(/[a-z0-9]+(?:'[a-z]+)?/g) || []).map((w) => NUMBER[w] || w).filter((w) => (w.length > 2 || /\d/.test(w)) && !FILLER.has(w));
 /** The share of `a`'s words that `b` also has. */
 const shareOf = (a, b) => { const in_b = new Set(b); return a.length ? a.filter((w) => in_b.has(w)).length / a.length : 0; };
-/** Later text that says what the earlier text said, in other words: most of each is in the other. */
-export const restates = (later, earlier) => { const a = wordsOf(later), b = wordsOf(earlier); return a.length >= 4 && shareOf(a, b) >= 0.6 && shareOf(b, a) >= 0.5; };
+/* Text that leans on what came before it ("Or keep the yogurt...", "Actually it's 170", "That puts
+   you at..."): a follow-up, even in the same words, since on its own it wouldn't read as the reply. */
+const LEANS = new Set("also plus and but or so actually correction update oh another alternatively instead it it's that that's this these those they both which then though still btw".split(" "));
+const leans = (text) => LEANS.has((plain(text).trim().match(/^[A-Za-z']+/) || [""])[0].toLowerCase());
+/** Words capitalized mid-sentence: names (Core Power, Elite, Workout B), not "I". */
+function namesOf(text) {
+  const t = plain(text);
+  const names = [];
+  for (const m of t.matchAll(/[A-Za-z0-9']+/g)) {
+    const before = t.slice(0, m.index).trimEnd();
+    if (/^[A-Z]/.test(m[0]) && before && !/[.!?:]$/.test(before) && !/^I('|$)/.test(m[0])) names.push(m[0].toLowerCase());
+  }
+  return names;
+}
+/** Fewer words than this and earlier text is a note ("Let me check that label."), not an answer. */
+const ANSWER_WORDS = 4;
+/** Whether text that starts with `start` could still turn out to restate `earlier`, judged only on
+    what more text can't change: how it opens, the names in it, and how many new words it has. A
+    restatement names nothing new (a new name is another product: Core Power, then Core Power Elite),
+    runs at most twice as long, and is at least 60% words already said. So once it has more new words
+    than that allows, it's a follow-up, whatever comes next. */
+export function couldRestate(start, earlier) {
+  const a = wordsOf(start), b = wordsOf(earlier);
+  if (b.length < ANSWER_WORDS || (a.length && leans(start))) return false;
+  const known = new Set((plain(earlier).toLowerCase().match(/[a-z0-9']+/g) || []));
+  if (namesOf(start).some((n) => !known.has(n))) return false;
+  const in_b = new Set(b);
+  return a.length <= 2 * b.length && a.filter((w) => !in_b.has(w)).length <= 0.4 * 2 * b.length;
+}
+/** Later text that says what the earlier text said, in other words, so it can stand in for it: most
+    of each is in the other, and it drops none of the earlier numbers without giving new ones in their
+    place (a guess, then the label's numbers). Anything else is a follow-up, and both stay: a repeat
+    on screen is a nuisance, an answer that vanishes is a bug. */
+export const restates = (later, earlier) => {
+  const a = wordsOf(later), b = wordsOf(earlier);
+  if (a.length < 4 || !couldRestate(later, earlier) || shareOf(a, b) < 0.6 || shareOf(b, a) < 0.6) return false;
+  const na = new Set(a.filter((w) => /\d/.test(w))), nb = new Set(b.filter((w) => /\d/.test(w)));
+  return [...nb].filter((x) => !na.has(x)).length <= [...na].filter((x) => !nb.has(x)).length;
+};
 /** Enough of a later step to tell new text from a restatement before it ends. */
 const TELL_WORDS = 12;
 

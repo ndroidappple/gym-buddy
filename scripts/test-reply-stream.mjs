@@ -215,5 +215,64 @@ ok("restates: reworded answer", restates("Two workouts in your program right now
 ok("restates: not a follow-up on the same lift", !restates("Core Power protein: 170 kcal and 26 g protein a bottle.", "Let me look up Core Power protein."));
 ok("restates: not a different answer", !restates("Add a leg day: squats, leg curls and calf raises on Fridays.", ANSWER));
 
+/* Restatements against real follow-ups. A later step (after a lookup) that says the earlier text again
+   should replace it ({rewrite}); one that adds to it should come after it, with nothing lost. When in
+   doubt keep both: a repeat on screen is a nuisance, an answer that vanishes is a bug. Each pair:
+   [name, earlier step's text, later step's text]. */
+const RESTATEMENTS = [
+  ["workouts reworded", ANSWER, "Two workouts in your program right now: Workout A, your push day, and Workout B, your pull day."],
+  ["guess then the label", "Logged the Core Power shake at about 160 kcal and 25 g protein.", "Core Power is 170 kcal and 26 g protein a bottle, so that's what I logged for the shake."],
+  ["yogurt, reordered", "Ratio yogurt is 170 kcal and 25 g protein a cup.", "A cup of Ratio yogurt has 25 g protein and 170 kcal."],
+  ["shake, from the label", "Fairlife Core Power has 26 g protein and 170 kcal a bottle, a good pick after training.", "Per the label, a bottle of Fairlife Core Power is 170 kcal with 26 g protein, a good pick after training."],
+  ["rotation reworded", "Your workouts are Push, Pull and Legs, in that order.", "You've got three workouts in your rotation: Push, then Pull, then Legs."],
+  ["milk swap reworded", "Swapped your milk for Fairlife: 2 cups, 160 kcal and 26 g protein.", "Your milk is now 2 cups of Fairlife, which comes to 160 kcal and 26 g protein."],
+  ["yogurt swap reworded", "Ratio ProFiber is 150 kcal and 15 g protein a cup, so I swapped it in.", "I swapped in Ratio ProFiber: 150 kcal and 15 g protein per cup."],
+  ["4 days, number as a word", "You train 4 days: Upper A, Lower A, Upper B and Lower B.", "Four workouts in your program, so 4 days a week: Upper A, Lower A, Upper B and Lower B."],
+  ["two sentences, label found", "Core Power is about 160 kcal and 25 g protein a bottle.", "Found it. Core Power is 170 kcal and 26 g protein a bottle."],
+];
+const FOLLOW_UPS = [
+  ["note then the answer", "Let me check that label.", "Core Power is 170 kcal and 26 g protein a bottle."],
+  ["note naming the product, then the answer", "Let me look up Core Power protein.", "Core Power protein: 170 kcal and 26 g protein a bottle."],
+  ["longer note, then the answer", "Let me look up Fairlife Core Power for you.", "Fairlife Core Power is 170 kcal and 26 g protein per bottle, a solid pick after training."],
+  ["answer then another idea", ANSWER, "Add a leg day: squats, leg curls and calf raises on Fridays."],
+  ["guess then a correction", "Core Power is about 160 kcal and 25 g protein.", "Correction from the label: Core Power is 170 kcal and 26 g protein."],
+  ["guess then 'actually'", "Core Power is about 160 kcal and 25 g protein a bottle.", "Actually Core Power is 170 kcal and 26 g protein a bottle."],
+  ["two products, then a detail", "Core Power has 26 g protein. Ratio yogurt has 25 g protein.", "Ratio yogurt also has less sugar than Core Power."],
+  ["a swap, then another option", "Swap the Ratio yogurt for Greek yogurt to save 50 kcal.", "Or keep the Ratio yogurt and skip the granola to save 50 kcal."],
+  ["workouts, then what's next", "Your program has Push, Pull and Legs, three workouts in the rotation.", "Legs is next in the rotation, then Push and Pull."],
+  ["list my workouts, then the order", ANSWER, "Workout A (push) is next, then Workout B (pull)."],
+  ["list my workouts, then a question", ANSWER, "Want a third workout? Workout A (push) and Workout B (pull) leave legs out of your program."],
+  ["one product, then a second", "Core Power is 170 kcal and 26 g protein a bottle.", "Core Power Elite is 230 kcal and 42 g protein a bottle."],
+  ["answer then extra detail", "Ratio yogurt is 170 kcal and 25 g protein a cup.", "Ratio yogurt has 25 g protein a cup, plus 7 g sugar and 3 g fat."],
+  ["answer then what it means today", "Ratio yogurt is 170 kcal and 25 g protein a cup.", "That puts you at 142 g protein today, 18 short of your 160 target."],
+  ["answer then a longer plan", "Ratio yogurt is 170 kcal and 25 g protein a cup.", "With dinner still to go you're at 142 g protein, so a 6 oz chicken breast or a second Ratio yogurt tonight clears your 160 g target."],
+];
+const delays = [];
+for (const [name, earlier, later] of RESTATEMENTS) {
+  ok(`restates: ${name}`, restates(later, earlier));
+  const r = await run([step(earlier, [["look_up_food", { query: "q" }]]), step(later, [REPLIES])]);
+  eq(`restatement, ${name}: only the first version streams`, r.text, earlier);
+  eq(`restatement, ${name}: the app shows the later version`, r.shown, later);
+  delays.push({ name, kind: "restatement", ...r.held[0] });
+}
+for (const [name, earlier, later] of FOLLOW_UPS) {
+  ok(`not a restatement: ${name}`, !restates(later, earlier));
+  const r = await run([step(earlier, [["look_up_food", { query: "q" }]]), step(later, [REPLIES])]);
+  eq(`follow-up, ${name}: both, in order`, r.text, `${earlier} ${later}`);
+  ok(`follow-up, ${name}: no rewrite`, !r.records.some((x) => "rewrite" in x), JSON.stringify(r.records));
+  delays.push({ name, kind: "follow-up", ...r.held[0] });
+}
+
+/* How long a later step's text waits: the share of it written before the lifter sees any of it.
+   A restatement is held to its step's end by design (it may be swapped for the whole reply); a
+   follow-up should show as soon as it can't be one. */
+const followUps = delays.filter((d) => d.kind === "follow-up");
+if (process.argv.includes("--delay")) {
+  console.log("\nHeld before release (later step, after a lookup):");
+  for (const d of delays) console.log(`  ${d.kind === "follow-up" ? "follow-up  " : "restatement"}  ${String(d.words ?? "-").padStart(2)} of ${String(d.totalWords).padStart(2)} words, ${String(d.chars ?? "-").padStart(3)} of ${String(d.total).padStart(3)} chars${d.whole ? " (whole step)" : ""}  ${d.name}`);
+  const sum = (xs) => xs.reduce((a, b) => a + b, 0);
+  console.log(`  follow-ups: ${sum(followUps.map((d) => d.words))} of ${sum(followUps.map((d) => d.totalWords))} words held in all; ${followUps.filter((d) => d.whole).length} of ${followUps.length} held to the step's end`);
+}
+
 if (failed) { console.error(`\n${failed} reply stream check(s) failed`); process.exit(1); }
 console.log("reply stream: all checks passed");
