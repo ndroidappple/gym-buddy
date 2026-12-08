@@ -141,6 +141,19 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
     ro.observe(el);
     return () => { ro.disconnect(); el.removeEventListener("scroll", onScroll); };
   }, []);
+  // The header strip over the top of the conversation is the sheet's drag handle, so it takes the
+  // touches there (styles.css). What it would otherwise have let through still works: a mouse wheel
+  // over it scrolls the conversation (or the past chats), and a tap on it puts the keyboard away.
+  const whoRef = useRef(null);
+  useEffect(() => {
+    const strip = whoRef.current?.closest(".sheet-head");
+    if (!strip) return;
+    const onWheel = (e) => strip.parentElement.querySelector(".chat-list, .chat-past")?.scrollBy({ top: e.deltaY, left: 0 });
+    const onDown = (e) => { if (!e.target.closest("button") && document.activeElement === inputRef.current) inputRef.current.blur(); };
+    strip.addEventListener("wheel", onWheel, { passive: true });
+    strip.addEventListener("pointerdown", onDown);
+    return () => { strip.removeEventListener("wheel", onWheel); strip.removeEventListener("pointerdown", onDown); };
+  }, []);
   // The message box grows with what's typed, up to about five lines, then scrolls.
   useLayoutEffect(() => {
     const t = inputRef.current;
@@ -360,7 +373,7 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
           </button>
         )}
       </div>
-      <div className="convo-who" style={{ "--c": c.color }}>
+      <div className="convo-who" ref={whoRef} style={{ "--c": c.color }}>
         <span className="convo-avatar"><Coach id={coach} mood={mood} size={46} /></span>
         <h2 className="convo-name" id="coach-chat-title">{title}<span className="convo-sub">{sub}</span></h2>
       </div>
