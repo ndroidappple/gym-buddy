@@ -30,6 +30,7 @@ import { useFood } from "./lib/food.js";
 import { useCoachThread } from "./lib/coachThread.js";
 import { withTargetHistory } from "./lib/nutritionTrends.js";
 import { headContext } from "./lib/coachChat.js";
+import { learnedNotes, withDeclined, withApplied, withForgotten } from "./lib/knows.js";
 import { headCoach } from "./data/coaches.js";
 import { wellnessDays, drinkEntry, againEntry, tracked, tracksAny } from "./lib/wellness.js";
 import { coachFoodContext, totals, nutritionFor } from "./lib/nutrition.js";
@@ -529,13 +530,21 @@ export default function App() {
     // For the sheet's "Something else": Add food, with Tank, over it.
     food: nutritionOn ? food : null, head, notify, targets: nutritionOn ? prefs.nutrition?.targets || null : null,
   } : null;
+  // What GymBuddy works out from the log on its own (lib/knows.js): read by every coach, listed in Settings.
+  const knows = prefs.knows || {};
+  const learned = learnedNotes({ sessions, program, nutrition: nutritionOn ? prefs.nutrition : null, entries: nutritionOn ? food.entries : [], knows });
+  const knowsOps = {
+    declined: (lines) => setPrefs((p) => ({ ...p, knows: withDeclined(p.knows, lines) })),
+    applied: (lines) => setPrefs((p) => ({ ...p, knows: withApplied(p.knows, lines) })),
+    forget: (note) => setPrefs((p) => ({ ...p, knows: withForgotten(p.knows, note) })),
+  };
   const buildHead = (day) => headContext({ sessions, program, weighins, profile: prefs.profile, phase: prefs.phase,
-    n: nutritionOn ? prefs.nutrition : null, entries: nutritionOn ? food.entries : [], foodDays: nutritionOn ? food.history : {}, notes: thread.notes, day, recovery,
+    n: nutritionOn ? prefs.nutrition : null, entries: nutritionOn ? food.entries : [], foodDays: nutritionOn ? food.history : {}, notes: thread.notes, learned, day, recovery,
     wellness: wellnessOn ? { entries: nutritionOn && track.alcohol ? food.entries : null, log: wellness, track } : null, cardio });
-  const coachChat = { thread, buildHead, foodLog: nutritionOn ? food : null, recovery };
+  const coachChat = { thread, buildHead, foodLog: nutritionOn ? food : null, recovery, learned, knowsOps };
   // `food`: the food log store while tracking is on (Today's quick add, Nutrition, Export), null while it's off.
   const common = { sessions, program, drafts, weighins, prefs, setPref, name, go, back, notify, onWeighin: logWeighin, onProgramChange: applyCoachProgram, nutrition, foodToday, food: nutritionOn ? food : null, well,
-    head, coachNotes: thread.notes, recovery, outside, outsideOps, cardio, cardioOps, onDiscardDraft: discardDraft };
+    head, coachNotes: thread.notes, coachLearned: learned, knowsOps, recovery, outside, outsideOps, cardio, cardioOps, onDiscardDraft: discardDraft };
   let view;
   switch (route.name) {
     case "session": {

@@ -69,12 +69,14 @@ export function goalsLine(profile) {
   return `Goals: ${goals.join(", ") || "not given"}. Trains about ${profile.days || "?"} days a week (flexible).` + (profile.note ? ` Lifter's note: ${profile.note}` : "");
 }
 const notesLines = (notes, whose) => (notes?.length ? [`${whose} (kept between chats):`, ...notes.map((n) => `- ${n}`)] : []);
+/* What GymBuddy worked out from their log (lib/knows.js): patterns in code, kept current on their own. */
+const learnedLines = (learned, yours) => (learned?.length ? [`What GymBuddy has worked out from their log (computed from their data and kept up to date on its own; use these like notes${yours ? ", but don't copy them into remember" : ""}):`, ...learned.map((n) => `- ${n.text}${n.hint ? ` ${n.hint}` : ""}`)] : []);
 
 /** A compact, plain-text picture of the lifter for a crew coach: their lifts, recent bests, trends, bodyweight.
     `notes` are the head coach's memory of the lifter, so the crew knows about a bad knee too. */
-export function buildContext({ coach, sessions, program, weighins, profile, phase, nutrition, notes, recovery }) {
+export function buildContext({ coach, sessions, program, weighins, profile, phase, nutrition, notes, learned, recovery }) {
   // Most needed first, so if the server ever cuts the end (api/coach.js), what goes is the least needed.
-  const lines = [...notesLines(notes, "Head coach's notes on the lifter")];
+  const lines = [...notesLines(notes, "Head coach's notes on the lifter"), ...learnedLines(learned)];
   // Last night, from their watch: a short or under-recovered night changes what to aim for today.
   const night = recovery && nightLine(recovery, today());
   if (night) lines.push(`Last night (from their watch, against their own usual): ${night}`);
@@ -273,10 +275,10 @@ export function headContext(args) {
   }
 }
 
-function headLines({ sessions, program, weighins, profile, phase, n, entries = [], foodDays = {}, notes, day, recovery, wellness = null, cardio = [] }, detail) {
+function headLines({ sessions, program, weighins, profile, phase, n, entries = [], foodDays = {}, notes, learned, day, recovery, wellness = null, cardio = [] }, detail) {
   const t = today();
   const ago = (d) => daysBetween(d, t);
-  const lines = notes?.length ? notesLines(notes, "Your notes on the lifter") : ["Your notes on the lifter: none yet."];
+  const lines = [...(notes?.length ? notesLines(notes, "Your notes on the lifter") : ["Your notes on the lifter: none yet."]), ...learnedLines(learned, true)];
   const first = [...sessions].sort(byDateAsc)[0];
   if (first) lines.push(`Training history: ${sessions.length} workouts since ${first.date}. The last ${HEAD_DAYS} days are in full; older weeks and months are summarized at the end. Lift trends cover the whole history.`);
   if (profile?.doneAt) lines.push(goalsLine(profile));

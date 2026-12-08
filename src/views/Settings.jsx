@@ -22,7 +22,11 @@ import { connectGoogleHealth, googleHealthStatus, disconnectGoogleHealth, syncGo
  * then how the app looks. Each feature keeps its own switches and notification together; the phone's
  * notification permission only shows, up top, when something you turned on can't reach you.
  */
-export default function Settings({ program, sessions, prefs, setPref, go, notify, head = "tank", thread }) {
+/** The row under Coach: what's known, and where it came from. */
+const knowsLine = (told, seen) => !told && !seen ? "Nothing yet. Tell your coach about injuries, equipment or your schedule."
+  : [told && `${told} from your chats`, seen && `${seen} from your log`].filter(Boolean).join(" · ");
+
+export default function Settings({ program, sessions, prefs, setPref, go, notify, head = "tank", thread, coachLearned = [], knowsOps }) {
   const who = COACHES[head].name;
   const [email, setEmail] = useState("");
   const viewRow = useRef(null); // the detail level picker, held still on screen while the level switches
@@ -72,7 +76,7 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
             {thread && (
               <button className="list-row" data-help="memory" onClick={() => setSheet("memory")}>
                 <Bookmark size={18} aria-hidden="true" />
-                <span className="name">What {who} remembers<span className="sub">{thread.notes.length ? `${thread.notes.length} note${thread.notes.length === 1 ? "" : "s"} from your chats` : "Nothing yet. Tell them about injuries, equipment or your schedule."}</span></span>
+                <span className="name">What GymBuddy knows<span className="sub">{knowsLine(thread.notes.length, coachLearned.length)}</span></span>
                 <ChevronRight size={18} aria-hidden="true" className="muted" />
               </button>
             )}
@@ -253,8 +257,8 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
           onPick={(id) => { setPref("headCoach", id); notify?.(`${COACHES[id].name} is your head coach`); setSheet(null); }} />
       )}
       {sheet === "memory" && thread && (
-        <Sheet title={`What ${who} remembers`} sub="Notes your head coach keeps from your chats and reads before every answer. Delete any you don't want kept." onClose={() => setSheet(null)} labelledBy="memory-title">
-          {thread.notes.length ? (
+        <Sheet title="What GymBuddy knows" sub="Your coaches read this before every answer: what you've told them, and what GymBuddy spots in your log. Delete anything you don't want used." onClose={() => setSheet(null)} labelledBy="memory-title">
+          {thread.notes.length || coachLearned.length ? (
             <div className="list">
               {thread.notes.map((n) => (
                 <div key={n} className="list-row memory-row">
@@ -262,14 +266,21 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
                   <button type="button" className="icon-btn" aria-label={`Forget: ${n}`} onClick={() => thread.setNotes(thread.notes.filter((x) => x !== n))}><Trash2 size={18} /></button>
                 </div>
               ))}
+              {coachLearned.map((n) => (
+                <div key={n.key} className="list-row memory-row">
+                  <span className="name">{n.text}<span className="sub">From your log · {n.why}</span></span>
+                  <button type="button" className="icon-btn" aria-label={`Forget: ${n.text}`}
+                    onClick={() => { knowsOps?.forget(n); notify?.(n.declined ? "Forgotten" : "Hidden for 60 days"); }}><Trash2 size={18} /></button>
+                </div>
+              ))}
             </div>
-          ) : <p className="note-box">Nothing saved yet. When you tell {who} something worth keeping, like a sore knee, your equipment or when you train, it shows up here.</p>}
+          ) : <p className="note-box">Nothing yet. Tell {who} about injuries, your equipment or when you train, and as you log, GymBuddy picks up patterns on its own. Both show up here.</p>}
           <p className="small muted">Your chat with {who} is kept for 30 days.</p>
           <button type="button" className="btn btn-ghost" onClick={() => setSheet("clear-chat")} disabled={!thread.messages.length}>Clear chat history</button>
         </Sheet>
       )}
       {sheet === "clear-chat" && thread && (
-        <ConfirmSheet title="Clear chat history?" body={`Every message with ${who} is deleted from this phone and your account. What ${who} remembers stays until you delete it.`}
+        <ConfirmSheet title="Clear chat history?" body={`Every message with ${who} is deleted from this phone and your account. What GymBuddy knows stays until you delete it.`}
           confirm="Clear history" onClose={() => setSheet("memory")}
           onConfirm={() => { thread.clearMessages(); notify?.("Chat history cleared"); }} />
       )}

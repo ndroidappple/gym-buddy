@@ -83,7 +83,7 @@ function Rich({ text }) {
  * - A crew coach mid-workout: `exercise` is the lift the chat was opened from; the chat isn't kept.
  *   `notes` (the head coach's memory) and `head` go along so the crew knows what the head coach knows.
  */
-export default function CoachChat({ coach, name, exercise, starter, sessions, program, weighins, profile, phase, nutrition, notes, head, live, topic, foodLog, thread, buildHead, day, workout, recovery, onProgramChange, onClose }) {
+export default function CoachChat({ coach, name, exercise, starter, sessions, program, weighins, profile, phase, nutrition, notes, learned, knowsOps, head, live, topic, foodLog, thread, buildHead, day, workout, recovery, onProgramChange, onClose }) {
   const food = topic === "nutrition";
   const hi = () => hello(name, food ? "food" : workout ? "workout" : null);
   const headChat = !!thread;
@@ -271,7 +271,7 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
     const ask = () => askCoach({
       coach, head, messages: history, signal: abort.current.signal, mode: headChat ? "head" : undefined,
       context: headChat ? [workout && workoutFocus(workout, sessions, program, recovery), buildHead(day)].filter(Boolean).join("\n\n")
-        : [live, buildContext({ coach, sessions, program, weighins, profile, phase, nutrition, notes, recovery })].filter(Boolean).join("\n"),
+        : [live, buildContext({ coach, sessions, program, weighins, profile, phase, nutrition, notes, learned, recovery })].filter(Boolean).join("\n"),
       onText: (t) => { streamed.current = t; setStatus("streaming"); put({ content: t }); },
     });
     try {
@@ -314,6 +314,8 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
     const m = messages[i];
     setMessages((ms) => ms.map((x, j) => (j === i ? { ...x, decision } : x)));
     if (thread && m.id) thread.updateMessage(m.id, { meta: metaOf({ ...m, decision }) });
+    // A program change they said no to (or undid) is remembered, so it isn't proposed again (lib/knows.js).
+    if (!m.ops && m.preview?.lines?.length) knowsOps?.[decision === "applied" ? "applied" : "declined"]?.(m.preview.lines);
   };
   const apply = (i) => {
     const m = messages[i], k = keyOf(m, i);
@@ -472,7 +474,7 @@ function PastChats({ chats, open, coachName, onOpen }) {
           );
         })}
       </div>
-      <p className="small muted chat-past-note">Chats are kept for 30 days. What {coachName} remembers about you stays either way.</p>
+      <p className="small muted chat-past-note">Chats are kept for 30 days. What GymBuddy knows about you stays either way.</p>
     </div>
   );
 }
