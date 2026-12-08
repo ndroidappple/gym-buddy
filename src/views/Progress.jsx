@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Scale, CalendarDays, List } from "lucide-react";
-import { isCardio, activeDays } from "../data/program.js";
+import { isCardio, activeDays, dayName } from "../data/program.js";
 import { href } from "../lib/router.js";
 import { liftSeries, trend, num, fmtW, bestSet, isIsolation, shortDate, bodyweightSeries, daysBetween, today } from "../lib/util.js";
 import { InfoButton, Sparkline, Trend, EmptyState, Sheet, useScrub, ChartTip, TitleSwitch } from "../components/ui.jsx";
@@ -94,7 +94,7 @@ function Trends({ sessions, program, weighins, prefs, setPref, notify, onWeighin
     const seen = new Set();
     const out = activeDays(program).map((d) => {
       const lifts = program[d].exercises.map((e) => e.n).filter((n) => !seen.has(n) && seen.add(n));
-      return { day: d, name: program[d].name, lifts };
+      return { day: d, name: dayName(program, d), lifts };
     });
     const other = new Set();
     sessions.forEach((s) => Object.keys(s.sets).forEach((n) => { if (!seen.has(n)) other.add(n); }));

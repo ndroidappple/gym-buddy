@@ -1116,6 +1116,8 @@ button.coach-card:active { transform: scale(0.98); }
 .setup-actions > .chat-input { flex: 1; min-width: 0; }
 .rename-form { display: flex; flex-direction: column; gap: 14px; }
 .rename-field .lbl { display: flex; align-items: center; gap: 8px; }
+/* Why a workout name can't be saved yet ("." has no letter or number), under its field. Empty when it can. */
+.name-note { margin: 0; font-size: 13.5px; line-height: 1.4; color: var(--danger); }
 .setup-paste { flex-direction: column; }
 .setup-paste form { display: flex; flex-direction: column; gap: 8px; }
 .setup-paste .textarea { min-height: 140px; max-height: 38vh; font-size: 15px; }

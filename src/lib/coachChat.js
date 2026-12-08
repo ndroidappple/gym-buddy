@@ -1,6 +1,6 @@
 import { supabase } from "../supabase-client.js";
 import { COACHES, coachFor } from "../data/coaches.js";
-import { isCardio, activeDays } from "../data/program.js";
+import { isCardio, activeDays, dayName } from "../data/program.js";
 import { describeProgram, applyChanges } from "./programChange.js";
 import { GOALS } from "./setup.js";
 import { cleanMeal, todayFood, totals, addDays } from "./nutrition.js";
@@ -58,7 +58,7 @@ function workoutLine(s, program) {
     return b ? `${n} ${fmtW(b.w)}x${b.r} (${lifting(v).length} sets${peaks})` : `${n} ${v.map(fmtSet).join(" + ")}`;
   });
   const hr = heartLine(s);
-  return `- ${s.date} ${program[s.day]?.name || s.day}: ${s.ext ? outsideLine(s) : done.join(", ") || "nothing logged"}${hr ? `. ${hr}` : ""}`;
+  return `- ${s.date} ${dayName(program, s.day)}: ${s.ext ? outsideLine(s) : done.join(", ") || "nothing logged"}${hr ? `. ${hr}` : ""}`;
 }
 function phaseLine(phase, sessions, weighins) {
   const s = phaseStatus(phase, sessions, weighins);
@@ -83,14 +83,14 @@ export function buildContext({ coach, sessions, program, weighins, profile, phas
   // What the lifter told the head coach at setup.
   if (profile?.doneAt) lines.push(goalsLine(profile));
   const sorted = [...sessions].sort(byDateDesc);
-  if (sorted[0]) lines.push(`Last workout: ${program[sorted[0].day]?.name || sorted[0].day}, ${daysBetween(sorted[0].date, today())} days ago.`);
+  if (sorted[0]) lines.push(`Last workout: ${dayName(program, sorted[0].day)}, ${daysBetween(sorted[0].date, today())} days ago.`);
   // The last few workouts as logged, so the coach can talk about what the lifter has actually been doing.
   if (sorted.length) {
     const within = (n) => sorted.filter((s) => daysBetween(s.date, today()) < n).length;
     lines.push(`Workouts: ${within(7)} in the last 7 days, ${within(28)} in the last 28.`, "Recent workouts (newest first, best set per lift):",
       ...sorted.slice(0, 3).map((s) => workoutLine(s, program)));
   }
-  lines.push(`Next up: ${program[nextDayAfter(sessions, program)].name}.`);
+  lines.push(`Next up: ${dayName(program, nextDayAfter(sessions, program))}.`);
 
   const lifts = liftsOf(program);
   const plan = planOf(program);
@@ -225,9 +225,9 @@ export function workoutFocus(s, sessions, program, recovery = null) {
   const mins = s.startedAt && s.finishedAt ? Math.round((s.finishedAt - s.startedAt) / 60000) : null;
   const lines = [
     "The lifter opened this chat from the recap of one workout. Their questions are about this workout unless they say otherwise; use the rest of the data below to compare it with earlier ones.",
-    `This workout: ${program[s.day]?.name || s.day} on ${longDate(s.date)} (${s.date})${s.startedAt && s.finishedAt ? `, ${clock(s.startedAt)} to ${clock(s.finishedAt)}` : ""}${mins ? `, ${mins} min` : ""}.${s.bw != null ? ` Bodyweight ${num(s.bw)} lb.` : ""}${s.note ? ` Their note: "${s.note}"` : ""}`,
+    `This workout: ${dayName(program, s.day)} on ${longDate(s.date)} (${s.date})${s.startedAt && s.finishedAt ? `, ${clock(s.startedAt)} to ${clock(s.finishedAt)}` : ""}${mins ? `, ${mins} min` : ""}.${s.bw != null ? ` Bodyweight ${num(s.bw)} lb.` : ""}${s.note ? ` Their note: "${s.note}"` : ""}`,
   ];
-  if (s.ext) lines.push(`${outsideLine(s)}. It counts as their ${program[s.day]?.name || "workout"} day in the rotation.`);
+  if (s.ext) lines.push(`${outsideLine(s)}. It counts as their ${dayName(program, s.day)} day in the rotation.`);
   const hr = heartLine(s);
   if (hr) lines.push(`Heart rate (from their watch): ${hr}.`);
   const night = recovery && nightLine(recovery, s.date);
@@ -303,7 +303,7 @@ function headLines({ sessions, program, weighins, profile, phase, n, entries = [
   });
   lines.push(`Training, last ${HEAD_DAYS} days: ${recent.length} workouts. Week by week: ${weeks.join("; ")}.`);
   const sorted = [...sessions].sort(byDateDesc);
-  if (sorted[0]) lines.push(`Last workout: ${program[sorted[0].day]?.name || sorted[0].day}, ${ago(sorted[0].date)} days ago. Next up: ${program[nextDayAfter(sessions, program)].name}.`);
+  if (sorted[0]) lines.push(`Last workout: ${dayName(program, sorted[0].day)}, ${ago(sorted[0].date)} days ago. Next up: ${dayName(program, nextDayAfter(sessions, program))}.`);
   if (recent.length) lines.push("Every workout in that time (oldest first, best set per lift):", ...recent.slice(-detail.log).map((s) => workoutLine(s, program)));
   const plan = planOf(program);
   const lifts = liftsOf(program).map((x) => [x, describeLift(sessions, plan, x)]);

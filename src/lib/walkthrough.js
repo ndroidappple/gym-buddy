@@ -1,4 +1,4 @@
-import { isCardio } from "../data/program.js";
+import { isCardio, dayName } from "../data/program.js";
 import { askCoach, workoutFocus, goalsLine } from "./coachChat.js";
 import { heartLine } from "./heart.js";
 import { priorSessions, byDateDesc, fmtW } from "./util.js";
@@ -97,8 +97,8 @@ export function changeLabel(program, c) {
   const ex = program?.[c.day]?.exercises?.find((e) => e.n.toLowerCase() === String(c.exercise || "").toLowerCase());
   if (c.action === "weight") return `Start at ${fmtW(c.weight)} lb next time`;
   if (c.action === "replace") return `Swap for ${c.new_exercise}`;
-  if (c.action === "add") return `Add ${c.exercise} to ${program[c.day].name}`;
-  if (c.action === "remove") return `Take off ${program[c.day].name}`;
+  if (c.action === "add") return `Add ${c.exercise} to ${dayName(program, c.day)}`;
+  if (c.action === "remove") return `Take off ${dayName(program, c.day)}`;
   if (!ex) return applyChanges(program, [c]).lines[0] || "";
   const bits = [];
   if (c.rest_seconds != null && c.rest_seconds !== ex.rest) bits.push(`Rest ${rest(ex.rest)} → ${rest(c.rest_seconds)}`);
@@ -192,14 +192,14 @@ export function walkContext({ session, sessions, program, profile, notes, places
   const lines = workoutFocus(s, sessions, program, recovery).split("\n").slice(1); // not the chat's opening line
   const plan = program[s.day];
   if (plan?.exercises?.length) {
-    lines.push(`Plan for ${plan.name} (day key ${s.day}; sets x rep range, rest between sets): ${plan.exercises.map((e) => `${e.n} ${e.sets}x${e.reps[0]}-${e.reps[1]}${isCardio(e.n) ? " min" : ""}, ${e.rest}s${e.next ? `, already set to start at ${e.next.w} lb next time` : ""}`).join("; ")}.`);
+    lines.push(`Plan for ${dayName(program, s.day)} (day key ${s.day}; sets x rep range, rest between sets): ${plan.exercises.map((e) => `${e.n} ${e.sets}x${e.reps[0]}-${e.reps[1]}${isCardio(e.n) ? " min" : ""}, ${e.rest}s${e.next ? `, already set to start at ${e.next.w} lb next time` : ""}`).join("; ")}.`);
   }
   if (profile?.doneAt) lines.push(goalsLine(profile));
   if (nightBefore != null) lines.push(`Alcohol and cannabis the day before this workout (they track both): ${nightBefore || "none logged"}.`);
   if (notes?.length) lines.push("Your notes on the lifter:", ...notes.map((n) => `- ${n}`));
   if (heartLine(s)) {
     const earlier = priorSessions(sessions, s).filter((p) => p.hr && !p.hr.none).sort(byDateDesc).slice(0, 5);
-    if (earlier.length) lines.push("Heart rate in earlier workouts:", ...earlier.map((p) => `- ${p.date} ${program[p.day]?.name || p.day}: ${heartLine(p)}`));
+    if (earlier.length) lines.push("Heart rate in earlier workouts:", ...earlier.map((p) => `- ${p.date} ${dayName(program, p.day)}: ${heartLine(p)}`));
   }
   lines.push("Places on the recap (target ids):", ...places.map((p) => `- ${p.id}: ${p.about}`));
   return lines.join("\n");

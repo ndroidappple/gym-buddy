@@ -4,7 +4,7 @@ import { Pencil, ChevronLeft, ChevronRight, ChevronDown, Wine, Cannabis, CircleD
 import { sumDays, dayLine, drinksLabel, alcoholOf, drinksFor, drinkKey, drinkName, drinkUnits, trackedPhrase, yourDrinks, STANDARD_DRINK } from "../lib/wellness.js";
 import WellnessSheet from "../components/WellnessSheet.jsx";
 import { WINDOW_DAYS } from "../lib/food.js";
-import { allDays, CUSTOM } from "../data/program.js";
+import { allDays, CUSTOM, dayName } from "../data/program.js";
 import { href } from "../lib/router.js";
 import { outsideStats, effortWord } from "../lib/outside.js";
 import { fmtSet, bestSet, byDateDesc, longDate, shortDate, weekDates, compact, sessionVolume, sessionSetCount, plural, priorSessions, allTimeBest, bestE1rm, e1rm, num, today, iso, daysBetween } from "../lib/util.js";
@@ -49,7 +49,7 @@ export default function Workouts({ sessions, program, calendar, heart = false, w
         <button className="chip" aria-pressed={!filter} onClick={() => setFilter(null)}>All</button>
         {[...allDays(program), CUSTOM].filter((d) => !program[d].off || sessions.some((x) => x.day === d)).filter((d) => d !== CUSTOM || sessions.some((x) => x.day === d)).map((d) => (
           <button key={d} className="chip" data-day={d} aria-pressed={filter === d} onClick={() => setFilter(filter === d ? null : d)}>
-            <span className="dot" aria-hidden="true" />{program[d].name}
+            <span className="dot" aria-hidden="true" />{dayName(program, d)}
           </button>
         ))}
       </div>
@@ -60,7 +60,7 @@ export default function Workouts({ sessions, program, calendar, heart = false, w
         ? <MonthCalendar sessions={shown} program={program} prs={prs} heart={heart} well={well} cardio={filter ? [] : cardio} cardioOps={cardioOps} />
         : (
           <>
-            {shown.length === 0 && <p className="muted">No {filter ? program[filter].name : ""} sessions logged yet.</p>}
+            {shown.length === 0 && <p className="muted">No {filter ? dayName(program, filter) : ""} sessions logged yet.</p>}
             {byWeek(listed).map((w, wi) => {
               const lifts = w.sessions.filter((s) => !s.cardio), extra = w.sessions.length - lifts.length;
               return (
@@ -149,7 +149,7 @@ function MonthCalendar({ sessions, program, prs, heart, well, cardio = [], cardi
             const day = byDate[d] || [];
             const runs = cardioBy[d] || [];
             const w = wd[d];
-            const label = `${longDate(d)}${day.length ? `: ${day.map((s) => program[s.day].name).join(", ")}` : ", no workout"}${runs.length ? `, cardio: ${runs.map((c) => c.name).join(", ")}` : ""}${w ? `, ${dayLine(w)}` : ""}`;
+            const label = `${longDate(d)}${day.length ? `: ${day.map((s) => dayName(program, s.day)).join(", ")}` : ", no workout"}${runs.length ? `, cardio: ${runs.map((c) => c.name).join(", ")}` : ""}${w ? `, ${dayLine(w)}` : ""}`;
             return (
               <button key={d} type="button" className={"cal-day" + (d.startsWith(month) ? "" : " is-out") + (d === t ? " is-today" : "") + (d === picked ? " is-picked" : "") + (day.length ? " has" : "")}
                 aria-label={label} aria-pressed={d === picked} disabled={d > t} onClick={() => setPicked(d)}>
@@ -302,7 +302,7 @@ function HistCard({ s, program, prs, heart, defaultOpen = false, inDay = false }
   // Each lift shows its top set (the record set on a PR); every set is one tap away.
   const [all, setAll] = useState(false);
   if (s.ext) return <OutsideHistCard s={s} program={program} heart={heart} inDay={inDay} />;
-  const name = program[s.day].name;
+  const name = dayName(program, s.day);
   return (
     <article className={"hist" + (open ? " open" : "")} data-help="workout" data-day={s.day}>
       <div className="hist-head">
@@ -369,7 +369,7 @@ function CardioHistCard({ c, ops }) {
 
 /** A workout done outside GymBuddy and counted from Google Health: what the watch recorded, no sets. */
 function OutsideHistCard({ s, program, heart, inDay = false }) {
-  const day = program[s.day]?.name || "Workout";
+  const day = dayName(program, s.day);
   const what = s.day === CUSTOM ? s.ext.name : `${day} · ${s.ext.name}`;
   const stats = `${outsideStats({ ...s.ext, hrAvg: (heart && s.hr && !s.hr.none && s.hr.avg) || s.ext.hrAvg })}${s.effort ? ` · effort ${s.effort}/10, ${effortWord(s.effort).toLowerCase()}` : ""}`;
   return (

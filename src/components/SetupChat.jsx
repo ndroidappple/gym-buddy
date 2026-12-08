@@ -5,7 +5,7 @@ import { Sheet } from "./ui.jsx";
 import ExercisePicker from "./ExercisePicker.jsx";
 import Coach from "./Coach.jsx";
 import { COACHES } from "../data/coaches.js";
-import { activeDays } from "../data/program.js";
+import { activeDays, dayName } from "../data/program.js";
 import { plural } from "../lib/util.js";
 import { GOALS, DAY_CHOICES, EVERY_DAY, planFor, coachLifts, coachOptions, applyPicks } from "../lib/setup.js";
 import { parseProgram, programFromImport, liftLine, MAX_PASTE } from "../lib/importProgram.js";
@@ -337,7 +337,7 @@ export default function SetupChat({ coach, head = "tank", program, profile, name
                   return (
                     <label key={k} className="setup-lift">
                       <input type="checkbox" checked={on} onChange={() => setOff((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; })} />
-                      <span>{x.n}<small>{working[x.day].name}</small></span>
+                      <span>{x.n}<small>{dayName(working, x.day)}</small></span>
                     </label>
                   );
                 })}

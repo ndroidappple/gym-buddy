@@ -153,9 +153,12 @@ export function weekDates(ref = new Date()) {
 
 /** The next day in the rotation: the day done longest ago, so every other day comes around before
     one repeats. Days never done come first, in program order; ties go to program order too.
-    Custom workouts don't use up a day. */
+    Custom workouts don't use up a day. A workout with no lifts yet (one just added in Settings) is
+    skipped until it has one, so Today never leads with an empty card; never done, it would come first. */
 export function nextDayAfter(sessions, program) {
-  const days = program ? activeDays(program) : DAYS;
+  const active = program ? activeDays(program) : DAYS;
+  const ready = program ? active.filter((d) => program[d].exercises?.length) : active;
+  const days = ready.length ? ready : active;
   const last = {}; // day -> its place in history, higher is more recent
   [...sessions].sort(byDateAsc).forEach((s, i) => { last[s.day] = i; });
   return days.reduce((best, d) => ((last[d] ?? -1) < (last[best] ?? -1) ? d : best), days[0]);

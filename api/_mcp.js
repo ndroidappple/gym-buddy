@@ -1,5 +1,5 @@
 import { liftHistory, foodDays, foodItems, setText, reviewKey, REVIEW_PREFIX, WEEKDAYS } from "../src/lib/weekReview.js";
-import { PROGRAM, normalizeProgram } from "../src/data/program.js";
+import { PROGRAM, normalizeProgram, dayName } from "../src/data/program.js";
 import { addDays, latestWeight } from "../src/lib/nutrition.js";
 
 /* GymBuddy for AI apps: the tools, and the MCP protocol around them, with no Supabase in sight so
@@ -45,7 +45,8 @@ function range(args, today, days, max) {
   return { start, end };
 }
 
-const workoutName = (program, s) => program[s.day]?.name || (s.day === "custom" ? "Custom" : s.day || "Workout");
+// Its saved name, or the slot's own when that has no letter or digit (a workout once named ".").
+const workoutName = (program, s) => dayName(program, s.day);
 const minutes = (s) => (s.startedAt && s.finishedAt ? Math.round((s.finishedAt - s.startedAt) / 60000) : null);
 
 /** The tools: name, description, input schema and what it does. `run(args, ctx)` returns plain JSON. */
@@ -65,7 +66,7 @@ export const TOOLS = [
         name: source.user.name || null,
         today,
         program: Object.entries(program).filter(([, d]) => d?.exercises?.length).map(([id, d]) => ({
-          id, name: d.name, focus: d.detail || null,
+          id, name: dayName(program, id), focus: d.detail || null,
           lifts: d.exercises.map((e) => ({ name: e.n, sets: e.sets, reps: Array.isArray(e.reps) ? `${e.reps[0]}-${e.reps[1]}` : e.reps ?? null })),
         })),
         phase: prefs.phase && !prefs.phase.endedAt ? prefs.phase : null,
