@@ -43,7 +43,7 @@ const RESUME_GAP = 12 * 3600e3;
 
 /** `preview`: the same screen, read-only, opened from Today's card to look through the lifts before
     starting. Lifts open and the coach can be asked, but nothing logs or saves until Start. */
-export default function Session({ day, existing, draft, preview, sessions, program, weighins, prefs, go, back, notify, onSaveDraft, onDiscardDraft, onFinish, onUpdate, onDelete, onProgramChange, nutrition, head, coachNotes, recovery }) {
+export default function Session({ day, existing, draft, preview, sessions, program, weighins, prefs, go, back, notify, onSaveDraft, onDiscardDraft, onFinish, onUpdate, onDelete, onProgramChange, nutrition, head, coachNotes, coachLearned, knowsOps, recovery }) {
   const dayProgram = program[day];
   const [extras, setExtras] = useState(() => draft?.extras || []);
   const [skipped, setSkipped] = useState(() => draft?.skipped || []);
@@ -706,7 +706,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
           onFull={(n) => { setHistory(null); go(href("lift", n)); }} onClose={() => setHistory(null)} />;
       })()}
       {chat && <CoachChat key={`${chat.coach}|${chat.exercise}`} coach={chat.coach} exercise={chat.exercise} sessions={sessions} program={program} weighins={weighins} profile={prefs.profile} phase={prefs.phase} nutrition={nutrition}
-        head={head} notes={coachNotes} recovery={recovery} live={liveContext(exercises, grid, advice, chat.exercise)} onProgramChange={onProgramChange} onClose={() => setChat(null)} />}
+        head={head} notes={coachNotes} learned={coachLearned} knowsOps={knowsOps} recovery={recovery} live={liveContext(exercises, grid, advice, chat.exercise)} onProgramChange={onProgramChange} onClose={() => setChat(null)} />}
       {sheet === "delete" && (
         <ConfirmSheet title="Delete session?" body={`${dayProgram.name} on ${shortDate(existing.date)} and all its sets will be removed.`}
           confirm="Delete" onClose={() => setSheet(null)} onConfirm={() => { onDelete(existing); back("#/progress/workouts"); }} />

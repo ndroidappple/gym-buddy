@@ -1024,6 +1024,48 @@ test("program: a workout taken out of the rotation moves aside and comes back", 
   check("saved as on", await until(() => !savedState(backend).program?.legs?.off));
 });
 
+/* What GymBuddy knows: the head coach's notes and what the app works out from the log, in one list. */
+const knowsSeed = (() => {
+  const sessions = [];
+  const lifts = {
+    push: (late) => ({ "Incline Smith Press": [[30, 8]], "Flat DB Press": [[35, 10]], "Machine Pec Dec": [[60, 10]], "Tricep Pushdown (Rope)": [[65, 12]], [late ? "Skull Crushers" : "Overhead Tricep Extension"]: [[30, 12]] }),
+    shoulders: () => ({ "Seated DB Shoulder Press": [[30, 10]], "Lateral Raise (Cable)": [[15, 12]] }),
+    legs: () => ({ "Leg Press (Heavy)": [[200, 10]], "Leg Curl": [[90, 12]] }),
+    pull: () => ({ "Lat Pulldown (Wide Grip)": [[120, 10]], "Face Pulls": [[55, 15]] }),
+  };
+  const byWeekday = { 1: "push", 3: "shoulders", 5: "legs", 6: "pull" }; // Mon, Wed, Fri, Sat
+  for (let i = 41; i >= 1; i--) {
+    const date = day(-i), key = byWeekday[new Date(date + "T12:00:00").getDay()];
+    if (key) sessions.push(workout(`k${i}`, key, date, lifts[key](key === "push" && i <= 14)));
+  }
+  const seed = account({ sessions, entries: [entry("Toast", "breakfast", -2), entry("Toast", "breakfast", -9), entry("Toast", "breakfast", -16)],
+    prefs: { knows: { declined: [{ text: "Push: replace Flat DB Press with Dips (Chest Lean)", at: day(-3) }] } } });
+  seed.tables.coach_memory = [{ user_id: "00000000-0000-4000-8000-0000000000e2", notes: ["Left knee hurts on deep lunges"], updated_at: "2026-11-01T15:00:00Z" }];
+  return seed;
+})();
+test("settings: What GymBuddy knows lists chat notes and what it spotted in the log, and forgets one", async ({ page, backend }) => {
+  await page.goto(new URL("#/settings", page.url()).href);
+  const row = page.getByRole("button", { name: /^What GymBuddy knows/ });
+  await row.waitFor();
+  check("the row counts both", await until(async () => /1 from your chats · 4 from your log/.test(await row.innerText())), await row.innerText());
+  await row.click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("heading", { name: "What GymBuddy knows" }).waitFor();
+  const text = await sheet.innerText();
+  check("the chat note", text.includes("Left knee hurts on deep lunges"));
+  check("the real schedule", /Usually trains Mon \(Push\), Wed \(Shoulders\), Fri \(Legs\) and Sat \(Pull\)/.test(text), text);
+  check("the food habit", /Logs food about 1 day a week, often only part of the day/.test(text), text);
+  check("the coach's hint isn't shown", !/undereating/.test(text), text);
+  check("the swap", /In Push, does Skull Crushers instead of Overhead Tricep Extension/.test(text), text);
+  check("the change they said no to", /Said no to: Push: replace Flat DB Press with Dips/.test(text), text);
+  check("says where each came from", (text.match(/From your log/g) || []).length === 4, text);
+  if (process.env.KNOWS_SHOT) { await page.waitForTimeout(800); await sheet.screenshot({ path: process.env.KNOWS_SHOT }); }
+  await sheet.getByRole("button", { name: /^Forget: Usually trains/ }).click();
+  await page.getByText("Hidden for 60 days").waitFor();
+  check("gone from the list", !(await sheet.innerText()).includes("Usually trains"));
+  check("kept out on the account", await until(() => !!savedState(backend).prefs?.knows?.hidden?.schedule), JSON.stringify(savedState(backend).prefs?.knows));
+}, knowsSeed);
+
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();
 const browser = await launch();

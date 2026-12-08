@@ -92,7 +92,7 @@ export const HELP = {
     steps: [
       { name: "Your account", Icon: CircleUser, spot: "account", text: "Export your data, see your units, or sign out." },
       { name: "Your head coach", Icon: Users, spot: "coaches", text: "Talk through your training and food, or change your plan." },
-      { name: "What they remember", Icon: MessageCircle, spot: "memory", text: "Notes your head coach keeps from your chats. Delete any, or clear the chat." },
+      { name: "What GymBuddy knows", Icon: MessageCircle, spot: "memory", text: "What your coaches read before every answer: notes from your chats, and patterns GymBuddy spots in your log. Delete any, or clear the chat." },
       { name: "Change head coach", Icon: Users, spot: "head", text: "Switch who you talk to. Your chat and their notes carry over." },
       { name: "Redo setup", Icon: Sparkles, spot: "redo", text: "Meet your coaches again to reshape your plan." },
       { name: "Program", Icon: Dumbbell, spot: "program", text: "Each day's lifts, sets, reps and rest. Rename days or bring in your own program." },
