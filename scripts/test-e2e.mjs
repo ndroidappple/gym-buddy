@@ -864,6 +864,10 @@ test("keyboard: a sheet that opens typing hands the keyboard over without the pa
   // the measure below was already stale. The button is there once the transition has swapped screens.
   await add.waitFor();
   await page.waitForFunction(() => !document.activeViewTransition);
+  // Lexend (Google Fonts, display=swap) lands 50 to 75 ms after the screen: a line under the open card
+  // rewraps and moves the button 19px down, so a click aimed before it hit the row above, and Playwright
+  // scrolled the page to retry (about 1 run in 8). Measure and tap once it's in.
+  await page.evaluate(() => Promise.all([400, 500, 600, 700, 800].map((w) => document.fonts.load(`${w} 16px Lexend`))).then(() => document.fonts.ready));
   await add.scrollIntoViewIfNeeded();
   const y = await page.evaluate(() => scrollY);
   await add.click();
