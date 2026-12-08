@@ -92,7 +92,7 @@ flowchart TB
   DB[("Supabase Postgres<br/>row-level security")]
   Cron["pg_cron<br/>due rest alerts, weekly reviews"]
   API["Vercel Functions /api<br/>coach · review · food · google-health · rest-alert · mcp"]
-  AI["Vercel AI Gateway<br/>Gemini 2.5 Flash / Flash-Lite"]
+  AI["Vercel AI Gateway<br/>GPT-5.2, Gemini 2.5 fallbacks"]
   Food["USDA FoodData Central<br/>Open Food Facts"]
   GH["Google Health API"]
   Claude["AI apps<br/>MCP or REST"]
@@ -118,9 +118,9 @@ A few decisions that shaped it:
 - **Code does the math, the model does the talking.** Set-by-set coaching, targets, trends and every
   number in the week in review are worked out in code. The model gets those facts and writes the words,
   so it can't invent a PR. Setup chats are scripted: instant, free, and they can't misread an answer.
-- **Cheap to run.** The AI runs on Gemini through Vercel AI Gateway's free monthly credit, with
-  automatic fallbacks: about $0.004 a logged meal and $0.02 a weekly review. If no model answers, the
-  week in review is written by code from the same facts.
+- **Cheap to run.** The AI runs on GPT-5.2, the smartest model Vercel AI Gateway's free monthly
+  credit covers, with Gemini 2.5 as automatic fallbacks: about $0.02 a logged meal and $0.10 a weekly
+  review. If no model answers, the week in review is written by code from the same facts.
 - **Own rows only.** Every table is behind Postgres row-level security. Server-only data (Google
   refresh tokens, encrypted with AES-GCM) has no policies at all and is reached only through functions
   that check a shared secret.
@@ -128,7 +128,7 @@ A few decisions that shaped it:
 ## Tech stack
 
 React 18 and Vite · Supabase (Postgres, Auth, pg_cron, Vault) · Vercel Functions · Vercel AI SDK and
-AI Gateway (Gemini) · Recharts · Web Push · `barcode-detector` (zxing in WASM) · Playwright for
+AI Gateway (GPT-5.2, Gemini) · Recharts · Web Push · `barcode-detector` (zxing in WASM) · Playwright for
 end-to-end tests.
 
 ## Run it locally

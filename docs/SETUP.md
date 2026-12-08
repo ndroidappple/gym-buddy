@@ -47,8 +47,8 @@ Import the repo as a Vite project (no settings to change) and add environment va
 
 The coaches use [Vercel AI Gateway](https://vercel.com/docs/ai-gateway). On Vercel it authenticates on
 its own; to call it from `vercel dev` on your machine, set `AI_GATEWAY_API_KEY`. The models
-(Gemini 2.5 Flash and Flash-Lite, with free fallbacks) are eligible for the gateway's free monthly
-credit, which covers one lifter's use comfortably.
+(GPT-5.2, with Gemini 2.5 Flash and Flash-Lite as fallbacks) are eligible for the gateway's free
+monthly credit, which covers one lifter's use comfortably.
 
 ## 3. Background jobs (rest alerts and weekly reviews)
 
