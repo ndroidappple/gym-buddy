@@ -80,8 +80,16 @@ function useVisibleViewport(wrap) {
         set(0, full - kb, true);
       } else fit();
     };
-    // Focus left the fields (not just moved between them): the keyboard is going down. Straight to full.
-    const focusout = () => setTimeout(() => { predicted = 0; if (!typing()) set(0, full, false); }, 0);
+    // Focus left the fields (not just moved between them): the keyboard is going down. Straight to full,
+    // in the same moment as the blur. Where focus is going is on the event (relatedTarget), so there's no
+    // need to wait a turn to see whether another field took it: a wait the sheet sat out on the keyboard,
+    // and that a check right after the blur could land in. Moving to another field in this sheet (the
+    // keyboard's arrows, a tap on the next field): the keyboard stays, and focusin takes it from there.
+    const focusout = (e) => {
+      if (touch && isField(e.relatedTarget) && el.contains(e.relatedTarget)) return;
+      predicted = 0;
+      set(0, full, false);
+    };
     fit();
     vv.addEventListener("resize", fit);
     vv.addEventListener("scroll", fit);

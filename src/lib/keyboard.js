@@ -93,12 +93,15 @@ export function focusOnOpen(field, wrap, sheet) {
   const hand = () => {
     if (done) return;
     done = true;
-    const still = document.activeElement === proxy;
     proxy.removeEventListener("input", mirror);
+    // Not if they tapped something else meanwhile, or the sheet closed. Into the field before the stand-in
+    // goes: removing it while it still has focus reads as focus leaving the fields (a focusout to nowhere),
+    // and the sheet would head for full height as if the keyboard were going down.
+    if (document.activeElement === proxy && field.isConnected) {
+      field.focus({ preventScroll: true });
+      try { const n = field.value.length; field.setSelectionRange(n, n); } catch {} // some field types have no caret API
+    }
     proxy.remove();
-    if (!still || !field.isConnected) return; // they tapped something else meanwhile, or the sheet closed
-    field.focus({ preventScroll: true });
-    try { const n = field.value.length; field.setSelectionRange(n, n); } catch {} // some field types have no caret API
   };
   // After the sheet's slide in and its move above the keyboard (both start this frame), or a cap.
   requestAnimationFrame(() => {
