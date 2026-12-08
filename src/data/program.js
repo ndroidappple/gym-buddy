@@ -115,6 +115,12 @@ export const MAX_DAYS = DAYS.length + EXTRA_DAYS.length;
 export const allDays = (program) => [...DAYS, ...EXTRA_DAYS.filter((d) => program?.[d])];
 /** The days in the rotation right now, in order. */
 export const activeDays = (program) => allDays(program).filter((d) => program?.[d] && !program[d].off);
+/** A workout deleted from the program: out of the rotation with no lifts (setup and import keep the
+    lifts on a slot they set aside, so only Delete leaves one empty). The slot itself stays, so past
+    sessions logged on it keep their name. */
+export const isDeleted = (day) => !!day?.off && !day.exercises?.length;
+/** The program's workouts, in the rotation or set aside, without deleted ones. */
+export const listedDays = (program) => allDays(program).filter((d) => program?.[d] && !isDeleted(program[d]));
 
 /* A cardio warm-up: any cardio done at the start of a day, e.g. "Stair Climber (Warm-up)". It's its own
    entry so a day can open with 5 easy minutes and still finish on the same machine: sessions key sets

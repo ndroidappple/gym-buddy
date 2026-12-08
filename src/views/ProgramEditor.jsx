@@ -49,6 +49,8 @@ export default function ProgramEditor({ day, program, back, ops, head = "tank" }
         {(p.orig || PROGRAM[day]) && <button className="btn-quiet" onClick={() => setSheet("restore")}>Restore {p.name} to its original lifts</button>}
         {/* Fewer workouts than the four slots (a 2- or 3-day split): take one out. Never the last one. */}
         {!p.off && activeDays(program).length > 1 && <button className="btn-quiet" onClick={() => setSheet("rotation")}>Take {p.name} out of your rotation</button>}
+        {/* Gone for good, from the rotation or set aside. Never the last workout in the rotation. */}
+        {(p.off || activeDays(program).length > 1) && <button className="btn-quiet danger" onClick={() => setSheet("delete")}>Delete {p.name}</button>}
       </div>
 
       {sheet === "picker" && (
@@ -74,6 +76,10 @@ export default function ProgramEditor({ day, program, back, ops, head = "tank" }
       {sheet === "rotation" && (
         <ConfirmSheet title={`Take ${p.name} out of your rotation?`} body={`It won't come up on Today or count toward your week. Its lifts and past sessions stay, and you can add it back here.`}
           confirm="Take it out" onClose={() => setSheet(null)} onConfirm={() => ops.rotation(day, false)} />
+      )}
+      {sheet === "delete" && (
+        <ConfirmSheet title={`Delete ${p.name}?`} body={`It comes out of your program for good, with its lifts. Past ${p.name} sessions stay in your history.`}
+          confirm="Delete workout" onClose={() => setSheet(null)} onConfirm={() => { ops.deleteDay(day); back("#/settings/program"); }} />
       )}
       {sheet === "restore" && (
         <ConfirmSheet title={`Restore ${p.name}?`} body={`${p.name} goes back to its original lifts, sets and rest times. Other days are not changed.`}

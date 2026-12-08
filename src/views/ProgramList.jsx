@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { ChevronLeft, ChevronRight, Pencil, ClipboardPaste } from "lucide-react";
 import { Sheet, InfoButton } from "../components/ui.jsx";
-import { allDays, activeDays } from "../data/program.js";
+import { activeDays, listedDays } from "../data/program.js";
 import { href } from "../lib/router.js";
 import { COACHES } from "../data/coaches.js";
 
@@ -9,7 +9,7 @@ import { COACHES } from "../data/coaches.js";
 export default function ProgramList({ program, back, onRename, head = "tank" }) {
   const who = COACHES[head].name;
   const [renaming, setRenaming] = useState(false);
-  const off = allDays(program).filter((d) => program[d].off);
+  const off = listedDays(program).filter((d) => program[d].off);
   return (
     <main className="screen">
       <header className="top ruled">

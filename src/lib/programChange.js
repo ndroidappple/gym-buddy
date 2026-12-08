@@ -1,4 +1,4 @@
-import { LIBRARY, isCardio, allDays, activeDays, capRest, capRange } from "../data/program.js";
+import { LIBRARY, isCardio, activeDays, listedDays, capRest, capRange } from "../data/program.js";
 import { CUES } from "../data/cues.js";
 
 /* Program changes a coach proposes in chat or a workout walkthrough (lifts, sets/reps/rest, the weight
@@ -28,7 +28,7 @@ const spec = (ex) => `${ex.sets} × ${ex.reps[0]}–${ex.reps[1]}${isCardio(ex.n
 
 /** Resolves "push", "Push" or a renamed day's name to its key. */
 function dayKey(program, day) {
-  const keys = allDays(program); // never the custom workout
+  const keys = listedDays(program); // never the custom workout, or one that was deleted
   return keys.find((k) => same(k, day) || same(program[k].name, day)) || null;
 }
 
@@ -57,6 +57,13 @@ export function applyChanges(program, changes) {
       if (!activeDays(next).some((k) => k !== key)) { errors.push(`${day.name} is your only workout. Keep at least one.`); continue; }
       next = { ...next, [key]: { ...day, off: true } };
       lines.push(`Take ${day.name} out of your rotation`);
+      continue;
+    }
+    // Gone for good: out of the rotation and its lifts cleared. Past sessions keep its name.
+    if (c.action === "delete_workout") {
+      if (!day.off && !activeDays(next).some((k) => k !== key)) { errors.push(`${day.name} is your only workout. Keep at least one.`); continue; }
+      next = { ...next, [key]: { ...day, off: true, exercises: [] } };
+      lines.push(`Delete ${day.name} from your program`);
       continue;
     }
     if (c.action === "restore_workout") {
@@ -128,7 +135,7 @@ export function describeProgram(program) {
     `${k} (${d.name}): ${d.exercises.map((e) => `${e.n} ${e.sets}x${e.reps[0]}-${e.reps[1]}${isCardio(e.n) ? "min" : ""} ${e.rest}s${e.next ? ` (start at ${e.next.w} lb next time)` : ""}`).join("; ")}`,
   );
   // Workouts out of the rotation still show in the app's program list, so the lifter may ask about them.
-  const off = allDays(program).filter((k) => program[k]?.off);
+  const off = listedDays(program).filter((k) => program[k].off);
   if (off.length) lines.push(`Not in the rotation (the lifter doesn't train these now; still listed in the app): ${off.map((k) => `${k} (${program[k].name}, ${program[k].exercises.length} lifts)`).join(", ")}`);
   return lines.join("\n");
 }

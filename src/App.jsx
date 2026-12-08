@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { PROGRAM, allDays, activeDays, CUSTOM, normalizeProgram, warmupOf, baseOf, renameLifts } from "./data/program.js";
+import { PROGRAM, allDays, activeDays, listedDays, CUSTOM, normalizeProgram, warmupOf, baseOf, renameLifts } from "./data/program.js";
 import { useRoute, href } from "./lib/router.js";
 import { Toast, TabBar, Boot, LoadError, SyncNote, SHEET_OPEN } from "./components/ui.jsx";
 import { loadState, createSaver } from "./lib/store.js";
@@ -413,6 +413,14 @@ export default function App() {
       setProgram((p) => ({ ...p, [day]: { ...p[day], off: !on } }));
       notify(on ? `${name} is back in your rotation` : `${name} taken out of your rotation`, () => setProgram((p) => ({ ...p, [day]: { ...p[day], off: on } })));
     },
+    // Gone for good: out of the rotation with its lifts cleared, so it's listed nowhere (isDeleted). The
+    // slot stays, so past sessions logged on it keep their name. Undo puts it back as it was.
+    deleteDay: (day) => {
+      const before = program[day];
+      if (!before.off && activeDays(program).filter((d) => d !== day).length === 0) return;
+      setProgram((p) => ({ ...p, [day]: { ...p[day], off: true, exercises: [] } }));
+      notify(`${before.name} deleted`, () => setProgram((p) => ({ ...p, [day]: before })));
+    },
     update: (day, name, patch) => patchDay(day, (xs) => xs.map((e) => (e.n === name ? { ...e, ...patch } : e))),
     move: (day, name, dir) => patchDay(day, (xs) => {
       const i = xs.findIndex((e) => e.n === name), j = i + dir;
@@ -549,7 +557,7 @@ export default function App() {
     case "progress": view = <Progress key={route.open || "p"} {...common} open={route.open} />; break;
     case "lift": view = <Lift {...common} name={route.lift} />; break;
     case "settings": view = <Settings {...common} thread={thread} onRename={programOps.rename} />; break;
-    case "program": view = allDays(program).includes(route.day) ? <ProgramEditor {...common} day={route.day} ops={programOps} /> : <ProgramList {...common} onRename={programOps.rename} />; break;
+    case "program": view = listedDays(program).includes(route.day) ? <ProgramEditor {...common} day={route.day} ops={programOps} /> : <ProgramList {...common} onRename={programOps.rename} />; break;
     case "export": view = <Export {...common} />; break;
     case "ai": view = <AiAssistants {...common} />; break;
     case "nutrition": {

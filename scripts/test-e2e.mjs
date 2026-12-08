@@ -1024,6 +1024,25 @@ test("program: a workout taken out of the rotation moves aside and comes back", 
   check("saved as on", await until(() => !savedState(backend).program?.legs?.off));
 });
 
+// Ed's other way out: delete a workout for good. It's listed nowhere after, its slot stays for past
+// sessions, and Undo on the toast puts it back as it was.
+test("program: a deleted workout is gone from the program, and Undo brings it back", async ({ page, backend }) => {
+  await page.goto(new URL("#/settings/program", page.url()).href);
+  const workouts = page.locator("section", { has: page.getByRole("heading", { name: "Workouts" }) });
+  await workouts.getByRole("link", { name: /^Shoulders/ }).click();
+  await page.getByRole("button", { name: "Delete Shoulders" }).click();
+  await page.getByRole("button", { name: "Delete workout" }).click();
+  await page.getByText("Shoulders deleted").waitFor();
+  await page.getByRole("heading", { name: "Program" }).waitFor(); // back on the list
+  check("gone from the workouts", !(await workouts.getByRole("link", { name: /^Shoulders/ }).count()));
+  check("and not set aside either", !(await page.getByRole("heading", { name: "Not in your rotation" }).count()));
+  check("saved: out, no lifts, slot kept", await until(() => { const sh = savedState(backend).program?.shoulders; return sh?.off === true && sh.exercises.length === 0 && sh.name === "Shoulders"; }));
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await workouts.getByRole("link", { name: /^Shoulders/ }).waitFor();
+  check("Undo: back with its lifts", await until(() => { const sh = savedState(backend).program?.shoulders; return sh && !sh.off && sh.exercises.length > 0; }));
+});
+
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();
 const browser = await launch();

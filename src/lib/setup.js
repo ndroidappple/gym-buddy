@@ -1,4 +1,4 @@
-import { DAYS, EXTRA_DAYS, PROGRAM, allDays, LIBRARY, activeDays, isCardio, isFinisherCardio, capRest } from "../data/program.js";
+import { DAYS, EXTRA_DAYS, PROGRAM, allDays, LIBRARY, activeDays, isCardio, isFinisherCardio, capRest, isDeleted } from "../data/program.js";
 import { CUES } from "../data/cues.js";
 import { COACH_ORDER, coachFor, headCoach } from "../data/coaches.js";
 import { liftKind } from "./repRange.js";
@@ -65,7 +65,9 @@ function toThreeDays(program) {
 function toFourDays(program) {
   if (!program.shoulders.off) return program;
   const strip = (d, detail) => ({ ...program[d], detail, exercises: program[d].exercises.filter((e) => e.from !== "shoulders") });
-  return { ...program, shoulders: { ...program.shoulders, off: false }, push: strip("push", "Chest + Triceps"), pull: strip("pull", "Back + Biceps") };
+  // Deleted (no lifts left): the built-in Shoulders day, not an empty one.
+  const shoulders = isDeleted(program.shoulders) ? { ...PROGRAM.shoulders } : { ...program.shoulders, off: false };
+  return { ...program, shoulders, push: strip("push", "Chest + Triceps"), pull: strip("pull", "Back + Biceps") };
 }
 
 /** The program Tank's setup would give: split for the days, rep style for the goals, cardio finisher
