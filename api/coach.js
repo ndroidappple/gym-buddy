@@ -566,13 +566,53 @@ export async function POST(request) {
   return new Response(toReplyStream(result, model), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
 }
 
-/* Two steps' text compared by what they say, not how: the words that carry meaning (numbers kept). */
-const FILLER = new Set("the and for you your are that this with have has had was were but not can its it's just what when then than them they from will would into about our out all any some been also yeah yes".split(" "));
-const wordsOf = (text) => (text.toLowerCase().match(/[a-z0-9]+(?:'[a-z]+)?/g) || []).filter((w) => (w.length > 2 || /\d/.test(w)) && !FILLER.has(w));
+/* Two steps' text compared by what they say, not how: the words that carry meaning (numbers kept,
+   small ones written as words counted as digits, so "Four workouts" and "4 days" match). */
+const FILLER = new Set("the and for you your are that this with have has had was were but not can its it's just what when then than them they from will would into about our out all any some been also yeah yes got you've you're i've i'm i'll i'd that's there's here's let's".split(" "));
+const NUMBER = Object.fromEntries("one two three four five six seven eight nine ten eleven twelve".split(" ").map((w, i) => [w, String(i + 1)]));
+const plain = (text) => text.replace(/[‘’]/g, "'");
+const wordsOf = (text) => (plain(text).toLowerCase().match(/[a-z0-9]+(?:'[a-z]+)?/g) || []).map((w) => NUMBER[w] || w).filter((w) => (w.length > 2 || /\d/.test(w)) && !FILLER.has(w));
 /** The share of `a`'s words that `b` also has. */
 const shareOf = (a, b) => { const in_b = new Set(b); return a.length ? a.filter((w) => in_b.has(w)).length / a.length : 0; };
-/** Later text that says what the earlier text said, in other words: most of each is in the other. */
-export const restates = (later, earlier) => { const a = wordsOf(later), b = wordsOf(earlier); return a.length >= 4 && shareOf(a, b) >= 0.6 && shareOf(b, a) >= 0.5; };
+/* Text that leans on what came before it ("Or keep the yogurt...", "Actually it's 170", "That puts
+   you at..."): a follow-up, even in the same words, since on its own it wouldn't read as the reply. */
+const LEANS = new Set("also plus and but or so actually correction update oh another alternatively instead it it's that that's this these those they both which then though still btw".split(" "));
+const leans = (text) => LEANS.has((plain(text).trim().match(/^[A-Za-z']+/) || [""])[0].toLowerCase());
+/** Words capitalized mid-sentence: names (Core Power, Elite, Workout B), not "I". */
+function namesOf(text) {
+  const t = plain(text);
+  const names = [];
+  for (const m of t.matchAll(/[A-Za-z0-9']+/g)) {
+    const before = t.slice(0, m.index).trimEnd();
+    if (/^[A-Z]/.test(m[0]) && before && !/[.!?:]$/.test(before) && !/^I('|$)/.test(m[0])) names.push(m[0].toLowerCase());
+  }
+  return names;
+}
+/** Fewer words than this and earlier text is a note ("Let me check that label."), not an answer. */
+const ANSWER_WORDS = 4;
+/** Whether text that starts with `start` could still turn out to restate `earlier`, judged only on
+    what more text can't change: how it opens, the names in it, and how many new words it has. A
+    restatement names nothing new (a new name is another product: Core Power, then Core Power Elite),
+    runs at most twice as long, and is at least 60% words already said. So once it has more new words
+    than that allows, it's a follow-up, whatever comes next. */
+export function couldRestate(start, earlier) {
+  const a = wordsOf(start), b = wordsOf(earlier);
+  if (b.length < ANSWER_WORDS || (a.length && leans(start))) return false;
+  const known = new Set((plain(earlier).toLowerCase().match(/[a-z0-9']+/g) || []));
+  if (namesOf(start).some((n) => !known.has(n))) return false;
+  const in_b = new Set(b);
+  return a.length <= 2 * b.length && a.filter((w) => !in_b.has(w)).length <= 0.4 * 2 * b.length;
+}
+/** Later text that says what the earlier text said, in other words, so it can stand in for it: most
+    of each is in the other, and it drops none of the earlier numbers without giving new ones in their
+    place (a guess, then the label's numbers). Anything else is a follow-up, and both stay: a repeat
+    on screen is a nuisance, an answer that vanishes is a bug. */
+export const restates = (later, earlier) => {
+  const a = wordsOf(later), b = wordsOf(earlier);
+  if (a.length < 4 || !couldRestate(later, earlier) || shareOf(a, b) < 0.6 || shareOf(b, a) < 0.6) return false;
+  const na = new Set(a.filter((w) => /\d/.test(w))), nb = new Set(b.filter((w) => /\d/.test(w)));
+  return [...nb].filter((x) => !na.has(x)).length <= [...na].filter((x) => !nb.has(x)).length;
+};
 /** Enough of a later step to tell new text from a restatement before it ends. */
 const TELL_WORDS = 12;
 
@@ -623,6 +663,9 @@ export function toReplyStream(result, asked) {
       // A later step that says the reply again in other words replaces it (it has the lookup's facts):
       // a {rewrite} record with the whole reply as it should read, which the app shows instead.
       let rewrote = 0;
+      // For the log, per model step: the tools it called and whether it wrote text (never the text),
+      // to see how often a reply takes several steps and where repeats and rewrites come from.
+      const steps = [];
       const settle = () => {
         if (held === null) return;
         const t = held;
@@ -634,6 +677,9 @@ export function toReplyStream(result, asked) {
       };
       try {
         for await (const part of result.fullStream) {
+          if (part.type === "start-step") steps.push({ tools: [], text: false });
+          else if (part.type === "tool-call") steps.at(-1)?.tools.push(part.toolName);
+          else if (part.type === "text-delta" && part.text?.trim() && steps.length) steps.at(-1).text = true;
           if (part.type === "text-delta" && part.text) {
             if (held === null) { say(part.text); continue; }
             held += part.text;
@@ -643,10 +689,14 @@ export function toReplyStream(result, asked) {
             // Said it all again and now goes on: only the new part.
             const again = refs.filter((r) => h.startsWith(r)).sort((a, b) => b.length - a.length)[0];
             if (again) { repeats++; const fresh = held.slice(rawLength(held, again.length)); held = null; say(fresh); continue; }
-            // Different words. New, or the reply again in other words? Once there's enough to tell,
-            // new text streams; a likely restatement waits for the step's end (settle).
-            const w = wordsOf(held);
-            if (w.length < TELL_WORDS || shareOf(w, wordsOf(said)) >= 0.5) continue;
+            // Different words. New, or the reply again in other words? New text streams as soon as it
+            // can't be a restatement (after a one-line note, that's at once), or once there's enough to
+            // tell (a sentence or clause of a few words, or TELL_WORDS) and most of it is new. A likely
+            // restatement waits for the step's end (settle). Judged on whole words: "Cor" may yet be "Core".
+            const whole = held.replace(/[A-Za-z0-9'\u2019]+$/, "");
+            const w = wordsOf(whole);
+            const enough = w.length >= TELL_WORDS || (w.length >= ANSWER_WORDS && /[.!?,;:]\s/.test(whole));
+            if (couldRestate(whole, said) && !(enough && shareOf(w, wordsOf(said)) < 0.5)) continue;
             const fresh = held;
             held = null;
             say(fresh);
@@ -685,7 +735,8 @@ export function toReplyStream(result, asked) {
         failure = e;
       }
       settle();
-      if (repeats || rewrote) console.warn("coach repeat dropped", JSON.stringify({ asked, repeats, rewrote }));
+      const shape = { steps: steps.length, tools: steps.map((x) => x.tools), text: steps.map((x) => x.text) };
+      if (repeats || rewrote) console.warn("coach repeat dropped", JSON.stringify({ asked, repeats, rewrote, ...shape }));
       if (rewrote) record({ rewrite: said.trim() });
       for (const r of records) ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify(r)}\n`));
       let status = null;
@@ -703,7 +754,7 @@ export function toReplyStream(result, asked) {
       // spent credit only shows here. routing is the gateway's own record of what it tried and why.
       const [response, meta] = await Promise.all([result.response.catch(() => null), result.providerMetadata.catch(() => null)]);
       const model = response?.modelId || null;
-      console.log("coach answered", JSON.stringify({ asked, by: model, status, routing: meta?.gateway?.routing ?? null }));
+      console.log("coach answered", JSON.stringify({ asked, by: model, status, ...shape, repeats, rewrote, routing: meta?.gateway?.routing ?? null }));
       if (model) ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify({ model })}\n`));
       // finish "length" on an empty reply: it thought until the cap and never answered.
       if (status) ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify(finish ? { status, finish } : { status })}\n`));
