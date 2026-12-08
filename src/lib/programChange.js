@@ -1,4 +1,4 @@
-import { LIBRARY, isCardio, activeDays, listedDays, capRest, capRange } from "../data/program.js";
+import { LIBRARY, isCardio, activeDays, listedDays, capRest, capRange, cleanDayName, dayName } from "../data/program.js";
 import { CUES } from "../data/cues.js";
 
 /* Program changes a coach proposes in chat or a workout walkthrough (lifts, sets/reps/rest, the weight
@@ -29,7 +29,8 @@ const spec = (ex) => `${ex.sets} × ${ex.reps[0]}–${ex.reps[1]}${isCardio(ex.n
 /** Resolves "push", "Push" or a renamed day's name to its key. */
 function dayKey(program, day) {
   const keys = listedDays(program); // never the custom workout, or one that was deleted
-  return keys.find((k) => same(k, day) || same(program[k].name, day)) || null;
+  // Its shown name too ("Legs" for a slot saved as "."), since that's the name the coach reads.
+  return keys.find((k) => same(k, day) || same(program[k].name, day) || same(dayName(program, k), day)) || null;
 }
 
 function withSpec(base, c) {
@@ -51,35 +52,39 @@ export function applyChanges(program, changes) {
     const key = dayKey(next, c?.day);
     if (!key) { errors.push(`There's no "${c?.day}" day in your program.`); continue; }
     const day = next[key];
+    const label = dayName(next, key); // its saved name, or the slot's own when that has no letter or digit
     // A whole workout in or out of the rotation: it keeps its lifts and history either way.
     if (c.action === "remove_workout") {
-      if (day.off) { errors.push(`${day.name} is already out of your rotation.`); continue; }
-      if (!activeDays(next).some((k) => k !== key)) { errors.push(`${day.name} is your only workout. Keep at least one.`); continue; }
+      if (day.off) { errors.push(`${label} is already out of your rotation.`); continue; }
+      if (!activeDays(next).some((k) => k !== key)) { errors.push(`${label} is your only workout. Keep at least one.`); continue; }
       next = { ...next, [key]: { ...day, off: true } };
-      lines.push(`Take ${day.name} out of your rotation`);
+      lines.push(`Take ${label} out of your rotation`);
       continue;
     }
     // Gone for good: out of the rotation and its lifts cleared. Past sessions keep its name.
     if (c.action === "delete_workout") {
-      if (!day.off && !activeDays(next).some((k) => k !== key)) { errors.push(`${day.name} is your only workout. Keep at least one.`); continue; }
+      if (!day.off && !activeDays(next).some((k) => k !== key)) { errors.push(`${label} is your only workout. Keep at least one.`); continue; }
       next = { ...next, [key]: { ...day, off: true, exercises: [] } };
-      lines.push(`Delete ${day.name} from your program`);
+      lines.push(`Delete ${label} from your program`);
       continue;
     }
     if (c.action === "restore_workout") {
-      if (!day.off) { errors.push(`${day.name} is already in your rotation.`); continue; }
+      if (!day.off) { errors.push(`${label} is already in your rotation.`); continue; }
       next = { ...next, [key]: { ...day, off: false } };
-      lines.push(`Put ${day.name} back in your rotation`);
+      lines.push(`Put ${label} back in your rotation`);
       continue;
     }
     if (c.action === "rename") {
-      const name = String(c.new_name || "").replace(/\s+/g, " ").trim().slice(0, 20);
-      if (!name) { errors.push(`Rename ${day.name} to what?`); continue; }
-      if (same(name, day.name)) { errors.push(`${day.name} already has that name.`); continue; }
-      const taken = activeDays(next).find((k) => k !== key && same(next[k].name, name));
-      if (taken) { errors.push(`Another workout is already called ${next[taken].name}.`); continue; }
+      const typed = String(c.new_name || "").trim();
+      if (!typed) { errors.push(`Rename ${label} to what?`); continue; }
+      // The app's rule for every workout name: "." or "—" would read as a blank on Today and in history.
+      const name = cleanDayName(typed);
+      if (!name) { errors.push(`"${typed}" can't be a workout name: it needs at least one letter or number.`); continue; }
+      if (same(name, day.name)) { errors.push(`${label} already has that name.`); continue; }
+      const taken = activeDays(next).find((k) => k !== key && same(dayName(next, k), name));
+      if (taken) { errors.push(`Another workout is already called ${dayName(next, taken)}.`); continue; }
       next = { ...next, [key]: { ...day, name } };
-      lines.push(`Rename ${day.name} to ${name}`);
+      lines.push(`Rename ${label} to ${name}`);
       continue;
     }
     const xs = day.exercises;
@@ -91,22 +96,22 @@ export function applyChanges(program, changes) {
       if (!name) { errors.push("A lift to add needs a name."); continue; }
       const ex = withSpec(fromLibrary(name) || { n: name, sets: 3, reps: [8, 12], rest: 90, custom: true }, c);
       const dup = i >= 0 ? i : xs.findIndex((e) => same(e.n, ex.n));
-      if (dup >= 0) { errors.push(`${xs[dup].n} is already on ${day.name}.`); continue; }
+      if (dup >= 0) { errors.push(`${xs[dup].n} is already on ${label}.`); continue; }
       put([...xs, ex]);
-      lines.push(`Add ${ex.n} to ${day.name}: ${spec(ex)}`);
+      lines.push(`Add ${ex.n} to ${label}: ${spec(ex)}`);
     } else if (i < 0) {
-      errors.push(`${c.exercise || "That lift"} isn't on ${day.name}.`);
+      errors.push(`${c.exercise || "That lift"} isn't on ${label}.`);
     } else if (c.action === "remove") {
       put(xs.filter((_, j) => j !== i));
-      lines.push(`Remove ${xs[i].n} from ${day.name}`);
+      lines.push(`Remove ${xs[i].n} from ${label}`);
     } else if (c.action === "replace") {
       const name = String(c.new_exercise || "").trim();
       if (!name) { errors.push(`Swap ${xs[i].n} for what?`); continue; }
       const old = xs[i];
       const ex = withSpec(fromLibrary(name) || { n: name, sets: old.sets, reps: old.reps, rest: old.rest, custom: true }, c);
-      if (xs.some((e, j) => j !== i && same(e.n, ex.n))) { errors.push(`${ex.n} is already on ${day.name}.`); continue; }
+      if (xs.some((e, j) => j !== i && same(e.n, ex.n))) { errors.push(`${ex.n} is already on ${label}.`); continue; }
       put(xs.map((e, j) => (j === i ? ex : e)));
-      lines.push(`Swap ${old.n} for ${ex.n} on ${day.name}: ${spec(ex)}`);
+      lines.push(`Swap ${old.n} for ${ex.n} on ${label}: ${spec(ex)}`);
     } else if (c.action === "weight") {
       // The weight to start a lift at next time (from a coach's walkthrough). Kept on the lift as `next`
       // until a workout logs it; the session fills every set with it.
@@ -115,13 +120,13 @@ export function applyChanges(program, changes) {
       if (isCardio(old.n) || w == null) { errors.push(`What weight for ${old.n}?`); continue; }
       if (old.next?.w === w) { errors.push(`${old.n} already starts at ${w} lb next time.`); continue; }
       put(xs.map((e, j) => (j === i ? { ...e, next: { w } } : e)));
-      lines.push(`${old.n} on ${day.name}: start at ${w} lb next time`);
+      lines.push(`${old.n} on ${label}: start at ${w} lb next time`);
     } else if (c.action === "update") {
       const old = xs[i];
       const ex = withSpec(old, c);
       if (spec(ex) === spec(old)) { errors.push(`${old.n} already is ${spec(old)}.`); continue; }
       put(xs.map((e, j) => (j === i ? ex : e)));
-      lines.push(`${old.n} on ${day.name}: ${spec(old)} → ${spec(ex)}`);
+      lines.push(`${old.n} on ${label}: ${spec(old)} → ${spec(ex)}`);
     } else {
       errors.push("The coach sent a change the app doesn't understand.");
     }
@@ -132,10 +137,10 @@ export function applyChanges(program, changes) {
 /** One line per day, for the coach's context: day key, name, and each lift's plan. */
 export function describeProgram(program) {
   const lines = activeDays(program).map((k) => [k, program[k]]).map(([k, d]) =>
-    `${k} (${d.name}): ${d.exercises.map((e) => `${e.n} ${e.sets}x${e.reps[0]}-${e.reps[1]}${isCardio(e.n) ? "min" : ""} ${e.rest}s${e.next ? ` (start at ${e.next.w} lb next time)` : ""}`).join("; ")}`,
+    `${k} (${dayName(program, k)}): ${d.exercises.map((e) => `${e.n} ${e.sets}x${e.reps[0]}-${e.reps[1]}${isCardio(e.n) ? "min" : ""} ${e.rest}s${e.next ? ` (start at ${e.next.w} lb next time)` : ""}`).join("; ")}`,
   );
   // Workouts out of the rotation still show in the app's program list, so the lifter may ask about them.
   const off = listedDays(program).filter((k) => program[k].off);
-  if (off.length) lines.push(`Not in the rotation (the lifter doesn't train these now; still listed in the app): ${off.map((k) => `${k} (${program[k].name}, ${program[k].exercises.length} lifts)`).join(", ")}`);
+  if (off.length) lines.push(`Not in the rotation (the lifter doesn't train these now; still listed in the app): ${off.map((k) => `${k} (${dayName(program, k)}, ${program[k].exercises.length} lifts)`).join(", ")}`);
   return lines.join("\n");
 }

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { ChevronLeft, ChevronRight, Pencil, ClipboardPaste } from "lucide-react";
 import { Sheet, InfoButton } from "../components/ui.jsx";
-import { activeDays, listedDays } from "../data/program.js";
+import { activeDays, listedDays, dayName, dayNameProblem, DAY_NAME_MAX } from "../data/program.js";
 import { href } from "../lib/router.js";
 import { COACHES } from "../data/coaches.js";
 
@@ -25,7 +25,7 @@ export default function ProgramList({ program, back, onRename, head = "tank" }) 
             {activeDays(program).map((d) => (
               <a key={d} className="list-row" href={href("settings", "program", d)} data-day={d}>
                 <span className="dot" aria-hidden="true" />
-                <span className="name">{program[d].name}<span className="sub detail">{`${program[d].detail} · ${program[d].exercises.length} lifts`}</span></span>
+                <span className="name">{dayName(program, d)}<span className="sub detail">{`${program[d].detail} · ${program[d].exercises.length} lifts`}</span></span>
                 <ChevronRight size={18} aria-hidden="true" className="muted" />
               </a>
             ))}
@@ -40,7 +40,7 @@ export default function ProgramList({ program, back, onRename, head = "tank" }) 
               {off.map((d) => (
                 <a key={d} className="list-row" href={href("settings", "program", d)} data-day={d}>
                   <span className="dot" aria-hidden="true" />
-                  <span className="name">{program[d].name}<span className="sub detail">Tap to add it back</span></span>
+                  <span className="name">{dayName(program, d)}<span className="sub detail">Tap to add it back</span></span>
                   <ChevronRight size={18} aria-hidden="true" className="muted" />
                 </a>
               ))}
@@ -68,12 +68,16 @@ export default function ProgramList({ program, back, onRename, head = "tank" }) 
   );
 }
 
-/* Every workout's name in one place. Names are saved together on Save; a blank field keeps the old name. */
+/* Every workout's name in one place. Names are saved together on Save; a blank field keeps the old name.
+   A name with no letter or number ("." or "—") holds Save, with the reason under its field. */
 function RenameSheet({ program, onRename, onClose }) {
   const days = activeDays(program);
-  const [names, setNames] = useState(() => Object.fromEntries(days.map((d) => [d, program[d].name])));
+  const [names, setNames] = useState(() => Object.fromEntries(days.map((d) => [d, dayName(program, d)])));
+  const problem = (d) => (names[d].trim() ? dayNameProblem(names[d]) : null);
+  const blocked = days.some(problem);
   const save = (e) => {
     e.preventDefault();
+    if (blocked) return;
     for (const d of days) onRename(d, names[d] || "");
     onClose();
   };
@@ -81,13 +85,17 @@ function RenameSheet({ program, onRename, onClose }) {
     <Sheet title="Rename workouts" sub="Past sessions show the new name too." onClose={onClose} labelledBy="rename-title">
       <form className="rename-form" onSubmit={save}>
         {days.map((d, i) => (
-          <label key={d} className="field rename-field" data-day={d}>
-            <span className="lbl"><span className="dot" aria-hidden="true" />Day {i + 1} · {program[d].detail}</span>
-            <input className="input" value={names[d]} maxLength={20} enterKeyHint="done" placeholder={program[d].name}
-              onChange={(e) => setNames((n) => ({ ...n, [d]: e.target.value }))} />
-          </label>
+          <div key={d} className="field rename-field" data-day={d}>
+            <label className="field">
+              <span className="lbl"><span className="dot" aria-hidden="true" />Day {i + 1} · {program[d].detail}</span>
+              <input className="input" value={names[d]} maxLength={DAY_NAME_MAX} enterKeyHint="done" placeholder={dayName(program, d)}
+                aria-invalid={!!problem(d)} aria-describedby={`name-note-${d}`}
+                onChange={(e) => setNames((n) => ({ ...n, [d]: e.target.value }))} />
+            </label>
+            <p id={`name-note-${d}`} className="name-note" aria-live="polite">{problem(d) || ""}</p>
+          </div>
         ))}
-        <button type="submit" className="btn btn-ink">Save names</button>
+        <button type="submit" className="btn btn-ink" disabled={blocked}>Save names</button>
       </form>
     </Sheet>
   );

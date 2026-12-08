@@ -1,4 +1,4 @@
-import { DAYS, EXTRA_DAYS, PROGRAM, allDays, LIBRARY, activeDays, isCardio, isFinisherCardio, capRest, isDeleted } from "../data/program.js";
+import { DAYS, EXTRA_DAYS, PROGRAM, allDays, LIBRARY, activeDays, isCardio, isFinisherCardio, capRest, isDeleted, dayName } from "../data/program.js";
 import { CUES } from "../data/cues.js";
 import { COACH_ORDER, coachFor, headCoach } from "../data/coaches.js";
 import { liftKind } from "./repRange.js";
@@ -131,7 +131,7 @@ export function applyPicks(program, coach, { drop = [], add = [] }) {
   const lines = [];
   for (const { day, n } of drop) {
     next = { ...next, [day]: { ...next[day], exercises: next[day].exercises.filter((e) => e.n !== n) } };
-    lines.push(`Remove ${n} from ${next[day].name}`);
+    lines.push(`Remove ${n} from ${dayName(next, day)}`);
   }
   const home = HOME[coach] && !next[HOME[coach]]?.off ? HOME[coach] : "push";
   const targets = EVERY_DAY.has(coach) ? activeDays(next) : [home];
@@ -141,7 +141,7 @@ export function applyPicks(program, coach, { drop = [], add = [] }) {
       if (next[day].exercises.some((e) => e.n === n)) continue;
       next = { ...next, [day]: { ...next[day], exercises: [...next[day].exercises, { ...ex }] } };
     }
-    lines.push(EVERY_DAY.has(coach) ? `Add ${n} to the end of every day` : `Add ${n} to ${next[home].name}`);
+    lines.push(EVERY_DAY.has(coach) ? `Add ${n} to the end of every day` : `Add ${n} to ${dayName(next, home)}`);
   }
   return { program: next, lines };
 }

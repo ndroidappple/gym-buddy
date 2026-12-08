@@ -2,11 +2,12 @@ import React, { useState } from "react";
 import { ChevronLeft, ChevronUp, ChevronDown, Trash2, Plus, Pencil, Flame } from "lucide-react";
 import { InfoButton, ConfirmSheet, Sheet } from "../components/ui.jsx";
 import ExercisePicker from "../components/ExercisePicker.jsx";
-import { isCardio, isWarmup, specLine, cardioLibrary, WARMUP_MIN, PROGRAM, allDays, activeDays, capRest, isTimed, MAX_TOP } from "../data/program.js";
+import { isCardio, isWarmup, specLine, cardioLibrary, WARMUP_MIN, PROGRAM, allDays, activeDays, capRest, isTimed, MAX_TOP, dayName, dayNameProblem, DAY_NAME_MAX } from "../data/program.js";
 import { checkRange } from "../lib/repRange.js";
 
 export default function ProgramEditor({ day, program, back, ops, head = "tank" }) {
   const p = program[day];
+  const name = dayName(program, day); // its saved name, or the slot's own when that has no letter or digit
   const [open, setOpen] = useState(null);
   const [sheet, setSheet] = useState(null);
   const hasWarmup = p.exercises.some((e) => isWarmup(e.n));
@@ -15,8 +16,8 @@ export default function ProgramEditor({ day, program, back, ops, head = "tank" }
     <main className="screen" data-day={day}>
       <header className="top ruled">
         <button className="icon-btn boxed" onClick={() => back("#/settings/program")} aria-label="Back"><ChevronLeft size={20} /></button>
-        <h1 className="top-title" data-day={day}>{p.name}</h1>
-        <button className="icon-btn" onClick={() => setSheet("rename")} aria-label={`Rename ${p.name}`}><Pencil size={17} /></button>
+        <h1 className="top-title" data-day={day}>{name}</h1>
+        <button className="icon-btn" onClick={() => setSheet("rename")} aria-label={`Rename ${name}`}><Pencil size={17} /></button>
         <span className="spacer" />
         <span className="mono small muted">{p.exercises.length} lifts</span>
         <InfoButton screen="program" />
@@ -25,10 +26,10 @@ export default function ProgramEditor({ day, program, back, ops, head = "tank" }
         {/* Out of the rotation: it says so first, with the way back in. */}
         {p.off ? (
           <div className="card rotation-note">
-            <p><b>Not in your rotation.</b> {p.name} won't come up on Today or count toward your week.</p>
+            <p><b>Not in your rotation.</b> {name} won't come up on Today or count toward your week.</p>
             <button className="btn btn-ink" onClick={() => ops.rotation(day, true)}>Add back to your rotation</button>
           </div>
-        ) : <p className="small muted detail">Changes apply to future {p.name} sessions. Past sessions keep what you logged.</p>}
+        ) : <p className="small muted detail">Changes apply to future {name} sessions. Past sessions keep what you logged.</p>}
         <div>
           {p.exercises.map((ex, i) => (
             <div key={ex.n} className="prog">
@@ -46,22 +47,22 @@ export default function ProgramEditor({ day, program, back, ops, head = "tank" }
         </div>
         <button className="btn btn-ghost" data-help="add-lift" onClick={() => setSheet("picker")}><Plus size={18} aria-hidden="true" /> Add a lift</button>
         {!hasWarmup && <button className="btn btn-ghost" onClick={() => setSheet("warmup")}><Flame size={18} aria-hidden="true" /> Add a cardio warm-up</button>}
-        {(p.orig || PROGRAM[day]) && <button className="btn-quiet" onClick={() => setSheet("restore")}>Restore {p.name} to its original lifts</button>}
+        {(p.orig || PROGRAM[day]) && <button className="btn-quiet" onClick={() => setSheet("restore")}>Restore {name} to its original lifts</button>}
         {/* Fewer workouts than the four slots (a 2- or 3-day split): take one out. Never the last one. */}
-        {!p.off && activeDays(program).length > 1 && <button className="btn-quiet" onClick={() => setSheet("rotation")}>Take {p.name} out of your rotation</button>}
+        {!p.off && activeDays(program).length > 1 && <button className="btn-quiet" onClick={() => setSheet("rotation")}>Take {name} out of your rotation</button>}
         {/* Gone for good, from the rotation or set aside. Never the last workout in the rotation. */}
-        {(p.off || activeDays(program).length > 1) && <button className="btn-quiet danger" onClick={() => setSheet("delete")}>Delete {p.name}</button>}
+        {(p.off || activeDays(program).length > 1) && <button className="btn-quiet danger" onClick={() => setSheet("delete")}>Delete {name}</button>}
       </div>
 
       {sheet === "picker" && (
-        <ExercisePicker title={`Add to ${p.name}`} sub="Search, or describe what you want."
+        <ExercisePicker title={`Add to ${name}`} sub="Search, or describe what you want."
           coach={head} known={allDays(program).flatMap((d) => program[d].exercises).filter((e) => !isCardio(e.n))}
-          context={`Adding to their ${p.name} workout (${p.detail}) in their plan.`}
+          context={`Adding to their ${name} workout (${p.detail}) in their plan.`}
           existingNames={p.exercises.map((e) => e.n)} onClose={() => setSheet(null)}
           onPick={(ex) => { ops.add(day, ex); setSheet(null); }} />
       )}
       {sheet === "warmup" && (
-        <Sheet title="Cardio warm-up" sub={`${p.name} starts with ${WARMUP_MIN} easy minutes. It's logged on its own, so a cardio finisher on the same machine stays separate.`} onClose={() => setSheet(null)} labelledBy="warmup-title">
+        <Sheet title="Cardio warm-up" sub={`${name} starts with ${WARMUP_MIN} easy minutes. It's logged on its own, so a cardio finisher on the same machine stays separate.`} onClose={() => setSheet(null)} labelledBy="warmup-title">
           <div className="section">
             {cardioLibrary().map((e) => (
               <button key={e.n} className="lib-row" onClick={() => { ops.addWarmup(day, e.n); setSheet(null); }}>
@@ -72,17 +73,17 @@ export default function ProgramEditor({ day, program, back, ops, head = "tank" }
           </div>
         </Sheet>
       )}
-      {sheet === "rename" && <RenameDay name={p.name} onSave={(n) => ops.rename(day, n)} onClose={() => setSheet(null)} />}
+      {sheet === "rename" && <RenameDay name={name} onSave={(n) => ops.rename(day, n)} onClose={() => setSheet(null)} />}
       {sheet === "rotation" && (
-        <ConfirmSheet title={`Take ${p.name} out of your rotation?`} body={`It won't come up on Today or count toward your week. Its lifts and past sessions stay, and you can add it back here.`}
+        <ConfirmSheet title={`Take ${name} out of your rotation?`} body={`It won't come up on Today or count toward your week. Its lifts and past sessions stay, and you can add it back here.`}
           confirm="Take it out" onClose={() => setSheet(null)} onConfirm={() => ops.rotation(day, false)} />
       )}
       {sheet === "delete" && (
-        <ConfirmSheet title={`Delete ${p.name}?`} body={`It comes out of your program for good, with its lifts. Past ${p.name} sessions stay in your history.`}
+        <ConfirmSheet title={`Delete ${name}?`} body={`It comes out of your program for good, with its lifts. Past ${name} sessions stay in your history.`}
           confirm="Delete workout" onClose={() => setSheet(null)} onConfirm={() => { ops.deleteDay(day); back("#/settings/program"); }} />
       )}
       {sheet === "restore" && (
-        <ConfirmSheet title={`Restore ${p.name}?`} body={`${p.name} goes back to its original lifts, sets and rest times. Other days are not changed.`}
+        <ConfirmSheet title={`Restore ${name}?`} body={`${name} goes back to its original lifts, sets and rest times. Other days are not changed.`}
           confirm="Restore" onClose={() => setSheet(null)} onConfirm={() => ops.restore(day)} />
       )}
     </main>
@@ -91,11 +92,17 @@ export default function ProgramEditor({ day, program, back, ops, head = "tank" }
 
 function RenameDay({ name, onSave, onClose }) {
   const [value, setValue] = useState(name);
+  // Blank, or no letter or number ("."): Save waits, and the line under the field says why.
+  const problem = dayNameProblem(value);
   return (
     <Sheet title={`Rename ${name}`} sub="Past sessions show the new name too." onClose={onClose} labelledBy="rename-day-title">
-      <form className="rename-form" onSubmit={(e) => { e.preventDefault(); onSave(value); onClose(); }}>
-        <input className="input" value={value} maxLength={20} enterKeyHint="done" aria-label="Workout name" onChange={(e) => setValue(e.target.value)} />
-        <button type="submit" className="btn btn-ink" disabled={!value.trim()}>Save name</button>
+      <form className="rename-form" onSubmit={(e) => { e.preventDefault(); if (problem) return; onSave(value); onClose(); }}>
+        <div className="field">
+          <input className="input" value={value} maxLength={DAY_NAME_MAX} enterKeyHint="done" aria-label="Workout name"
+            aria-invalid={!!problem} aria-describedby="rename-day-note" onChange={(e) => setValue(e.target.value)} />
+          <p id="rename-day-note" className="name-note" aria-live="polite">{problem || ""}</p>
+        </div>
+        <button type="submit" className="btn btn-ink" disabled={!!problem}>Save name</button>
       </form>
     </Sheet>
   );

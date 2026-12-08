@@ -1043,6 +1043,56 @@ test("program: a deleted workout is gone from the program, and Undo brings it ba
   check("Undo: back with its lifts", await until(() => { const sh = savedState(backend).program?.shoulders; return sh && !sh.off && sh.exercises.length > 0; }));
 });
 
+// A workout name needs a letter or number: "." read as a blank everywhere (Ed used it to hide two
+// workouts). Save waits, and a line under the field says why, in both rename sheets.
+test("program: a name with no letter or number (\".\") can't be saved, and says why", async ({ page, backend }) => {
+  await page.goto(new URL("#/settings/program/push", page.url()).href);
+  await page.getByRole("button", { name: "Rename Push" }).click();
+  const field = page.getByRole("textbox", { name: "Workout name" });
+  const save = page.getByRole("button", { name: "Save name" });
+  await field.fill(".");
+  await page.getByText("A name needs at least one letter or number.").waitFor();
+  check("Save waits", await save.isDisabled());
+  await field.press("Enter");
+  check("Enter doesn't save it either", await field.isVisible() && await page.getByRole("heading", { name: "Push", exact: true }).count() === 1);
+  await field.fill("Chest");
+  check("the line clears with a real name", (await page.locator("#rename-day-note").innerText()) === "");
+  await save.click();
+  await page.getByRole("heading", { name: "Chest", exact: true }).waitFor();
+  check("saved", await until(() => savedState(backend).program?.push?.name === "Chest"));
+
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: /^Rename workouts/ }).click();
+  const pull = page.locator('.rename-field[data-day="pull"]');
+  await pull.locator("input").fill("—");
+  await pull.getByText("A name needs at least one letter or number.").waitFor();
+  check("Save names waits", await page.getByRole("button", { name: "Save names" }).isDisabled());
+  await pull.locator("input").fill("");
+  check("blank keeps the old name, so it can save", await page.getByRole("button", { name: "Save names" }).isEnabled());
+});
+
+/** Ed's account: legs and shoulders emptied, named "." and deleted, with a legs session logged on the "." day. */
+const { PROGRAM: BUILT_IN } = await import("../src/data/program.js");
+function edAccount() {
+  const seed = account({ sessions: [
+    workout("ed1", "push", day(-6), { "Flat DB Press": [[60, 10]] }),
+    workout("ed2", "pull", day(-5), { "Lat Pulldown (Wide Grip)": [[140, 10]] }),
+    workout("ed3", "legs", day(-4), { "Leg Press (Heavy)": [[200, 10]] }),
+  ] });
+  const kv = seed.tables.storage_kv[0];
+  const rec = JSON.parse(kv.value);
+  rec.program = { ...BUILT_IN, legs: { ...BUILT_IN.legs, name: ".", off: true, exercises: [] }, shoulders: { ...BUILT_IN.shoulders, name: ".", off: true, exercises: [] } };
+  kv.value = JSON.stringify(rec);
+  return seed;
+}
+
+// The session on Ed's "." legs day reads as Legs in his history, not ".".
+test("history: a session on a workout named \".\" shows the slot's own name", async ({ page }) => {
+  await page.goto(new URL("#/progress/workouts", page.url()).href);
+  await page.getByRole("button", { name: /^Legs workout on/ }).waitFor();
+  check("no workout called \".\"", !(await page.getByRole("button", { name: /^\. workout on/ }).count()));
+}, edAccount());
+
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();
 const browser = await launch();

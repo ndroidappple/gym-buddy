@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { PROGRAM, allDays, activeDays, listedDays, CUSTOM, normalizeProgram, warmupOf, baseOf, renameLifts } from "./data/program.js";
+import { PROGRAM, allDays, activeDays, listedDays, CUSTOM, normalizeProgram, warmupOf, baseOf, renameLifts, cleanDayName, dayName } from "./data/program.js";
 import { useRoute, href } from "./lib/router.js";
 import { Toast, TabBar, Boot, LoadError, SyncNote, SHEET_OPEN } from "./components/ui.jsx";
 import { loadState, createSaver } from "./lib/store.js";
@@ -261,7 +261,7 @@ export default function App() {
     count: (w, day) => {
       const s = outsideSession(w, day, uid());
       upsertSession(s);
-      notify(`Counted as ${day === CUSTOM ? "a workout" : program[day]?.name || "a workout"}`, () => setSessions((p) => p.filter((x) => x.id !== s.id)));
+      notify(`Counted as ${day === CUSTOM || !program[day] ? "a workout" : dayName(program, day)}`, () => setSessions((p) => p.filter((x) => x.id !== s.id)));
     },
     skip: (w) => { skipOutside(w.id); notify("Skipped", () => unskipOutside(w.id)); },
     // Taken back out: it stays skipped, so Today doesn't offer it again.
@@ -323,7 +323,7 @@ export default function App() {
       const s = outsideSession(c, day, uid());
       setCardio((cur) => cur.filter((x) => x.id !== c.id));
       upsertSession(s);
-      notify(`Counted as ${day === CUSTOM ? "a workout" : program[day]?.name || "a workout"}`, () => {
+      notify(`Counted as ${day === CUSTOM || !program[day] ? "a workout" : dayName(program, day)}`, () => {
         setSessions((p) => p.filter((x) => x.id !== s.id));
         setCardio((cur) => [c, ...cur.filter((x) => x.id !== c.id)].sort((a, b) => b.start - a.start));
       });
@@ -386,12 +386,12 @@ export default function App() {
   /* ── program ── */
   const patchDay = (day, fn) => setProgram((p) => ({ ...p, [day]: { ...p[day], exercises: fn(p[day].exercises) } }));
   const programOps = {
-    add: (day, ex) => { patchDay(day, (xs) => [...xs, { ...ex, custom: true }]); notify(`${ex.n} added to ${program[day].name}`); },
+    add: (day, ex) => { patchDay(day, (xs) => [...xs, { ...ex, custom: true }]); notify(`${ex.n} added to ${dayName(program, day)}`); },
     // A cardio warm-up goes first in the day, so it's the first card a session opens on.
     addWarmup: (day, cardioName) => {
       const w = warmupOf(cardioName);
       patchDay(day, (xs) => [w, ...xs.filter((e) => e.n !== w.n)]);
-      notify(`${baseOf(w.n)} warm-up added to ${program[day].name}`);
+      notify(`${baseOf(w.n)} warm-up added to ${dayName(program, day)}`);
     },
     remove: (day, name) => {
       const xs = program[day].exercises;
@@ -400,15 +400,16 @@ export default function App() {
       patchDay(day, (list) => list.filter((e) => e.n !== name));
       notify(`${name} removed`, () => patchDay(day, (list) => { const c = [...list]; c.splice(i, 0, ex); return c; }));
     },
+    // A name with no letter or digit ("." or "—") is never saved: the sheets block it, and this is the backstop.
     rename: (day, name) => {
-      const n = name.trim().slice(0, 20);
+      const n = cleanDayName(name);
       if (!n || n === program[day].name) return;
       setProgram((p) => ({ ...p, [day]: { ...p[day], name: n } }));
     },
     // In or out of the rotation: an out workout keeps its lifts and history, and can be put back. The last
     // workout in the rotation can't go.
     rotation: (day, on) => {
-      const name = program[day].name;
+      const name = dayName(program, day);
       if (!on && activeDays(program).filter((d) => d !== day).length === 0) return;
       setProgram((p) => ({ ...p, [day]: { ...p[day], off: !on } }));
       notify(on ? `${name} is back in your rotation` : `${name} taken out of your rotation`, () => setProgram((p) => ({ ...p, [day]: { ...p[day], off: on } })));
@@ -419,7 +420,7 @@ export default function App() {
       const before = program[day];
       if (!before.off && activeDays(program).filter((d) => d !== day).length === 0) return;
       setProgram((p) => ({ ...p, [day]: { ...p[day], off: true, exercises: [] } }));
-      notify(`${before.name} deleted`, () => setProgram((p) => ({ ...p, [day]: before })));
+      notify(`${dayName(program, day)} deleted`, () => setProgram((p) => ({ ...p, [day]: before })));
     },
     update: (day, name, patch) => patchDay(day, (xs) => xs.map((e) => (e.n === name ? { ...e, ...patch } : e))),
     move: (day, name, dir) => patchDay(day, (xs) => {
@@ -432,7 +433,7 @@ export default function App() {
     restore: (day) => {
       const before = program[day];
       setProgram((p) => ({ ...p, [day]: before.orig ? { ...p[day], exercises: before.orig } : { ...PROGRAM[day], name: p[day].name, off: p[day].off } }));
-      notify(`${before.name} restored`, () => setProgram((p) => ({ ...p, [day]: before })));
+      notify(`${dayName(program, day)} restored`, () => setProgram((p) => ({ ...p, [day]: before })));
     },
   };
 

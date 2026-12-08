@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { InfoButton } from "../components/ui.jsx";
 import { ChevronLeft, Download, Copy } from "lucide-react";
 import { e1rm, num, today, byDateAsc } from "../lib/util.js";
+import { dayName } from "../data/program.js";
 
 export default function Export({ sessions, program, weighins, back, notify, food }) {
   const [fmt, setFmt] = useState("csv");
@@ -11,7 +12,7 @@ export default function Export({ sessions, program, weighins, back, notify, food
     [...sessions].sort(byDateAsc).forEach((s) => {
       Object.entries(s.sets).forEach(([n, sets]) => {
         sets.forEach((x, i) => rows.push([
-          s.date, program[s.day]?.name || s.day, n, i + 1, x.w ?? "", x.r ?? "", x.rir ?? "",
+          s.date, dayName(program, s.day), n, i + 1, x.w ?? "", x.r ?? "", x.rir ?? "",
           x.min != null ? "" : num(e1rm(x.w, x.r)), x.min ?? "", x.mi ?? "", s.bw ?? "", s.note || "",
         ]));
       });
