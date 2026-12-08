@@ -1,4 +1,5 @@
 import { LIBRARY, isCardio, activeDays, listedDays, capRest, capRange, cleanDayName, dayName } from "../data/program.js";
+import { detailFor } from "./importProgram.js";
 import { CUES } from "../data/cues.js";
 
 /* Program changes a coach proposes in chat or a workout walkthrough (lifts, sets/reps/rest, the weight
@@ -89,7 +90,8 @@ export function applyChanges(program, changes) {
     }
     const xs = day.exercises;
     const i = findIn(xs, c.exercise);
-    const put = (list) => { next = { ...next, [key]: { ...day, exercises: list } }; };
+    // A workout added in the app has no fixed description: its detail line follows its lifts.
+    const put = (list) => { next = { ...next, [key]: { ...day, exercises: list, ...(day.own ? { detail: detailFor(list) } : {}) } }; };
 
     if (c.action === "add") {
       const name = String(c.exercise || "").trim();

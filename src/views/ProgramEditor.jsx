@@ -29,7 +29,8 @@ export default function ProgramEditor({ day, program, back, ops, head = "tank" }
             <p><b>Not in your rotation.</b> {name} won't come up on Today or count toward your week.</p>
             <button className="btn btn-ink" onClick={() => ops.rotation(day, true)}>Add back to your rotation</button>
           </div>
-        ) : <p className="small muted detail">Changes apply to future {name} sessions. Past sessions keep what you logged.</p>}
+        ) : !p.exercises.length ? <p className="small muted detail">No lifts yet. {name} comes up on Today once it has one.</p>
+          : <p className="small muted detail">Changes apply to future {name} sessions. Past sessions keep what you logged.</p>}
         <div>
           {p.exercises.map((ex, i) => (
             <div key={ex.n} className="prog">
@@ -47,9 +48,11 @@ export default function ProgramEditor({ day, program, back, ops, head = "tank" }
         </div>
         <button className="btn btn-ghost" data-help="add-lift" onClick={() => setSheet("picker")}><Plus size={18} aria-hidden="true" /> Add a lift</button>
         {!hasWarmup && <button className="btn btn-ghost" onClick={() => setSheet("warmup")}><Flame size={18} aria-hidden="true" /> Add a cardio warm-up</button>}
-        {(p.orig || PROGRAM[day]) && <button className="btn-quiet" onClick={() => setSheet("restore")}>Restore {name} to its original lifts</button>}
-        {/* Fewer workouts than the four slots (a 2- or 3-day split): take one out. Never the last one. */}
-        {!p.off && activeDays(program).length > 1 && <button className="btn-quiet" onClick={() => setSheet("rotation")}>Take {name} out of your rotation</button>}
+        {/* A workout added here started empty: there are no original lifts to go back to. */}
+        {!p.own && (p.orig || PROGRAM[day]) && <button className="btn-quiet" onClick={() => setSheet("restore")}>Restore {name} to its original lifts</button>}
+        {/* Fewer workouts than the four slots (a 2- or 3-day split): take one out. Never the last one, and
+            never one with no lifts: out of the rotation and empty is deleted, so Delete says it plainly. */}
+        {!p.off && p.exercises.length > 0 && activeDays(program).length > 1 && <button className="btn-quiet" onClick={() => setSheet("rotation")}>Take {name} out of your rotation</button>}
         {/* Gone for good, from the rotation or set aside. Never the last workout in the rotation. */}
         {(p.off || activeDays(program).length > 1) && <button className="btn-quiet danger" onClick={() => setSheet("delete")}>Delete {name}</button>}
       </div>

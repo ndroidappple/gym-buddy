@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { PROGRAM, allDays, activeDays, listedDays, CUSTOM, normalizeProgram, warmupOf, baseOf, renameLifts, cleanDayName, dayName } from "./data/program.js";
+import { PROGRAM, allDays, activeDays, listedDays, CUSTOM, normalizeProgram, warmupOf, baseOf, renameLifts, cleanDayName, dayName, freeSlot, newDay } from "./data/program.js";
+import { detailFor } from "./lib/importProgram.js";
 import { useRoute, href } from "./lib/router.js";
 import { Toast, TabBar, Boot, LoadError, SyncNote, SHEET_OPEN } from "./components/ui.jsx";
 import { loadState, createSaver } from "./lib/store.js";
@@ -384,7 +385,11 @@ export default function App() {
   }, [notify, upsertSession]);
 
   /* ── program ── */
-  const patchDay = (day, fn) => setProgram((p) => ({ ...p, [day]: { ...p[day], exercises: fn(p[day].exercises) } }));
+  // A workout added in the app (`own`) has no fixed description, so its detail line follows its lifts.
+  const patchDay = (day, fn) => setProgram((p) => {
+    const exercises = fn(p[day].exercises);
+    return { ...p, [day]: { ...p[day], exercises, ...(p[day].own ? { detail: detailFor(exercises) } : {}) } };
+  });
   const programOps = {
     add: (day, ex) => { patchDay(day, (xs) => [...xs, { ...ex, custom: true }]); notify(`${ex.n} added to ${dayName(program, day)}`); },
     // A cardio warm-up goes first in the day, so it's the first card a session opens on.
@@ -405,6 +410,22 @@ export default function App() {
       const n = cleanDayName(name);
       if (!n || n === program[day].name) return;
       setProgram((p) => ({ ...p, [day]: { ...p[day], name: n } }));
+    },
+    // A new workout, in the rotation with no lifts (the rotation skips it until it has one; see nextDayAfter).
+    // It never takes a slot with past sessions, which would show under its name (freeSlot). Returns the
+    // slot, for its editor, or null when there's no room or no name. Undo takes it back out.
+    addDay: (name) => {
+      const n = cleanDayName(name);
+      const key = freeSlot(program, sessions, drafts);
+      if (!n || !key) return null;
+      const before = program[key];
+      setProgram((p) => ({ ...p, [key]: newDay(n) }));
+      notify(`${n} added to your rotation`, () => setProgram((p) => {
+        const c = { ...p };
+        if (before) c[key] = before; else delete c[key];
+        return c;
+      }));
+      return key;
     },
     // In or out of the rotation: an out workout keeps its lifts and history, and can be put back. The last
     // workout in the rotation can't go.
@@ -558,7 +579,7 @@ export default function App() {
     case "progress": view = <Progress key={route.open || "p"} {...common} open={route.open} />; break;
     case "lift": view = <Lift {...common} name={route.lift} />; break;
     case "settings": view = <Settings {...common} thread={thread} onRename={programOps.rename} />; break;
-    case "program": view = listedDays(program).includes(route.day) ? <ProgramEditor {...common} day={route.day} ops={programOps} /> : <ProgramList {...common} onRename={programOps.rename} />; break;
+    case "program": view = listedDays(program).includes(route.day) ? <ProgramEditor {...common} day={route.day} ops={programOps} /> : <ProgramList {...common} onRename={programOps.rename} onAdd={programOps.addDay} />; break;
     case "export": view = <Export {...common} />; break;
     case "ai": view = <AiAssistants {...common} />; break;
     case "nutrition": {

@@ -1,9 +1,10 @@
-/* Workout names (src/data/program.js): the rule (a letter or digit, in any script) wherever a name is set,
-   and the name shown for one saved before the rule. Run: node scripts/test-workout-names.mjs */
-import { PROGRAM, CUSTOM, cleanDayName, dayNameProblem, dayName } from "../src/data/program.js";
+/* Workout names and adding a workout (src/data/program.js): the name rule (a letter or digit), the name
+   shown for one saved before the rule, which slot a new workout takes, and the rotation skipping a
+   workout with no lifts. Run: node scripts/test-workout-names.mjs */
+import { PROGRAM, CUSTOM, activeDays, listedDays, isDeleted, cleanDayName, dayNameProblem, dayName, freeSlot, newDay, MAX_DAYS } from "../src/data/program.js";
 import { applyChanges, describeProgram } from "../src/lib/programChange.js";
 import { parseProgram } from "../src/lib/importProgram.js";
-import { iso } from "../src/lib/util.js";
+import { nextDayAfter, iso } from "../src/lib/util.js";
 import { createServer } from "vite";
 
 // The coach's context imports the Supabase client, so it loads through Vite (as test-coach-history does).
@@ -70,6 +71,42 @@ check("still no two workouts with one name", r.errors.length === 1 && /already c
 const pasted = parseProgram("---\nLeg Press 3x10\n\nUpper:\nBench Press 3x8");
 check("a junk heading becomes Workout 1", pasted.workouts[0]?.name === "Workout 1", JSON.stringify(pasted.workouts.map((w) => w.name)));
 check("a real heading is kept", pasted.workouts[1]?.name === "Upper", JSON.stringify(pasted.workouts.map((w) => w.name)));
+
+// Where a new workout goes: never a slot with sessions (they'd show under its name).
+check("Ed: not legs (a session is logged there), shoulders", freeSlot(ed, edSessions) === "shoulders", freeSlot(ed, edSessions));
+check("a deleted built-in with no sessions comes first", freeSlot(ed, []) === "legs");
+check("a workout in progress holds its slot", freeSlot(ed, [], { legs: { grid: {} } }) === "shoulders");
+check("nothing deleted: the next extra slot", freeSlot(PROGRAM, []) === "day5");
+const withDay5 = { ...PROGRAM, day5: { name: "Arms", detail: "", exercises: [{ n: "Barbell Curl", sets: 3, reps: [8, 12], rest: 60 }] } };
+check("then the one after", freeSlot(withDay5, []) === "day6");
+const deleted5 = { ...withDay5, day5: { ...withDay5.day5, off: true, exercises: [] } };
+check("a deleted extra slot with no sessions is reused", freeSlot(deleted5, []) === "day5");
+check("but not one with sessions", freeSlot(deleted5, [{ day: "day5", date: "2026-01-01", sets: {} }]) === "day6");
+const lift = [{ n: "Barbell Curl", sets: 3, reps: [8, 12], rest: 60 }];
+const full = { ...PROGRAM, day5: { name: "A", detail: "", exercises: lift }, day6: { name: "B", detail: "", exercises: lift }, day7: { name: "C", detail: "", exercises: lift } };
+check("seven workouts: no room", freeSlot(full, []) === null && listedDays(full).length === MAX_DAYS);
+const held = { ...full, day7: { ...full.day7, off: true, exercises: [] } };
+check("a deleted slot with sessions doesn't count as room", freeSlot(held, [{ day: "day7", date: "2026-01-01", sets: {} }]) === null);
+
+// The new workout: in the rotation, no lifts, listed, not deleted.
+const added = { ...ed, shoulders: newDay(" Arms ") };
+check("a new workout is named, in the rotation and listed", added.shoulders.name === "Arms" && activeDays(added).includes("shoulders") && listedDays(added).includes("shoulders") && !isDeleted(added.shoulders));
+check("Ed's legs history still reads Legs", dayName(added, "legs") === "Legs");
+
+// The rotation skips a workout with no lifts, so Today never leads with an empty card.
+check("an empty workout is never up next", nextDayAfter(edSessions, added) === "push", nextDayAfter(edSessions, added));
+check("never done and empty: still skipped", nextDayAfter([], { ...PROGRAM, day5: newDay("Arms") }) === "push");
+const armed = { ...added, shoulders: { ...added.shoulders, exercises: lift } };
+check("once it has a lift it comes up (never done goes first)", nextDayAfter(edSessions, armed) === "shoulders", nextDayAfter(edSessions, armed));
+const allEmpty = { ...PROGRAM, push: { ...PROGRAM.push, exercises: [] }, pull: { ...PROGRAM.pull, off: true }, legs: { ...PROGRAM.legs, off: true }, shoulders: { ...PROGRAM.shoulders, off: true } };
+check("only empty workouts left: still names one", nextDayAfter([], allEmpty) === "push");
+
+// A coach adding a lift to a new workout updates its detail line.
+r = applyChanges(added, [{ action: "add", day: "Arms", exercise: "Barbell Curl" }]);
+check("a coach can add to a new workout", !r.errors.length && r.program.shoulders.exercises.length === 1, JSON.stringify(r.errors));
+check("its detail follows its lifts", r.program.shoulders.detail !== "No lifts yet" && r.program.shoulders.detail.length > 0, r.program.shoulders.detail);
+r = applyChanges(PROGRAM, [{ action: "add", day: "push", exercise: "Barbell Curl" }]);
+check("a built-in day's detail stays as it was", r.program.push.detail === PROGRAM.push.detail);
 
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
 console.log("\nall passed");

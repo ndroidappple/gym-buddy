@@ -1093,6 +1093,46 @@ test("history: a session on a workout named \".\" shows the slot's own name", as
   check("no workout called \".\"", !(await page.getByRole("button", { name: /^\. workout on/ }).count()));
 }, edAccount());
 
+// Adding a workout: named with the same rule, it never takes a slot with past sessions (Ed's legs, which
+// would rename that history), opens in its editor, and stays off Today until it has a lift.
+test("program: a new workout skips a slot with past sessions, opens in its editor, and waits for a lift", async ({ page, backend }) => {
+  await page.goto(new URL("#/settings/program", page.url()).href);
+  await page.getByRole("button", { name: /^Add a workout/ }).click();
+  const field = page.getByRole("textbox", { name: "Workout name" });
+  const add = page.getByRole("button", { name: "Add workout" });
+  check("nothing typed: Add waits", await add.isDisabled());
+  await field.fill(".");
+  await page.getByText("A name needs at least one letter or number.").waitFor();
+  check("a junk name waits", await add.isDisabled());
+  await field.fill("push");
+  await page.getByText("You already have a workout called Push.").waitFor();
+  check("a name in use waits", await add.isDisabled());
+  await field.fill("Arms");
+  await add.click();
+  await page.getByText("Arms added to your rotation").waitFor();
+  await page.getByRole("heading", { name: "Arms", exact: true }).waitFor();
+  check("in its editor, on the free slot", page.url().endsWith("#/settings/program/shoulders"), page.url());
+  await page.getByText("No lifts yet. Arms comes up on Today once it has one.").waitFor();
+  check("saved: in the rotation, no lifts", await until(() => { const sh = savedState(backend).program?.shoulders; return sh?.name === "Arms" && !sh.off && sh.exercises.length === 0; }));
+  const legs = savedState(backend).program.legs;
+  check("Ed's legs slot, with its session, is untouched", legs.name === "." && legs.off === true && legs.exercises.length === 0, JSON.stringify(legs));
+
+  await page.goto(new URL("#/today", page.url()).href);
+  const hero = page.locator(".hero-card");
+  await hero.waitFor();
+  check("empty, it isn't up next", !(await hero.getByText("Arms").count()), await hero.innerText());
+
+  await page.goto(new URL("#/settings/program/shoulders", page.url()).href);
+  await page.getByRole("button", { name: "Add a lift" }).click();
+  await page.getByPlaceholder("Search or describe a lift").fill("Barbell Curl");
+  await page.locator(".lib-row", { hasText: "Barbell Curl" }).first().click();
+  await page.getByText("Barbell Curl added to Arms").waitFor();
+  check("saved with its lift and a detail to match", await until(() => { const sh = savedState(backend).program?.shoulders; return sh?.exercises.length === 1 && sh.detail !== "No lifts yet"; }));
+
+  await page.goto(new URL("#/today", page.url()).href);
+  await hero.getByText("Arms", { exact: true }).waitFor(); // never done, so it's up next now
+}, edAccount());
+
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();
 const browser = await launch();
