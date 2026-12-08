@@ -267,6 +267,20 @@ for (const [name, earlier, later] of FOLLOW_UPS) {
    A restatement is held to its step's end by design (it may be swapped for the whole reply); a
    follow-up should show as soon as it can't be one. */
 const followUps = delays.filter((d) => d.kind === "follow-up");
+const heldFor = (name) => delays.find((d) => d.name === name);
+// After a one-line note only a word-for-word repeat can apply: the answer shows at once.
+ok("delay: after a note, the answer shows within 3 words", heldFor("note then the answer").words <= 3, JSON.stringify(heldFor("note then the answer")));
+// A follow-up that leans on the earlier text shows once its first word is in.
+for (const name of ["guess then a correction", "guess then 'actually'", "a swap, then another option", "answer then what it means today"]) {
+  ok(`delay: ${name}: shows within 4 words`, heldFor(name).words <= 4, JSON.stringify(heldFor(name)));
+}
+// A new name (another product) shows once the name is in.
+ok("delay: a second product shows by its name", heldFor("one product, then a second").words <= 5, JSON.stringify(heldFor("one product, then a second")));
+// Clearly new text shows mid-step, well before its end.
+for (const name of ["answer then another idea", "longer note, then the answer", "answer then a longer plan"]) {
+  const d = heldFor(name);
+  ok(`delay: ${name}: shows before the step ends`, !d.whole && d.words <= 12, JSON.stringify(d));
+}
 if (process.argv.includes("--delay")) {
   console.log("\nHeld before release (later step, after a lookup):");
   for (const d of delays) console.log(`  ${d.kind === "follow-up" ? "follow-up  " : "restatement"}  ${String(d.words ?? "-").padStart(2)} of ${String(d.totalWords).padStart(2)} words, ${String(d.chars ?? "-").padStart(3)} of ${String(d.total).padStart(3)} chars${d.whole ? " (whole step)" : ""}  ${d.name}`);

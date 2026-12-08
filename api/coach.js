@@ -683,10 +683,14 @@ export function toReplyStream(result, asked) {
             // Said it all again and now goes on: only the new part.
             const again = refs.filter((r) => h.startsWith(r)).sort((a, b) => b.length - a.length)[0];
             if (again) { repeats++; const fresh = held.slice(rawLength(held, again.length)); held = null; say(fresh); continue; }
-            // Different words. New, or the reply again in other words? Once there's enough to tell,
-            // new text streams; a likely restatement waits for the step's end (settle).
-            const w = wordsOf(held);
-            if (w.length < TELL_WORDS || shareOf(w, wordsOf(said)) >= 0.5) continue;
+            // Different words. New, or the reply again in other words? New text streams as soon as it
+            // can't be a restatement (after a one-line note, that's at once), or once there's enough to
+            // tell (a sentence or clause of a few words, or TELL_WORDS) and most of it is new. A likely
+            // restatement waits for the step's end (settle). Judged on whole words: "Cor" may yet be "Core".
+            const whole = held.replace(/[A-Za-z0-9'\u2019]+$/, "");
+            const w = wordsOf(whole);
+            const enough = w.length >= TELL_WORDS || (w.length >= ANSWER_WORDS && /[.!?,;:]\s/.test(whole));
+            if (couldRestate(whole, said) && !(enough && shareOf(w, wordsOf(said)) < 0.5)) continue;
             const fresh = held;
             held = null;
             say(fresh);
