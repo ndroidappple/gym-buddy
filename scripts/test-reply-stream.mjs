@@ -7,7 +7,7 @@
         was held back before the lifter saw any of it) */
 import { streamText, stepCountIs, tool, jsonSchema } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { toReplyStream, PROPOSAL_MARK, COACH_TOOLS, FOOD_LOG_TOOLS, MEMORY_TOOL, noLookup, laterSteps, NO_REPEAT, restates } from "../api/coach.js";
+import { toReplyStream, eventRow, PROPOSAL_MARK, COACH_TOOLS, FOOD_LOG_TOOLS, MEMORY_TOOL, noLookup, laterSteps, NO_REPEAT, restates } from "../api/coach.js";
 
 let failed = 0;
 const ok = (name, cond, detail = "") => { if (!cond) { failed++; console.error(`✗ ${name}${detail ? `\n    ${String(detail).slice(0, 1500)}` : ""}`); } };
@@ -41,7 +41,7 @@ const paced = (parts, seen) => new ReadableStream({
 const wordCount = (text) => (text.match(/[A-Za-z0-9]+(?:'[a-z]+)?/g) || []).length;
 
 /** Runs the head coach's tools and step rules over the given steps; returns what the app gets. */
-async function run(steps, { prepareStep } = {}) {
+async function run(steps, { prepareStep, keep } = {}) {
   let n = 0;
   const lookups = [];
   // Per model step: characters of text written so far, and whether its text is done.
@@ -64,7 +64,7 @@ async function run(steps, { prepareStep } = {}) {
     ...(prepareStep ? { instructions: "BASE", prepareStep } : {}),
   });
   logs.length = 0;
-  const reader = toReplyStream(result, "mock-model").getReader();
+  const reader = toReplyStream(result, "mock-model", keep).getReader();
   const dec = new TextDecoder();
   let raw = "";
   // For each step, how much of its text had been written when the first of it reached the app.
@@ -214,6 +214,26 @@ const REPLIES = ["offer_replies", { replies: ["Swap a lift", "Add a leg day"] }]
   const o = line(one, "coach answered");
   eq("log: one step", [o?.steps, o?.tools, o?.text, o?.repeats, o?.rewrote], [1, [["offer_replies"]], [true], 0, 0]);
   ok("log: no message text in any line", ![...dropped.logs, ...reworded.logs, ...one.logs].some((l) => /workout|push|pull/i.test(JSON.stringify(l))), JSON.stringify(dropped.logs));
+}
+
+// The same entry, kept in coach_events: handed to keep() once per reply, as a row with no text. A slow or
+// failing save never costs the lifter the reply, and holds its end up 1.5 seconds at most.
+{
+  const kept = [];
+  const r = await run([step(ANSWER, [["look_up_food", { query: "workouts" }]]), step(ANSWER, [REPLIES])], { keep: async (e) => { kept.push(e); } });
+  eq("keep: called once per reply", kept.length, 1);
+  const row = eventRow("head", kept[0]);
+  eq("keep: the row", [row.mode, row.asked, row.steps, row.tools, row.text, row.repeats, row.rewrote, row.status], ["head", "mock-model", 2, [["look_up_food"], ["offer_replies"]], [true, true], 1, 0, null]);
+  ok("keep: no message text in the row", !/workout|push|pull/i.test(JSON.stringify(row)), JSON.stringify(row));
+  eq("keep: no mode reads as crew", eventRow(undefined, {}).mode, "crew");
+  eq("keep: an oversized routing note is dropped", eventRow("head", { routing: { x: "y".repeat(4000) } }).routing, null);
+  ok("keep: the reply still arrives", r.text.includes("two workouts"), r.text);
+  const failing = await run([step(ANSWER, [REPLIES])], { keep: async () => { throw new Error("offline"); } });
+  ok("keep: a failed save still ends the reply", failing.text.includes("two workouts") && failing.logs.some((l) => l[0] === "coach event not kept"), JSON.stringify(failing.logs));
+  const t0 = Date.now();
+  await run([step(ANSWER, [REPLIES])], { keep: () => new Promise(() => {}) });
+  const waited = Date.now() - t0;
+  ok("keep: a save that never answers holds the end 1.5 s at most", waited < 2500, `${waited} ms`);
 }
 
 // Prevention: once the model has written something, the next step is told not to say it again.

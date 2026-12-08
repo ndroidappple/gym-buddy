@@ -563,7 +563,13 @@ export async function POST(request) {
     abortSignal: request.signal,
   });
 
-  return new Response(toReplyStream(result, model), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+  // The reply's log entry, kept in coach_events as this lifter (RLS), since Vercel holds logs an hour.
+  const db = createClient(SUPABASE_URL, SUPABASE_KEY, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false, autoRefreshToken: false } });
+  const keep = async (entry) => {
+    const { error } = await db.from("coach_events").insert(eventRow(body.mode, entry));
+    if (error) console.warn("coach event not kept", error.message);
+  };
+  return new Response(toReplyStream(result, model, keep), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
 }
 
 /* Two steps' text compared by what they say, not how: the words that carry meaning (numbers kept,
@@ -631,7 +637,24 @@ function rawLength(text, n) {
 /** Plain text as it streams, then any proposal as its own line: MARK + JSON. When the reply fails
     or comes back empty, a final MARK + {"status": ...} line tells the app why, so it can say the
     right thing (and retry an empty reply) instead of calling everything a rate limit. */
-export function toReplyStream(result, asked) {
+/** A reply's log entry as a coach_events row: the same fields as "coach answered", never any text.
+    The gateway's routing note is dropped if it's unusually large, so the row always fits. */
+export const eventRow = (mode, e) => ({
+  mode: String(mode || "crew").slice(0, 20),
+  asked: e.asked ? String(e.asked).slice(0, 100) : null,
+  by_model: e.by ? String(e.by).slice(0, 100) : null,
+  status: e.status || null,
+  steps: e.steps || 0,
+  tools: e.tools || [],
+  text: e.text || [],
+  repeats: e.repeats || 0,
+  rewrote: e.rewrote || 0,
+  routing: e.routing && JSON.stringify(e.routing).length <= 2500 ? e.routing : null,
+});
+
+/* keep(entry): where the reply's log entry outlasts Vercel's hour of logs (coach_events). Optional, and
+   it never holds the end of the stream up more than 1.5 seconds; a failure only logs. */
+export function toReplyStream(result, asked, keep) {
   const enc = new TextEncoder();
   return new ReadableStream({
     async start(ctl) {
@@ -754,10 +777,15 @@ export function toReplyStream(result, asked) {
       // spent credit only shows here. routing is the gateway's own record of what it tried and why.
       const [response, meta] = await Promise.all([result.response.catch(() => null), result.providerMetadata.catch(() => null)]);
       const model = response?.modelId || null;
-      console.log("coach answered", JSON.stringify({ asked, by: model, status, ...shape, repeats, rewrote, routing: meta?.gateway?.routing ?? null }));
+      const entry = { asked, by: model, status, ...shape, repeats, rewrote, routing: meta?.gateway?.routing ?? null };
+      console.log("coach answered", JSON.stringify(entry));
       if (model) ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify({ model })}\n`));
       // finish "length" on an empty reply: it thought until the cap and never answered.
       if (status) ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify(finish ? { status, finish } : { status })}\n`));
+      if (keep) {
+        const kept = Promise.resolve().then(() => keep(entry)).catch((e) => console.warn("coach event not kept", e?.message ?? e));
+        await Promise.race([kept, new Promise((r) => setTimeout(r, 1500))]);
+      }
       ctl.close();
     },
   });
