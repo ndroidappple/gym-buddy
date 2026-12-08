@@ -80,8 +80,16 @@ function useVisibleViewport(wrap) {
         set(0, full - kb, true);
       } else fit();
     };
-    // Focus left the fields (not just moved between them): the keyboard is going down. Straight to full.
-    const focusout = () => setTimeout(() => { predicted = 0; if (!typing()) set(0, full, false); }, 0);
+    // Focus left the fields (not just moved between them): the keyboard is going down. Straight to full,
+    // in the same moment as the blur. Where focus is going is on the event (relatedTarget), so there's no
+    // need to wait a turn to see whether another field took it: a wait the sheet sat out on the keyboard,
+    // and that a check right after the blur could land in. Moving to another field in this sheet (the
+    // keyboard's arrows, a tap on the next field): the keyboard stays, and focusin takes it from there.
+    const focusout = (e) => {
+      if (touch && isField(e.relatedTarget) && el.contains(e.relatedTarget)) return;
+      predicted = 0;
+      set(0, full, false);
+    };
     fit();
     vv.addEventListener("resize", fit);
     vv.addEventListener("scroll", fit);
@@ -235,7 +243,7 @@ export const SHEET_OPEN = "gymbuddy-sheet-open";
    inside Add food): only the top one answers Escape, and the page behind stays locked until the last closes. */
 const openSheets = [];
 
-export function Sheet({ title, sub, lead, actions, onClose, children, labelledBy = "sheet-title", className = "", focusField = true, dragFromHead = false, detent = false }) {
+export function Sheet({ title, sub, lead, actions, head, onClose, children, labelledBy = "sheet-title", className = "", focusField = true, dragFromHead = false, detent = false }) {
   const ref = useRef(null);
   const wrap = useRef(null);
   useVisibleViewport(wrap);
@@ -273,7 +281,10 @@ export function Sheet({ title, sub, lead, actions, onClose, children, labelledBy
       removeEventListener("keydown", onKey);
       openSheets.splice(openSheets.indexOf(me), 1);
       if (!openSheets.length) document.body.style.overflow = "";
-      prev?.focus?.();
+      // Back to what opened it, where it is: the page was locked while the sheet was up, so there's
+      // nothing to scroll to, and a plain focus() could jolt it (it did in dev, where React runs this
+      // cleanup once right after the sheet opens, moving the page behind a sheet that hadn't closed).
+      prev?.focus?.({ preventScroll: true });
     };
   }, []);
   // Portalled to <body>: a sheet opened from a sticky header would otherwise sit under the tab bar.
@@ -285,7 +296,8 @@ export function Sheet({ title, sub, lead, actions, onClose, children, labelledBy
         onFocus={expanded ? undefined : (e) => { if (e.target.closest(".sheet-body")) setExpanded(true); }}>
         {expanded ? <div className="sheet-grab" aria-hidden="true" />
           : <button type="button" className="sheet-grab-btn" onClick={() => setExpanded(true)} aria-label="Show all"><span className="sheet-grab" aria-hidden="true" /></button>}
-        <div className="sheet-head">
+        {/* `head` replaces the standard header (it must hold the element `labelledBy` names). */}
+        {head ? <div className="sheet-head">{head}</div> : <div className="sheet-head">
           {lead}
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 className="sheet-title" id={labelledBy}>{title}</h2>
@@ -293,7 +305,7 @@ export function Sheet({ title, sub, lead, actions, onClose, children, labelledBy
           </div>
           {actions}
           <button className="icon-btn" onClick={onClose} aria-label="Close"><X size={20} /></button>
-        </div>
+        </div>}
         <div className="sheet-body">{children}</div>
       </div>
     </div>

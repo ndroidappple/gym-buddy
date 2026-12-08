@@ -1,7 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Bookmark, Check, ChevronRight, History, ListChecks, SquarePen, Utensils } from "lucide-react";
-import { BorderBeam } from "border-beam";
-import { ThinkingOrb } from "thinking-orbs";
+import { ArrowDown, ArrowUp, Bookmark, Check, ChevronLeft, ChevronRight, History, ListChecks, Square, SquarePen, Utensils, X } from "lucide-react";
 import { Sheet } from "./ui.jsx";
 import Coach from "./Coach.jsx";
 import { COACHES, coachFor } from "../data/coaches.js";
@@ -10,7 +8,6 @@ import { askCoach, buildContext, workoutFocus } from "../lib/coachChat.js";
 import { applyChanges } from "../lib/programChange.js";
 import { previewFoodEdits, applyFoodEdits } from "../lib/foodEdit.js";
 import { useReducedMotion } from "../lib/motion.js";
-import { useTheme } from "../lib/theme.js";
 import { cleanNotes } from "../lib/coachThread.js";
 import { daysBetween, today, shortDate } from "../lib/util.js";
 
@@ -49,6 +46,28 @@ function dayLabel(at) {
   const ago = daysBetween(localDay(at), today());
   return ago <= 0 ? "Today" : ago === 1 ? "Yesterday" : new Date(at).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 }
+const clock = (at) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+/* Like Messages: a time over the conversation where it starts, and again after an hour's quiet. */
+const QUIET_MS = 60 * 60 * 1000;
+const stampAt = (m, prev) => !!m.at && (!prev?.at || localDay(m.at) !== localDay(prev.at) || Date.parse(m.at) - Date.parse(prev.at) > QUIET_MS);
+const sideOf = (m) => (m.role === "user" ? "me" : `them:${m.coach || ""}`);
+
+/* Replies are asked for in plain text, but a model now and then writes **bold** or a list. Shown as
+   such (React elements, never raw HTML) instead of leaving the asterisks on screen. */
+function Rich({ text }) {
+  const inline = (t, k) => t.split(/(\*\*[^*]+\*\*)/).map((x, i) => (/^\*\*[^*]+\*\*$/.test(x) ? <strong key={`${k}-${i}`}>{x.slice(2, -2)}</strong> : x.replace(/\*\*/g, "")));
+  const blocks = text.split(/\n{2,}/).map((b) => b.split("\n"));
+  if (blocks.length === 1 && blocks[0].length === 1 && !/^\s*(?:[-•*]|\d+[.)])\s+/.test(text)) return inline(text, 0);
+  return blocks.map((lines, b) => {
+    const items = lines.filter((l) => l.trim());
+    const listy = items.length > 0 && items.every((l) => /^\s*(?:[-•*]|\d+[.)])\s+/.test(l));
+    if (listy) {
+      const List = /^\s*\d/.test(items[0]) ? "ol" : "ul";
+      return <List key={b}>{items.map((l, i) => <li key={i}>{inline(l.replace(/^\s*(?:[-•*]|\d+[.)])\s+/, ""), `${b}-${i}`)}</li>)}</List>;
+    }
+    return <span key={b} className="rich-p">{lines.map((l, i) => <React.Fragment key={i}>{i > 0 && <br />}{inline(l, `${b}-${i}`)}</React.Fragment>)}</span>;
+  });
+}
 
 /**
  * Chat with a coach. Answers stream in; the coach looks locked in while thinking and fired up when it lands.
@@ -78,6 +97,8 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
   const rowsOf = (id) => (id && thread?.chats.find((x) => x.id === id)?.messages) || [];
   const [messages, setMessages] = useState(() => (thread ? rowsOf(chatId).map(fromRow) : []));
   const [past, setPast] = useState(false); // the past chats list in place of the chat
+  // Messages from here on arrived while the chat was open, and animate in; older ones open settled.
+  const born = useRef(messages.length);
   const undos = useRef({}); // message key -> undo for an applied program change or food edit
   const [draft, setDraft] = useState("");
   const [status, setStatus] = useState("idle"); // idle | thinking | streaming | answered
@@ -85,10 +106,11 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
   const busyRef = useRef(false);
   busyRef.current = busy;
   const reduced = useReducedMotion();
-  const theme = useTheme();
   const listRef = useRef(null);
   const inputRef = useRef(null);
   const abort = useRef(null);
+  const stopped = useRef(false); // the lifter tapped Stop (vs. the chat closing mid-answer)
+  const streamed = useRef(""); // the answer so far, for keeping what came in before Stop
   // Scrolled up to reread: new messages don't yank the list down, and a button jumps back.
   const pinned = useRef(true);
   const [away, setAway] = useState(false);
@@ -119,6 +141,19 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
     ro.observe(el);
     return () => { ro.disconnect(); el.removeEventListener("scroll", onScroll); };
   }, []);
+  // The header strip over the top of the conversation is the sheet's drag handle, so it takes the
+  // touches there (styles.css). What it would otherwise have let through still works: a mouse wheel
+  // over it scrolls the conversation (or the past chats), and a tap on it puts the keyboard away.
+  const whoRef = useRef(null);
+  useEffect(() => {
+    const strip = whoRef.current?.closest(".sheet-head");
+    if (!strip) return;
+    const onWheel = (e) => strip.parentElement.querySelector(".chat-list, .chat-past")?.scrollBy({ top: e.deltaY, left: 0 });
+    const onDown = (e) => { if (!e.target.closest("button") && document.activeElement === inputRef.current) inputRef.current.blur(); };
+    strip.addEventListener("wheel", onWheel, { passive: true });
+    strip.addEventListener("pointerdown", onDown);
+    return () => { strip.removeEventListener("wheel", onWheel); strip.removeEventListener("pointerdown", onDown); };
+  }, []);
   // The message box grows with what's typed, up to about five lines, then scrolls.
   useLayoutEffect(() => {
     const t = inputRef.current;
@@ -143,6 +178,7 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
         // A proposal made on this screen keeps its changes, and stays open until decided.
         return m && (m.changes || m.ops) ? { ...fromRow(r), changes: m.changes, ops: m.ops, decision: m.decision } : fromRow(r);
       });
+      if (!ms.length) born.current = rows.length; // the saved chat loading in, not new messages
       return [...rows, ...ms.filter((m) => m.trouble)];
     });
   }, [thread?.messages, chatId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -183,6 +219,7 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
   const startChat = () => {
     if (busy) return;
     setChatId(thread.newChat());
+    born.current = 0;
     setMessages([]);
     setGreeting(hi());
     setPast(false);
@@ -190,6 +227,7 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
   };
   const openChat = (id) => {
     setChatId(thread.openChat(id));
+    born.current = rowsOf(id).length;
     setMessages(rowsOf(id).map(fromRow));
     pinned.current = true;
     setPast(false);
@@ -226,13 +264,15 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
     setDraft("");
     setStatus("thinking");
     busyRef.current = true;
+    stopped.current = false;
+    streamed.current = "";
     abort.current = new AbortController();
     const put = (patch) => setMessages((ms) => { const c2 = [...ms]; c2[c2.length - 1] = { ...c2[c2.length - 1], ...patch }; return c2; });
     const ask = () => askCoach({
       coach, head, messages: history, signal: abort.current.signal, mode: headChat ? "head" : undefined,
       context: headChat ? [workout && workoutFocus(workout, sessions, program, recovery), buildHead(day)].filter(Boolean).join("\n\n")
         : [live, buildContext({ coach, sessions, program, weighins, profile, phase, nutrition, notes, learned, recovery })].filter(Boolean).join("\n"),
-      onText: (t) => { setStatus("streaming"); put({ content: t }); },
+      onText: (t) => { streamed.current = t; setStatus("streaming"); put({ content: t }); },
     });
     try {
       // A blank reply is usually a one-off (the model ran long thinking); ask once more before saying so.
@@ -256,7 +296,15 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
       put(done);
       setStatus("answered");
     } catch (e) {
-      if (e.name === "AbortError") return;
+      if (e.name === "AbortError") {
+        if (!stopped.current) return; // closed mid-answer: nothing on screen to tidy
+        // Stopped: what came in so far stays as the answer; nothing yet, and the empty bubble goes.
+        const kept = streamed.current.trim();
+        if (kept) { const done = { role: "assistant", coach, content: kept, at: new Date().toISOString() }; done.id = save(done); put(done); }
+        else setMessages((ms) => ms.slice(0, -1));
+        setStatus("idle");
+        return;
+      }
       put({ content: TROUBLE[e.kind] || TROUBLE.busy, trouble: true, kind: e.kind, retry: q });
       setStatus("idle");
     }
@@ -284,6 +332,7 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
     undos.current[k] = onProgramChange(r.program);
     decide(i, "applied");
   };
+  const stop = () => { stopped.current = true; abort.current?.abort(); };
   const undo = (i) => { const k = keyOf(messages[i], i); undos.current[k]?.(); delete undos.current[k]; decide(i, "dismissed"); };
 
   // Handed a first question (e.g. a lift's "how should this feel"): ask it as soon as the chat opens.
@@ -314,50 +363,70 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
   const note = `${headChat ? "Knows your training and food history, and what you've told it." : nutrition ? "Answers use your logged sets and food log." : "Answers use your logged sets."} AI can be wrong. Not medical advice.`;
   const empty = messages.length === 0;
 
+  const title = headChat ? c.name : `Ask ${c.name}`;
+  const sub = headChat ? (past ? "Past chats" : "Head coach") : `${c.group} coach`;
+  // Modeled on Messages: the coach centered over the conversation, which scrolls under a frosted top.
+  const header = (
+    <>
+      <div className="convo-side">
+        {headChat && (
+          <button type="button" className="glass-btn" onClick={() => setPast(!past)} aria-pressed={past} aria-label={past ? "Back to the chat" : "Past chats"}>
+            {past ? <ChevronLeft size={22} strokeWidth={2.4} /> : <History size={20} strokeWidth={2.2} />}
+          </button>
+        )}
+      </div>
+      <div className="convo-who" ref={whoRef} style={{ "--c": c.color }}>
+        <span className="convo-avatar"><Coach id={coach} mood={mood} size={46} /></span>
+        <h2 className="convo-name" id="coach-chat-title">{title}<span className="convo-sub">{sub}</span></h2>
+      </div>
+      <div className="convo-side end">
+        <div className="glass-group">
+          {headChat && (
+            <button type="button" onClick={startChat} disabled={busy || (!past && empty)} aria-label="New chat"><SquarePen size={19} strokeWidth={2.2} /></button>
+          )}
+          <button type="button" onClick={onClose} aria-label="Close"><X size={21} strokeWidth={2.2} /></button>
+        </div>
+      </div>
+    </>
+  );
+
   return (
-    <Sheet title={headChat ? c.name : `Ask ${c.name}`} sub={headChat ? (past ? "Past chats" : "Your head coach") : `${c.group} coach`} onClose={onClose} labelledBy="coach-chat-title"
-      actions={headChat && (
-        <>
-          <button type="button" className="icon-btn" onClick={() => setPast(!past)} aria-pressed={past} aria-label={past ? "Back to the chat" : "Past chats"}><History size={20} /></button>
-          <button type="button" className="icon-btn" onClick={startChat} disabled={busy || (!past && empty)} aria-label="New chat"><SquarePen size={20} /></button>
-        </>
-      )}
-      lead={<span className="chat-head-coach" style={{ "--c": c.color }}><Coach id={coach} mood={mood} size={40} /></span>}
+    <Sheet title={title} head={header} onClose={onClose} labelledBy="coach-chat-title"
       className={"sheet-chat sheet-convo" + (headChat ? " sheet-head-chat" : "")} focusField={false} dragFromHead>
       {past ? <PastChats chats={thread.chats} open={chatId} coachName={c.name} onOpen={openChat} /> : (
       <div className="chat" style={{ "--c": c.color }}>
         <div className="chat-list" ref={listRef} aria-live="polite" onPointerDown={dismiss}>
           {/* The footnote leads the conversation and scrolls away with it, instead of taking room by the keyboard. */}
           <p className="chat-note">{note}</p>
-          {empty && <div className="chat-hero" aria-hidden="true"><Coach id={coach} mood={mood} size={96} /></div>}
           {messages.map((m, i) => {
-            const day = headChat && m.at && localDay(m.at);
-            const prevDay = headChat && i > 0 && messages[i - 1].at && localDay(messages[i - 1].at);
+            const prev = messages[i - 1], next = messages[i + 1];
+            const stamp = stampAt(m, prev);
+            // Bubbles from one side in a row are one group: close together, the tail on the last only.
+            const first = stamp || !prev || sideOf(prev) !== sideOf(m) || prev.preview || prev.remembered;
+            const last = !next || sideOf(next) !== sideOf(m) || stampAt(next, m) || m.preview || m.remembered;
+            const me = m.role === "user";
+            const cls = "bubble " + (me ? "me" : "them") + (first ? " first" : "") + (last ? " tail" : "") + (m.trouble ? " trouble" : "") + (i >= born.current ? " new" : "");
             return (
               <React.Fragment key={keyOf(m, i)}>
-                {day && day !== prevDay && <p className="chat-day">{dayLabel(m.at)}</p>}
-                <p className={m.role === "user" ? "chat-me" : "coach-bubble"} style={m.role !== "user" && m.coach && m.coach !== coach ? { "--c": COACHES[m.coach]?.color } : undefined}>
-                  {m.content || (
-                    // Fades in only after a beat, so a fast reply never flashes an orb.
-                    <span className="chat-wait">
-                      <ThinkingOrb state="breathing" size={20} theme={theme} aria-hidden="true" />
-                      {c.name} is thinking…
-                    </span>
+                {stamp && <p className="chat-stamp"><b>{dayLabel(m.at)}</b> {clock(m.at)}</p>}
+                <p className={cls} style={!me && m.coach && m.coach !== coach ? { "--c": COACHES[m.coach]?.color } : undefined}>
+                  {m.content ? <Rich text={m.content} /> : (
+                    <span className="typing" role="img" aria-label={`${c.name} is typing`}><i /><i /><i /></span>
                   )}
                 </p>
-                {m.remembered && <p className="chat-memory"><Bookmark size={13} strokeWidth={2.6} aria-hidden="true" /> Remembered: {m.remembered.join("; ")}</p>}
+                {m.remembered && <p className="chat-memory"><Bookmark size={13} strokeWidth={2.6} aria-hidden="true" /> {c.name} will remember: {m.remembered.join("; ")}</p>}
                 {m.preview && <Proposal preview={m.preview} decision={m.decision} what={m.what || (m.ops ? "food" : "program")}
                   canUndo={!!undos.current[keyOf(m, i)]} onApply={() => apply(i)} onDismiss={() => decide(i, "dismissed")} onUndo={() => undo(i)} />}
               </React.Fragment>
             );
           })}
-          {greetingShown && <p className="coach-bubble">{greeting}</p>}
-          {!greetingShown && empty && <p className="coach-bubble">What do you want to know? Ask me anything about your training.</p>}
+          {greetingShown && <p className="bubble them first tail new">{greeting}</p>}
+          {!greetingShown && empty && <p className="bubble them first tail">What do you want to know? Ask me anything about your training.</p>}
         </div>
         <div className="chat-dock">
           {away && (
             <button type="button" className="chat-jump" onClick={() => { pinned.current = true; toEnd(true); }} aria-label="Jump to the latest message">
-              <ArrowDown size={18} strokeWidth={2.8} />
+              <ArrowDown size={18} strokeWidth={2.6} />
             </button>
           )}
           {/* Tap-to-reply in one row that scrolls sideways, so it never crowds out the conversation;
@@ -367,17 +436,17 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
               {(empty ? suggestions : replies).map((r) => <button key={r} type="button" className="chip" onClick={() => (empty ? send(r) : tapReply(r))}>{r}</button>)}
             </div>
           )}
-          {/* Line beam from send until the answer finishes; the line type ignores reduced motion, so gate it here. */}
-          <BorderBeam size="line" theme={theme} active={busy && !reduced} className="chat-input-wrap">
-            <form className="chat-input" aria-busy={busy} onSubmit={(e) => { e.preventDefault(); send(draft); }}>
-              <label htmlFor="coach-q" className="sr-only">Your message for {c.name}</label>
-              <textarea id="coach-q" ref={inputRef} rows={1} value={draft} placeholder={headChat ? `Message ${c.name}…` : `Ask ${c.name}…`} maxLength={600}
-                enterKeyHint="send" autoComplete="off"
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(draft); } }} />
-              <button type="submit" aria-label="Send" disabled={!draft.trim() || busy}><ArrowUp size={20} strokeWidth={2.8} /></button>
-            </form>
-          </BorderBeam>
+          <form className={"chat-input" + (draft.trim() || busy ? " ready" : "")} aria-busy={busy} onSubmit={(e) => { e.preventDefault(); if (busy) stop(); else send(draft); }}>
+            <label htmlFor="coach-q" className="sr-only">Your message for {c.name}</label>
+            <textarea id="coach-q" ref={inputRef} rows={1} value={draft} placeholder={headChat ? `Message ${c.name}` : `Ask ${c.name}`} maxLength={600}
+              enterKeyHint="send" autoComplete="off"
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!busy) send(draft); } }} />
+            {/* Send while there's something to send; while the coach answers, Stop keeps what's in so far. */}
+            {busy
+              ? <button type="submit" className="chat-stop" aria-label="Stop the answer"><Square size={13} strokeWidth={0} fill="currentColor" /></button>
+              : <button type="submit" className="chat-send" aria-label="Send" disabled={!draft.trim()}><ArrowUp size={19} strokeWidth={2.8} /></button>}
+          </form>
         </div>
       </div>
       )}

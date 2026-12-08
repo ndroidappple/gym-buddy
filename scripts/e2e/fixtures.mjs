@@ -27,6 +27,12 @@ const record = {
   savedAt: Date.parse("2026-10-01T15:00:00Z"),
 };
 
+/** Prefs for an account past setup (every coach met, the profile done): #/coaches is the head coach chat. */
+export const SET_UP = {
+  coachSetup: Object.fromEntries(["tank", "wings", "boulder", "piston", "brick", "dash"].map((id) => [id, Date.parse("2026-10-01T15:00:00Z")])),
+  profile: { goals: ["muscle"], days: 4, doneAt: Date.parse("2026-10-01T15:00:00Z") },
+};
+
 /** A date as the app writes them (local, YYYY-MM-DD), `days` from today. */
 export const day = (days = 0) => new Date(Date.now() + days * 864e5).toLocaleDateString("en-CA");
 

@@ -1,4 +1,4 @@
-import { DAYS, EXTRA_DAYS, MAX_DAYS, LIBRARY, PROGRAM, isCardio, capRange, MAX_TOP } from "../data/program.js";
+import { DAYS, EXTRA_DAYS, MAX_DAYS, LIBRARY, PROGRAM, isCardio, capRange, MAX_TOP, cleanDayName } from "../data/program.js";
 import { CUES } from "../data/cues.js";
 import { COACHES, coachFor } from "../data/coaches.js";
 
@@ -15,7 +15,6 @@ import { COACHES, coachFor } from "../data/coaches.js";
 export const MAX_PASTE = 6000; // characters; a long 4-day program with notes is ~1,500
 export const MAX_WORKOUTS = MAX_DAYS;
 const MAX_LIFTS = 15; // per workout
-const MAX_NAME = 20; // workout name, so it fits the Today card
 
 // "3 × 8–12", "3x10", "3 sets of 8-12 reps", "4 x 30-60 sec", "1 × 20 min", with an optional "90s rest" after.
 const SPEC = /(\d{1,2})\s*(?:[x×X*]|sets?\s*(?:of|x|×)?)\s*(\d{1,3})(?:\s*(?:-|–|—|to)\s*(\d{1,3}))?\s*(reps?|min(?:utes?)?|sec(?:onds?)?|s\b)?/i;
@@ -125,7 +124,8 @@ export function parseProgram(text) {
       if (!exercises.some((e) => key(e.n) === key(ex.n))) exercises.push(ex);
     }
     if (w.lifts.length > MAX_LIFTS) notes.push(`${w.name}: kept the first ${MAX_LIFTS} lifts`);
-    const name = title(clean(w.name.replace(/:$/, ""))).slice(0, MAX_NAME) || `Workout ${out.length + 1}`;
+    // Up to DAY_NAME_MAX, so it fits the Today card; a heading with no letter or number ("---") is numbered instead.
+    const name = cleanDayName(title(clean(w.name.replace(/:$/, "")))) || `Workout ${out.length + 1}`;
     out.push({ name, exercises });
   }
   if (!out.length) errors.push("I couldn't find any lifts. Put each one on its own line with sets × reps, like \"Leg Press — 3 × 8–12\".");

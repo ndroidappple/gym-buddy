@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, MessageCircle, Sparkles, Trash2 } from "lucide-react";
 import Effort from "../components/Effort.jsx";
-import { isCardio } from "../data/program.js";
+import { isCardio, dayName } from "../data/program.js";
 import { href } from "../lib/router.js";
 import Coach from "../components/Coach.jsx";
 import { InfoButton, Read } from "../components/ui.jsx";
@@ -41,7 +41,7 @@ export default function Summary({ session, sessions, program, prefs, go, back, o
   const night = prefs.googleHealth?.on ? readiness(recovery, session.date) : null;
   const latest = useRef(session);
   latest.current = session;
-  const p = program[session.day];
+  const dayLabel = dayName(program, session.day); // its saved name, or the slot's own when that has no letter or digit
 
   const r = useMemo(() => {
     const prior = priorSessions(sessions, session).sort(byDateDesc);
@@ -71,9 +71,8 @@ export default function Summary({ session, sessions, program, prefs, go, back, o
   const mins = session.startedAt && session.finishedAt ? Math.max(1, Math.round((session.finishedAt - session.startedAt) / 60000)) : null;
   const volPct = r.lastVol ? ((r.vol - r.lastVol) / r.lastVol) * 100 : null;
   // The head coach's take in the bubble, there as soon as the recap opens; the walkthrough goes deeper.
-  const recap = recapLine({ name: p.name, records: r.records, up: r.up, same: r.same, down: r.down, baseline: r.baseline, volPct, low: !!night?.low });
+  const recap = recapLine({ name: dayLabel, records: r.records, up: r.up, same: r.same, down: r.down, baseline: r.baseline, volPct, low: !!night?.low });
   const nextDay = nextDayAfter(sessions, program);
-  const next = program[nextDay];
   const saveNote = () => { if ((session.note || "") !== note.trim()) onUpdate({ ...session, note: note.trim() || null }); };
   const done = () => { saveNote(); go("#/today", { replace: true }); };
   const leave = () => { saveNote(); back(href("progress", "workouts")); };
@@ -133,7 +132,7 @@ export default function Summary({ session, sessions, program, prefs, go, back, o
             <Headline text={past ? longDate(session.date) : null} />
             <InfoButton screen="summary" />
           </div>
-          <p className="summary-sub"><span className="dot" aria-hidden="true" />{p.name}{mins ? ` · ${mins} min` : ""}</p>
+          <p className="summary-sub"><span className="dot" aria-hidden="true" />{dayLabel}{mins ? ` · ${mins} min` : ""}</p>
           {/* The head coach speaks for the recap: a walkthrough of this workout (the bubble), or questions
               about it (Ask), in the same conversation as everywhere else, with this workout in full on top
               of what they read. */}
@@ -212,7 +211,7 @@ export default function Summary({ session, sessions, program, prefs, go, back, o
           ? <button className="btn btn-ink summary-done" onClick={leave}>Back to workouts</button>
           : (
             <button className="btn btn-ink summary-done" onClick={done}>
-              Done <span className="next"><span className="dot" data-day={nextDay} aria-hidden="true" />{next.name} is next</span>
+              Done <span className="next"><span className="dot" data-day={nextDay} aria-hidden="true" />{dayName(program, nextDay)} is next</span>
             </button>
           )}
       </div>
@@ -242,7 +241,7 @@ export function OutsideSummary({ session, sessions, program, prefs, go, back, on
   const latest = useRef(session);
   latest.current = session;
   const day = program[session.day];
-  const title = session.day === "custom" || !day ? x.name : day.name;
+  const title = session.day === "custom" || !day ? x.name : dayName(program, session.day);
   const saveNote = () => { if ((latest.current.note || "") !== note.trim()) onUpdate({ ...latest.current, note: note.trim() || null }); };
   const leave = () => { saveNote(); past ? back(href("progress", "workouts")) : go("#/today", { replace: true }); };
   const usualAvg = useMemo(() => {
@@ -264,7 +263,7 @@ export function OutsideSummary({ session, sessions, program, prefs, go, back, on
           {coachChat?.thread && (
             <div className="summary-ask" style={{ "--c": COACHES[head].color }}>
               <Coach id={head} mood="proud" size={64} />
-              <p className="coach-bubble">Done outside GymBuddy, so there are no sets for me to read. It still counts{session.day !== "custom" && day ? ` as your ${day.name} day` : ""}.</p>
+              <p className="coach-bubble">Done outside GymBuddy, so there are no sets for me to read. It still counts{session.day !== "custom" && day ? ` as your ${dayName(program, session.day)} day` : ""}.</p>
               <button className="ask-btn compact" onClick={() => setAsking(true)} aria-label={`Ask ${COACHES[head].name}, your head coach, about this workout`}><MessageCircle size={18} strokeWidth={2.6} aria-hidden="true" /><span>Ask</span></button>
             </div>
           )}

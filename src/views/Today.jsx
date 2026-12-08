@@ -4,7 +4,7 @@ import { Scale, ArrowLeftRight, Check, X, Moon, Watch, Plus, Wine, Cannabis, Cir
 import { outsideStats, whenRecorded, isOutside } from "../lib/outside.js";
 import Effort from "../components/Effort.jsx";
 import { readiness, lowLine } from "../lib/recovery.js";
-import { DAYS, CUSTOM, activeDays } from "../data/program.js";
+import { DAYS, CUSTOM, activeDays, readyDays, dayName } from "../data/program.js";
 import { href } from "../lib/router.js";
 import { COACHES, coachesFor } from "../data/coaches.js";
 import SetupCard from "../components/SetupCard.jsx";
@@ -38,6 +38,7 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
   const fallback = draftDay || suggested;
   const day = picked || fallback;
   const p = program[day];
+  const pName = dayName(program, day);
   const draft = drafts[day];
   const lastOfDay = sorted.find((s) => s.day === day);
   // Trained today, and nothing else picked or under way: until midnight Today is a recap of that
@@ -106,10 +107,10 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
   // always in the hello when a workout's in progress, since that headline has no name).
   const nameInTitle = !draft && Math.floor(new Date(t + "T12:00:00").getTime() / 864e5) % 2 === 1;
   const to = name && nameInTitle ? `, ${name}` : "";
-  const doneName = done && (done.day === CUSTOM ? (done.ext?.name || "Workout") : program[done.day]?.name || "Workout");
+  const doneName = done && (done.day === CUSTOM ? (done.ext?.name || "Workout") : (program[done.day] ? dayName(program, done.day) : "Workout"));
   /* The headline says what the card under it doesn't: where the week stands. The card already names the
      day, what's in progress and what was done (audit 2026-11-28: "Push" twice in the first 450pt). */
-  const aim = prefs?.profile?.days || activeDays(program).length;
+  const aim = prefs?.profile?.days || readyDays(program).length;
   const goalHit = doneThisWeek >= aim;
   const next = doneThisWeek + (byDate[t] ? 0 : 1); // the week's count once today's workout is in (a second one today adds no day)
   const headline = draft ? (goalHit ? `Finish this one${to}. It's a bonus.` : `Finish this one${to} and that's ${next} of ${aim} this week.`)
@@ -149,16 +150,16 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
         {done ? (isOutside(done)
           ? <OutsideDoneCard session={done} name={doneName} detail={done.day === CUSTOM ? null : program[done.day]?.detail} onEffort={(n) => outsideOps?.effort(done, n)} />
           : <DoneCard session={done} sessions={sessions} name={doneName} detail={done.day === CUSTOM ? null : program[done.day]?.detail} />) : (
-        <section className={"hero-card" + (canPreview ? " can-preview" : "")} aria-label={draft ? `${p.name} in progress` : `Up next: ${p.name}`} onClick={openPreview}>
+        <section className={"hero-card" + (canPreview ? " can-preview" : "")} aria-label={draft ? `${pName} in progress` : `Up next: ${pName}`} onClick={openPreview}>
           <div className="hero-top">
-            <span className="pill day-lbl">{draft ? `In progress · ${plural(setsLogged, "set")} logged` : day === CUSTOM ? "Today · Custom workout" : `${picked ? "Today" : "Up next"} · Day ${activeDays(program).indexOf(day) + 1}`}</span>
+            <span className="pill day-lbl">{draft ? `In progress · ${plural(setsLogged, "set")} logged` : day === CUSTOM ? "Today · Custom workout" : `${picked ? "Today" : "Up next"} · Day ${readyDays(program).indexOf(day) + 1 || activeDays(program).indexOf(day) + 1}`}</span>
             <button type="button" className="pill hero-switch" data-help="change" onClick={() => setChoosing(true)} aria-haspopup="dialog">
               <ArrowLeftRight size={14} strokeWidth={2.6} aria-hidden="true" />Change
             </button>
           </div>
           {/* The day's name is the link for keyboards and screen readers; a tap anywhere on the card works too. */}
           <HeroText className="hero-text" {...(canPreview ? { href: href("preview", day), "data-help": "preview" } : {})}>
-            <span className={"hero-day" + (p.name.length > 6 ? " long" : "")}>{p.name}</span>
+            <span className={"hero-day" + (pName.length > 6 ? " long" : "")}>{pName}</span>
             <span className="hero-meta">{p.detail}{lastOfDay ? ` · last done ${shortDate(lastOfDay.date)}` : ""}</span>
           </HeroText>
           {p.exercises.length > 0 && (
@@ -176,7 +177,7 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
               )}
             </>
           )}
-          <a className="btn hero-cta" data-help="start" href={href("session", day)}>{draft ? `Resume ${p.name}` : "Start lifting"}</a>
+          <a className="btn hero-cta" data-help="start" href={href("session", day)}>{draft ? `Resume ${pName}` : "Start lifting"}</a>
           {/* The exception, asked quietly: most workouts in progress get finished. Undo is in the toast. */}
           {draft && <p className="hero-quiet">Not finishing it? <button type="button" onClick={() => onDiscardDraft(day)}>Discard</button></p>}
         </section>
@@ -185,7 +186,7 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
         {staleDay && (
           <div className="card up-next" data-day={staleDay}>
             <span className="dot" aria-hidden="true" />
-            <span className="name">{staleDay === CUSTOM ? "Custom workout" : program[staleDay].name} isn't finished
+            <span className="name">{staleDay === CUSTOM ? "Custom workout" : dayName(program, staleDay)} isn't finished
               <span className="sub">{drafts[staleDay].date ? `${shortDate(drafts[staleDay].date)} · ` : ""}{plural(loggedIn(drafts[staleDay]), "set")} logged</span></span>
             <button type="button" className="pill" onClick={() => onDiscardDraft(staleDay)}>Discard</button>
             <a className="pill up-next-go" href={href("session", staleDay)}>Resume</a>
@@ -195,15 +196,15 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
         {done && (
           <div className="card up-next" data-day={day}>
             <span className="dot" aria-hidden="true" />
-            <span className="name">Up next: {p.name}<span className="sub detail">{day === CUSTOM ? "Custom workout" : p.detail}</span></span>
+            <span className="name">Up next: {pName}<span className="sub detail">{day === CUSTOM ? "Custom workout" : p.detail}</span></span>
             <button type="button" className="pill" data-help="change" onClick={() => setChoosing(true)} aria-haspopup="dialog">Change</button>
-            <a className="pill up-next-go" data-help="start" href={href("session", day)} aria-label={`Start ${p.name} anyway`}>Start</a>
+            <a className="pill up-next-go" data-help="start" href={href("session", day)} aria-label={`Start ${pName} anyway`}>Start</a>
           </div>
         )}
 
         {/* Cardio recorded on the watch today: added on its own, never the day's workout unless they say so. */}
         {cardioOps && cardioToday.length > 0 && <CardioCard list={cardioToday} ops={cardioOps}
-          countAs={!draftDay && !doneToday.length && cardioToday.length === 1 && suggested ? { day: suggested, name: suggested === CUSTOM ? "a workout" : program[suggested]?.name } : null} />}
+          countAs={!draftDay && !doneToday.length && cardioToday.length === 1 && suggested ? { day: suggested, name: suggested === CUSTOM ? "a workout" : dayName(program, suggested) } : null} />}
 
         {/* Food tracking on: where the day stands, and the meal that fits the time one tap away. The full log is on Nutrition. */}
         {/* Alcohol and cannabis on: one quiet line that asks about last night (before noon) or today, and says
@@ -212,12 +213,19 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
         {well && !(foodToday && food) && <WellnessLine well={well} />}
 
         {choosing && (
-          <Sheet title="Train something else" sub={draftDay ? `Your ${program[draftDay].name} workout in progress stays saved. Tap it to pick back up.` : "Swap today's workout. Your rotation picks back up after you log it."} onClose={() => setChoosing(false)} labelledBy="swap-title">
+          <Sheet title="Train something else" sub={draftDay ? `Your ${dayName(program, draftDay)} workout in progress stays saved. Tap it to pick back up.` : "Swap today's workout. Your rotation picks back up after you log it."} onClose={() => setChoosing(false)} labelledBy="swap-title">
             <div className="list">
-              {[...activeDays(program), CUSTOM].map((d) => (
+              {[...activeDays(program), CUSTOM].map((d) => d !== CUSTOM && !program[d].exercises?.length ? (
+                /* Added in Settings, no lifts yet: there's nothing to train, so the row says so and opens it to fill in. */
+                <button key={d} type="button" className="list-row" data-day={d} data-empty onClick={() => { setChoosing(false); go(href("settings", "program", d)); }}>
+                  <span className="dot" aria-hidden="true" />
+                  <span className="name">{dayName(program, d)}
+                    <span className="sub detail">No lifts yet · Add some</span></span>
+                </button>
+              ) : (
                 <button key={d} type="button" className="list-row" data-day={d} aria-pressed={d === day} onClick={() => choose(d)}>
                   <span className="dot" aria-hidden="true" />
-                  <span className="name">{d === CUSTOM ? "Custom workout" : program[d].name}{drafts[d] ? " · in progress" : d === suggested ? " · up next" : ""}
+                  <span className="name">{d === CUSTOM ? "Custom workout" : dayName(program, d)}{drafts[d] ? " · in progress" : d === suggested ? " · up next" : ""}
                     <span className="sub detail">{d === CUSTOM ? "Start empty and add any lifts or cardio." : `${program[d].detail} · ${lastDone(d)}`}</span></span>
                   {d === day && <Check size={18} strokeWidth={2.6} aria-hidden="true" />}
                 </button>
@@ -264,7 +272,7 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
               const w = well?.days[d]; // alcohol and cannabis on: marked under the day
               return (
                 <div key={d} className={"wd" + (d === t ? " now" : "")} data-day={dd || undefined}
-                  aria-label={`${new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" })}: ${dd ? program[dd].name : "rest"}${w ? `, ${dayLine(w)}` : ""}`}>
+                  aria-label={`${new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" })}: ${dd ? dayName(program, dd) : "rest"}${w ? `, ${dayLine(w)}` : ""}`}>
                   <i className={dd ? "on" : ""} />{label}
                   {well && (
                     <span className="wd-marks" aria-hidden="true">
@@ -350,7 +358,7 @@ function OutsideCard({ w, more, guess, program, ops }) {
   const card = useRef(null);
   // Counted or skipped, the card folds away so what's below slides up (the next one, if any, takes its place).
   const fold = async (then) => { if (leaving) return; setLeaving(true); setChoosing(false); await collapse(card.current); then(); };
-  const g = program[guess];
+  const gName = dayName(program, guess);
   return (
     <section ref={card} className="card outside-card" data-day={guess} aria-label={`${w.name} from Google Health`} inert={leaving ? "" : undefined}>
       <span className="outside-src"><Watch size={14} strokeWidth={2.6} aria-hidden="true" />From Google Health · {whenRecorded(w.start)}{more > 0 ? ` · ${more} more` : ""}</span>
@@ -358,8 +366,8 @@ function OutsideCard({ w, more, guess, program, ops }) {
         <b>{w.name}</b>
         <span>{outsideStats(w)}</span>
       </div>
-      <p className="outside-ask">Not logged in GymBuddy. Count it as your {g.name} day?</p>
-      <button type="button" className="btn btn-day outside-count" onClick={() => fold(() => ops.count(w, guess))}>Count as {g.name}</button>
+      <p className="outside-ask">Not logged in GymBuddy. Count it as your {gName} day?</p>
+      <button type="button" className="btn btn-day outside-count" onClick={() => fold(() => ops.count(w, guess))}>Count as {gName}</button>
       <div className="outside-quiet">
         <button type="button" className="btn-quiet" onClick={() => setChoosing(true)} aria-haspopup="dialog">Different day</button>
         <button type="button" className="btn-quiet" onClick={() => fold(() => ops.skip(w))}>Skip</button>
@@ -370,7 +378,7 @@ function OutsideCard({ w, more, guess, program, ops }) {
             {[...activeDays(program), CUSTOM].map((d) => (
               <button key={d} type="button" className="list-row" data-day={d} onClick={() => fold(() => ops.count(w, d))}>
                 <span className="dot" aria-hidden="true" />
-                <span className="name">{d === CUSTOM ? "Other" : program[d].name}{d === guess ? " · up next" : ""}
+                <span className="name">{d === CUSTOM ? "Other" : dayName(program, d)}{d === guess ? " · up next" : ""}
                   <span className="sub detail">{d === CUSTOM ? "Counts as a workout, doesn't use up a day" : program[d].detail}</span></span>
               </button>
             ))}

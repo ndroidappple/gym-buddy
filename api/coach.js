@@ -27,9 +27,9 @@ function changesSchema({ maxItems, why }) {
         items: {
           type: "object",
           properties: {
-            action: { type: "string", enum: ["update", "add", "remove", "replace", "rename", "remove_workout", "restore_workout"], description: "update = change sets/reps/rest of a lift already on the day; add = add a lift; remove = take a lift off the day; replace = swap a lift for another; rename = give the workout (day) a new name; remove_workout = take the whole workout out of the rotation (it keeps its lifts and history); restore_workout = put a workout that's not in the rotation back in." },
+            action: { type: "string", enum: ["update", "add", "remove", "replace", "rename", "remove_workout", "restore_workout", "delete_workout"], description: "update = change sets/reps/rest of a lift already on the day; add = add a lift; remove = take a lift off the day; replace = swap a lift for another; rename = give the workout (day) a new name; remove_workout = take the whole workout out of the rotation (it keeps its lifts and history, and can be put back); restore_workout = put a workout that's not in the rotation back in; delete_workout = delete a workout from the program for good (its past sessions stay in their history)." },
             day: { type: "string", description: "Day key from the program list, e.g. push, pull, legs, shoulders." },
-            exercise: { type: "string", description: "Exact lift name from the program (for add: the new lift's name). Not used for rename, remove_workout or restore_workout." },
+            exercise: { type: "string", description: "Exact lift name from the program (for add: the new lift's name). Not used for rename, remove_workout, restore_workout or delete_workout." },
             new_name: { type: "string", maxLength: 20, description: "rename only: the workout's new name, up to 20 characters." },
             new_exercise: { type: "string", description: "replace only: the lift to swap in." },
             sets: { type: "integer", minimum: 1, maximum: 10 },
@@ -423,7 +423,7 @@ export function headInstructions(coach, context = "") {
     OVERLOAD,
     "Trends: a lift's 'trend since start' is its long-term progress, and it's what trend, progress and improved mean. 'Lately' is only its last few sessions: use it to spot a stall or a recent jump, and say that's what it is. For most or least improved, use the Long-term progress ranking as given (it's per month, so lifts started at different times compare fairly); don't re-rank it or do your own math. Lifts listed as too new can't be judged yet.",
     "Food: answer against their targets and what's eaten (e.g. what fits the calories and protein left today). Concrete foods with rough amounts and macros, common and easy to find. Protein first for a lifter; don't moralize; no fad diets. If food tracking is off, say tracking food in Settings would let you help with it.",
-    "Program changes: when the lifter asks to change their program (add, remove or swap a lift, change sets, reps or rest, or rename a workout), call propose_program_change with day keys and lift names exactly as listed under Program. To rename a workout use action rename with new_name. To drop a whole workout (they train fewer days) use remove_workout; to bring back one listed as not in the rotation, restore_workout. Use day keys, since two workouts can share a name. Write one short sentence saying what you're proposing and why. Never say it's done: the lifter confirms it in the app. Suggest changes only when asked or when they agree to your idea.",
+    "Program changes: when the lifter asks to change their program (add, remove or swap a lift, change sets, reps or rest, or rename a workout), call propose_program_change with day keys and lift names exactly as listed under Program. To rename a workout use action rename with new_name. To drop a whole workout (they train fewer days) use remove_workout; to bring back one listed as not in the rotation, restore_workout. When they want a workout gone for good (delete it, get rid of it, it's clutter), use delete_workout: it works on a workout in the rotation or one set aside. Use day keys, since two workouts can share a name. Write one short sentence saying what you're proposing and why. Never say it's done: the lifter confirms it in the app. Suggest changes only when asked or when they agree to your idea.",
     "Food log changes: when the lifter asks to fix, add, move or remove food they logged, call edit_food_log with the entry numbers from the numbered Eaten list (#1 is entry 1). That's today's log, unless the data has an Open day: the lifter is looking at that day on the Nutrition tab, so their questions and changes are about it and edits go to it. Never say it's done: they confirm it in the app. Only that one day's log can be changed; for another day, tell them to open it on the Nutrition tab.",
     "Changing what's in a meal (swap an ingredient, change an amount): send update with the entry number and items, its whole ingredient list from [ingredients] with only their change made; the app adds up the totals. Never ask the lifter to work out calories or macros: that's your job. For the changed ingredient use standard nutrition values; for a named or specific product (a brand, ultrafiltered milk, a protein bar), call look_up_food first and search_web if nothing fits, then use its label scaled to the amount, and if nothing turns up, estimate and mark it estimated. If the amount is missing and matters, ask for just the amount. When the entry was logged from a saved food, ask in your reply whether to change the saved one too, and set update_saved_food only once they say yes.",
     "If the lifter data gives a first name, use it now and then, not in every reply.",
@@ -481,6 +481,23 @@ export function coachInstructions(coach, context = "", head = "tank") {
   ].filter(Boolean).join("\n");
 }
 
+/* Another step only after a lookup ran on the server. Any other tool call (or a malformed one,
+   which the SDK would otherwise answer with an error and loop on) ends the reply. A lookup step can
+   still carry the whole answer, which the next step may write again: toReplyStream drops that. */
+export const noLookup = ({ steps }) => !steps.at(-1)?.toolCalls?.some((c) => c.toolName === "look_up_food" || c.toolName === "search_web");
+
+/* Told to the model on a step after a lookup when it has already written to the lifter this turn:
+   the lifter has read it, so the next step adds to it instead of saying it again in other words. */
+export const NO_REPEAT = "You already wrote a reply this turn, and the lifter has read it. Don't write it again, in the same words or in others. If what you just looked up changes it, write only the correction or the new detail, in a sentence or two. If it changes nothing, write nothing more: just make any tool calls you still need.";
+
+/** prepareStep for a reply that may take several steps: from step 5 only `lastTools`, and once the
+    model has written something, NO_REPEAT on top of its instructions. */
+export const laterSteps = (instructions, lastTools) => ({ stepNumber, steps }) => {
+  const said = steps.some((x) => x.text?.trim());
+  if (stepNumber < 4 && !said) return undefined;
+  return { ...(stepNumber >= 4 ? { activeTools: lastTools } : {}), ...(said ? { instructions: `${instructions}\n\n${NO_REPEAT}` } : {}) };
+};
+
 export async function POST(request) {
   if (!supabase) return new Response("Coach chat isn't configured: missing Supabase URL/key env vars.", { status: 500 });
   // Only the signed-in GymBuddy user can spend the free credits.
@@ -510,14 +527,11 @@ export async function POST(request) {
   const headCoach = COACHES[body.head] ? body.head : "tank";
 
   const model = modelFor(body.mode);
-  // Another step only after a lookup ran on the server. Any other tool call (or a malformed one,
-  // which the SDK would otherwise answer with an error and loop on) ends the reply, so a coach
-  // never says its piece twice.
-  const noLookup = ({ steps }) => !steps.at(-1)?.toolCalls?.some((c) => c.toolName === "look_up_food" || c.toolName === "search_web");
+  const instructions = head ? headInstructions(body.coach, context) : lift ? liftInstructions(context, body.coach) : walk ? walkInstructions(body.coach, context) : review ? reviewInstructions(context, body.coach) : food ? foodInstructions(context, body.coach)
+    : eat ? nutritionInstructions(context, body.coach) : coachInstructions(body.coach, context, headCoach);
   const result = streamText({
     model,
-    instructions: head ? headInstructions(body.coach, context) : lift ? liftInstructions(context, body.coach) : walk ? walkInstructions(body.coach, context) : review ? reviewInstructions(context, body.coach) : food ? foodInstructions(context, body.coach)
-      : eat ? nutritionInstructions(context, body.coach) : coachInstructions(body.coach, context, headCoach),
+    instructions,
     messages,
     tools: head ? { ...COACH_TOOLS, ...FOOD_LOG_TOOLS, ...MEMORY_TOOL, look_up_food: FOOD_TOOLS.look_up_food, search_web: FOOD_TOOLS.search_web } : lift ? LIFT_TOOL : walk ? WALK_TOOL : review ? REVIEW_TOOLS : food ? FOOD_TOOLS : eat ? { ...FOOD_LOG_TOOLS, offer_replies: COACH_TOOLS.offer_replies } : COACH_TOOLS,
     // Brevity comes from the prompt, not this cap. The model thinks before it answers and that counts
@@ -540,64 +554,214 @@ export async function POST(request) {
     reasoning: review ? "medium" : "low",
     // A meal may look products up first (the databases, then the web for what they don't have):
     // each round of lookups is a step, then log_meal. After 4 steps it has to log with what it has.
-    ...(food ? { stopWhen: [stepCountIs(5), noLookup], prepareStep: ({ stepNumber }) => (stepNumber >= 4 ? { activeTools: ["log_meal", "offer_replies"] } : undefined) } : {}),
+    ...(food ? { stopWhen: [stepCountIs(5), noLookup], prepareStep: laterSteps(instructions, ["log_meal", "offer_replies"]) } : {}),
     // The head coach may look a product up before changing a meal: same limit, then it answers with what it has.
-    ...(head ? { stopWhen: [stepCountIs(5), noLookup], prepareStep: ({ stepNumber }) => (stepNumber >= 4 ? { activeTools: ["edit_food_log", "propose_program_change", "remember", "offer_replies"] } : undefined) } : {}),
+    ...(head ? { stopWhen: [stepCountIs(5), noLookup], prepareStep: laterSteps(instructions, ["edit_food_log", "propose_program_change", "remember", "offer_replies"]) } : {}),
     // caching "auto": the gateway marks the instructions (with the lifter's context) for Anthropic's
     // prompt cache, so a follow-up in the same chat reads them at a tenth of the price.
     providerOptions: { gateway: { models: fallbacksFor(model), caching: "auto" } },
     abortSignal: request.signal,
   });
 
-  return new Response(toReplyStream(result, model), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+  // The reply's log entry, kept in coach_events as this lifter (RLS), since Vercel holds logs an hour.
+  const db = createClient(SUPABASE_URL, SUPABASE_KEY, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false, autoRefreshToken: false } });
+  const keep = async (entry) => {
+    const { error } = await db.from("coach_events").insert(eventRow(body.mode, entry));
+    if (error) console.warn("coach event not kept", error.message);
+  };
+  return new Response(toReplyStream(result, model, keep), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+}
+
+/* Two steps' text compared by what they say, not how: the words that carry meaning (numbers kept,
+   small ones written as words counted as digits, so "Four workouts" and "4 days" match). */
+const FILLER = new Set("the and for you your are that this with have has had was were but not can its it's just what when then than them they from will would into about our out all any some been also yeah yes got you've you're i've i'm i'll i'd that's there's here's let's".split(" "));
+const NUMBER = Object.fromEntries("one two three four five six seven eight nine ten eleven twelve".split(" ").map((w, i) => [w, String(i + 1)]));
+const plain = (text) => text.replace(/[‘’]/g, "'");
+const wordsOf = (text) => (plain(text).toLowerCase().match(/[a-z0-9]+(?:'[a-z]+)?/g) || []).map((w) => NUMBER[w] || w).filter((w) => (w.length > 2 || /\d/.test(w)) && !FILLER.has(w));
+/** The share of `a`'s words that `b` also has. */
+const shareOf = (a, b) => { const in_b = new Set(b); return a.length ? a.filter((w) => in_b.has(w)).length / a.length : 0; };
+/* Text that leans on what came before it ("Or keep the yogurt...", "Actually it's 170", "That puts
+   you at..."): a follow-up, even in the same words, since on its own it wouldn't read as the reply. */
+const LEANS = new Set("also plus and but or so actually correction update oh another alternatively instead it it's that that's this these those they both which then though still btw".split(" "));
+const leans = (text) => LEANS.has((plain(text).trim().match(/^[A-Za-z']+/) || [""])[0].toLowerCase());
+/** Words capitalized mid-sentence: names (Core Power, Elite, Workout B), not "I". */
+function namesOf(text) {
+  const t = plain(text);
+  const names = [];
+  for (const m of t.matchAll(/[A-Za-z0-9']+/g)) {
+    const before = t.slice(0, m.index).trimEnd();
+    if (/^[A-Z]/.test(m[0]) && before && !/[.!?:]$/.test(before) && !/^I('|$)/.test(m[0])) names.push(m[0].toLowerCase());
+  }
+  return names;
+}
+/** Fewer words than this and earlier text is a note ("Let me check that label."), not an answer. */
+const ANSWER_WORDS = 4;
+/** Whether text that starts with `start` could still turn out to restate `earlier`, judged only on
+    what more text can't change: how it opens, the names in it, and how many new words it has. A
+    restatement names nothing new (a new name is another product: Core Power, then Core Power Elite),
+    runs at most twice as long, and is at least 60% words already said. So once it has more new words
+    than that allows, it's a follow-up, whatever comes next. */
+export function couldRestate(start, earlier) {
+  const a = wordsOf(start), b = wordsOf(earlier);
+  if (b.length < ANSWER_WORDS || (a.length && leans(start))) return false;
+  const known = new Set((plain(earlier).toLowerCase().match(/[a-z0-9']+/g) || []));
+  if (namesOf(start).some((n) => !known.has(n))) return false;
+  const in_b = new Set(b);
+  return a.length <= 2 * b.length && a.filter((w) => !in_b.has(w)).length <= 0.4 * 2 * b.length;
+}
+/** Later text that says what the earlier text said, in other words, so it can stand in for it: most
+    of each is in the other, and it drops none of the earlier numbers without giving new ones in their
+    place (a guess, then the label's numbers). Anything else is a follow-up, and both stay: a repeat
+    on screen is a nuisance, an answer that vanishes is a bug. */
+export const restates = (later, earlier) => {
+  const a = wordsOf(later), b = wordsOf(earlier);
+  if (a.length < 4 || !couldRestate(later, earlier) || shareOf(a, b) < 0.6 || shareOf(b, a) < 0.6) return false;
+  const na = new Set(a.filter((w) => /\d/.test(w))), nb = new Set(b.filter((w) => /\d/.test(w)));
+  return [...nb].filter((x) => !na.has(x)).length <= [...na].filter((x) => !nb.has(x)).length;
+};
+/** Enough of a later step to tell new text from a restatement before it ends. */
+const TELL_WORDS = 12;
+
+/** Whitespace runs as one space, leading space dropped: how two steps' text is compared. */
+const squash = (text) => text.replace(/\s+/g, " ").trimStart();
+/** How many characters of text it takes to cover the first n characters of squash(text). */
+function rawLength(text, n) {
+  let got = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (got >= n) return i;
+    if (!/\s/.test(text[i]) || (got > 0 && !/\s/.test(text[i - 1]))) got++;
+  }
+  return text.length;
 }
 
 /** Plain text as it streams, then any proposal as its own line: MARK + JSON. When the reply fails
     or comes back empty, a final MARK + {"status": ...} line tells the app why, so it can say the
     right thing (and retry an empty reply) instead of calling everything a rate limit. */
-export function toReplyStream(result, asked) {
+/** A reply's log entry as a coach_events row: the same fields as "coach answered", never any text.
+    The gateway's routing note is dropped if it's unusually large, so the row always fits. */
+export const eventRow = (mode, e) => ({
+  mode: String(mode || "crew").slice(0, 20),
+  asked: e.asked ? String(e.asked).slice(0, 100) : null,
+  by_model: e.by ? String(e.by).slice(0, 100) : null,
+  status: e.status || null,
+  steps: e.steps || 0,
+  tools: e.tools || [],
+  text: e.text || [],
+  repeats: e.repeats || 0,
+  rewrote: e.rewrote || 0,
+  routing: e.routing && JSON.stringify(e.routing).length <= 2500 ? e.routing : null,
+});
+
+/* keep(entry): where the reply's log entry outlasts Vercel's hour of logs (coach_events). Optional, and
+   it never holds the end of the stream up more than 1.5 seconds; a failure only logs. */
+export function toReplyStream(result, asked, keep) {
   const enc = new TextEncoder();
   return new ReadableStream({
     async start(ctl) {
       let wrote = false;
       let newStep = false;
       let failure = null;
+      // The text shown so far, and where each step's text began in it.
+      let said = "";
+      const starts = [];
+      // A later step's text, held back while it only repeats what was already said (null: not holding).
+      // A model can write its whole answer in the same step as a lookup; the SDK then runs another
+      // step, and the model often writes the answer again there, word for word.
+      let held = null;
+      let refs = [];
+      let repeats = 0;
+      const say = (text) => {
+        if (!text) return;
+        // Text from a later step (after a lookup) starts a new sentence, not glued to the last word.
+        const gap = newStep && said.trim() && !/^\s/.test(text) ? " " : "";
+        newStep = false;
+        said += gap + text;
+        wrote = wrote || !!text.trim();
+        ctl.enqueue(enc.encode(gap + text));
+      };
+      // Records (proposals, chips, memory...) wait for the end: the app reads text up to the first MARK,
+      // so text released after one (held text, below) would otherwise be lost.
+      const records = [];
+      const record = (r) => records.push(r);
+      // A later step that says the reply again in other words replaces it (it has the lookup's facts):
+      // a {rewrite} record with the whole reply as it should read, which the app shows instead.
+      let rewrote = 0;
+      // For the log, per model step: the tools it called and whether it wrote text (never the text),
+      // to see how often a reply takes several steps and where repeats and rewrites come from.
+      const steps = [];
+      const settle = () => {
+        if (held === null) return;
+        const t = held;
+        held = null;
+        if (!t.trim()) return;
+        if (refs.some((r) => r.startsWith(squash(t).trimEnd()))) { repeats++; return; } // only said it again
+        if (restates(t, said)) { rewrote++; said = t.trim(); starts.length = 0; starts.push(0); return; }
+        say(t);
+      };
       try {
         for await (const part of result.fullStream) {
+          if (part.type === "start-step") steps.push({ tools: [], text: false });
+          else if (part.type === "tool-call") steps.at(-1)?.tools.push(part.toolName);
+          else if (part.type === "text-delta" && part.text?.trim() && steps.length) steps.at(-1).text = true;
           if (part.type === "text-delta" && part.text) {
-            // Text from a later step (after a lookup) starts a new sentence, not glued to the last word.
-            const gap = newStep && wrote && !/^\s/.test(part.text) ? " " : "";
-            newStep = false;
-            wrote = wrote || !!part.text.trim();
-            ctl.enqueue(enc.encode(gap + part.text));
-          } else if (part.type === "start-step") newStep = true;
-          else if (part.type === "tool-call" && part.toolName === "propose_program_change") {
+            if (held === null) { say(part.text); continue; }
+            held += part.text;
+            const h = squash(held);
+            // Still word for word what an earlier step said (from where that step began): keep holding.
+            if (refs.some((r) => r.startsWith(h.trimEnd()))) continue;
+            // Said it all again and now goes on: only the new part.
+            const again = refs.filter((r) => h.startsWith(r)).sort((a, b) => b.length - a.length)[0];
+            if (again) { repeats++; const fresh = held.slice(rawLength(held, again.length)); held = null; say(fresh); continue; }
+            // Different words. New, or the reply again in other words? New text streams as soon as it
+            // can't be a restatement (after a one-line note, that's at once), or once there's enough to
+            // tell (a sentence or clause of a few words, or TELL_WORDS) and most of it is new. A likely
+            // restatement waits for the step's end (settle). Judged on whole words: "Cor" may yet be "Core".
+            const whole = held.replace(/[A-Za-z0-9'\u2019]+$/, "");
+            const w = wordsOf(whole);
+            const enough = w.length >= TELL_WORDS || (w.length >= ANSWER_WORDS && /[.!?,;:]\s/.test(whole));
+            if (couldRestate(whole, said) && !(enough && shareOf(w, wordsOf(said)) < 0.5)) continue;
+            const fresh = held;
+            held = null;
+            say(fresh);
+          } else if (part.type === "finish-step") settle();
+          else if (part.type === "start-step") {
+            settle();
+            newStep = true;
+            refs = starts.map((i) => squash(said.slice(i)).trimEnd()).filter(Boolean);
+            starts.push(said.length);
+            held = refs.length ? "" : null;
+          } else if (part.type === "tool-call" && part.toolName === "propose_program_change") {
             wrote = true;
-            ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify(part.input)}\n`));
+            record(part.input);
           } else if (part.type === "tool-call" && part.toolName === "edit_food_log") {
             wrote = true;
-            ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify({ foodEdits: part.input?.edits })}\n`));
+            record({ foodEdits: part.input?.edits });
           } else if (part.type === "tool-call" && part.toolName === "log_meal") {
             wrote = true;
-            ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify({ meal: part.input })}\n`));
+            record({ meal: part.input });
           } else if (part.type === "tool-call" && part.toolName === "suggest_lifts") {
             wrote = true;
-            ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify({ lifts: part.input?.lifts })}\n`));
+            record({ lifts: part.input?.lifts });
           } else if (part.type === "tool-call" && part.toolName === "walk_through") {
             wrote = true;
-            ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify({ walk: part.input })}\n`));
+            record({ walk: part.input });
           } else if (part.type === "tool-call" && part.toolName === "remember") {
             wrote = true;
-            ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify({ memory: part.input?.notes })}\n`));
+            record({ memory: part.input?.notes });
           } else if (part.type === "tool-call" && part.toolName === "offer_replies") {
             // Buttons only: a reply that's nothing but these still counts as empty.
-            ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify({ replies: part.input?.replies })}\n`));
+            record({ replies: part.input?.replies });
           } else if (part.type === "error") failure = part.error;
         }
       } catch (e) {
         if (e?.name === "AbortError") { ctl.close(); return; }
         failure = e;
       }
+      settle();
+      const shape = { steps: steps.length, tools: steps.map((x) => x.tools), text: steps.map((x) => x.text) };
+      if (repeats || rewrote) console.warn("coach repeat dropped", JSON.stringify({ asked, repeats, rewrote, ...shape }));
+      if (rewrote) record({ rewrite: said.trim() });
+      for (const r of records) ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify(r)}\n`));
       let status = null;
       let finish = null;
       if (failure) {
@@ -613,10 +777,15 @@ export function toReplyStream(result, asked) {
       // spent credit only shows here. routing is the gateway's own record of what it tried and why.
       const [response, meta] = await Promise.all([result.response.catch(() => null), result.providerMetadata.catch(() => null)]);
       const model = response?.modelId || null;
-      console.log("coach answered", JSON.stringify({ asked, by: model, status, routing: meta?.gateway?.routing ?? null }));
+      const entry = { asked, by: model, status, ...shape, repeats, rewrote, routing: meta?.gateway?.routing ?? null };
+      console.log("coach answered", JSON.stringify(entry));
       if (model) ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify({ model })}\n`));
       // finish "length" on an empty reply: it thought until the cap and never answered.
       if (status) ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify(finish ? { status, finish } : { status })}\n`));
+      if (keep) {
+        const kept = Promise.resolve().then(() => keep(entry)).catch((e) => console.warn("coach event not kept", e?.message ?? e));
+        await Promise.race([kept, new Promise((r) => setTimeout(r, 1500))]);
+      }
       ctl.close();
     },
   });

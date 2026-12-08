@@ -107,6 +107,7 @@ export const HELP = {
     title: "Program",
     steps: [
       { name: "Your days", Icon: Dumbbell, spot: "program", text: "Tap one to change its lifts, sets, reps and rest." },
+      { name: "Add a workout", Icon: Plus, spot: "add-workout", text: "Name it, then add its lifts. It comes up on Today once it has one." },
       { name: "Rename workouts", Icon: Pencil, spot: "rename", text: "Call your days whatever you call them." },
       { name: "Bring in your own program", Icon: ClipboardPaste, spot: "import", text: "Paste a program you already run. Your head coach can review it." },
     ],

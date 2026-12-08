@@ -20,7 +20,7 @@ import { anchorOf, doInstead, swapsFor } from "../lib/busy.js";
 import { loadParts, partsIn, learnK, adjustedSeries } from "../lib/fatigue.js";
 import BusySheet from "../components/BusySheet.jsx";
 import { COACHES, coachFor } from "../data/coaches.js";
-import { isCardio, specLine, allDays, capRest, variantsOf } from "../data/program.js";
+import { isCardio, specLine, allDays, capRest, variantsOf, dayName } from "../data/program.js";
 import LiftHistory from "../components/LiftHistory.jsx";
 import { href } from "../lib/router.js";
 
@@ -45,6 +45,7 @@ const RESUME_GAP = 12 * 3600e3;
     starting. Lifts open and the coach can be asked, but nothing logs or saves until Start. */
 export default function Session({ day, existing, draft, preview, sessions, program, weighins, prefs, go, back, notify, onSaveDraft, onDiscardDraft, onFinish, onUpdate, onDelete, onProgramChange, nutrition, head, coachNotes, coachLearned, knowsOps, recovery }) {
   const dayProgram = program[day];
+  const dayLabel = dayName(program, day);
   const [extras, setExtras] = useState(() => draft?.extras || []);
   const [skipped, setSkipped] = useState(() => draft?.skipped || []);
   // Machine busy: lifts put off until later (shown last), and lifts swapped for another today ({ orig: swap }).
@@ -582,7 +583,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
       <div className="sticky">
         <header className="top">
           <button className="icon-btn boxed" onClick={() => back()} aria-label="Back"><ChevronLeft size={20} /></button>
-          <h1 className="top-title" data-day={day}>{dayProgram.name}</h1>
+          <h1 className="top-title" data-day={day}>{dayLabel}</h1>
           <span className="spacer" />
           {preview ? <span className="pill sets-pill">Preview · {doneSlots ? `${doneSlots} of ` : ""}{totalSlots} sets</span>
             : <span className="pill sets-pill" aria-live="polite"><Roll value={doneSlots} /> of {totalSlots} sets</span>}
@@ -653,7 +654,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
       {preview && (
         <div className="dock finish-dock">
           <button className="btn btn-day" onClick={() => go(href("session", day), { replace: true })}>
-            <Play size={20} strokeWidth={2.6} fill="currentColor" aria-hidden="true" /> {draft ? `Resume ${dayProgram.name}` : "Start lifting"}
+            <Play size={20} strokeWidth={2.6} fill="currentColor" aria-hidden="true" /> {draft ? `Resume ${dayLabel}` : "Start lifting"}
           </button>
         </div>
       )}
@@ -672,9 +673,9 @@ export default function Session({ day, existing, draft, preview, sessions, progr
       )}
 
       {sheet === "picker" && (
-        <ExercisePicker title="Add for today" sub={`Adds to this ${dayProgram.name} session only. Change the program in Settings.`}
+        <ExercisePicker title="Add for today" sub={`Adds to this ${dayLabel} session only. Change the program in Settings.`}
           coach={head} known={allDays(program).flatMap((d) => program[d].exercises).filter((e) => !isCardio(e.n))}
-          context={`Adding to today's ${dayProgram.name} workout (${dayProgram.detail}), mid-session.`}
+          context={`Adding to today's ${dayLabel} workout (${dayProgram.detail}), mid-session.`}
           existingNames={exercises.map((e) => e.n)} onClose={() => setSheet(null)}
           onPick={(ex) => { setExtras((xs) => [...xs, ex]); setFocus(ex.n); setActiveIdx(null); setSheet(null); }} />
       )}
@@ -708,7 +709,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
       {chat && <CoachChat key={`${chat.coach}|${chat.exercise}`} coach={chat.coach} exercise={chat.exercise} sessions={sessions} program={program} weighins={weighins} profile={prefs.profile} phase={prefs.phase} nutrition={nutrition}
         head={head} notes={coachNotes} learned={coachLearned} knowsOps={knowsOps} recovery={recovery} live={liveContext(exercises, grid, advice, chat.exercise)} onProgramChange={onProgramChange} onClose={() => setChat(null)} />}
       {sheet === "delete" && (
-        <ConfirmSheet title="Delete session?" body={`${dayProgram.name} on ${shortDate(existing.date)} and all its sets will be removed.`}
+        <ConfirmSheet title="Delete session?" body={`${dayLabel} on ${shortDate(existing.date)} and all its sets will be removed.`}
           confirm="Delete" onClose={() => setSheet(null)} onConfirm={() => { onDelete(existing); back("#/progress/workouts"); }} />
       )}
     </main>

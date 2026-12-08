@@ -4,7 +4,8 @@
    Needs a Chromium; set CHROMIUM_PATH if it isn't at /opt/pw-browsers/chromium. */
 import { mkdirSync } from "node:fs";
 import { startApp, launch, openApp } from "./e2e/app.mjs";
-import { account, SEARCH_RESULT, workout, day, entry } from "./e2e/fixtures.mjs";
+import { USER, text, streaming } from "./e2e/fake-backend.mjs";
+import { account, SEARCH_RESULT, SET_UP, workout, day, entry } from "./e2e/fixtures.mjs";
 
 const only = process.argv[2]; // a test's name, or part of it, to run just that one
 const tests = [];
@@ -857,6 +858,16 @@ test("week in review chip: the rainbow rim turns while it's new", async ({ page 
 test("keyboard: a sheet that opens typing hands the keyboard over without the page moving", async ({ page }) => {
   await page.goto(new URL("#/session/push", page.url()).href);
   const add = page.getByRole("button", { name: "Add a lift or cardio" });
+  // The screen first finishes sliding in (a view transition, lib/router.js). Until then the browser
+  // hands every tap to the transition's overlay, so Playwright's click kept retrying, scrolling the
+  // button into view a different way each time: the page moved before the sheet had even opened, and
+  // the measure below was already stale. The button is there once the transition has swapped screens.
+  await add.waitFor();
+  await page.waitForFunction(() => !document.activeViewTransition);
+  // Lexend (Google Fonts, display=swap) lands 50 to 75 ms after the screen: a line under the open card
+  // rewraps and moves the button 19px down, so a click aimed before it hit the row above, and Playwright
+  // scrolled the page to retry (about 1 run in 8). Measure and tap once it's in.
+  await page.evaluate(() => Promise.all([400, 500, 600, 700, 800].map((w) => document.fonts.load(`${w} 16px Lexend`))).then(() => document.fonts.ready));
   await add.scrollIntoViewIfNeeded();
   const y = await page.evaluate(() => scrollY);
   await add.click();
@@ -1023,6 +1034,293 @@ test("program: a workout taken out of the rotation moves aside and comes back", 
   await page.getByText("Legs is back in your rotation").waitFor();
   check("saved as on", await until(() => !savedState(backend).program?.legs?.off));
 });
+
+// Ed's other way out: delete a workout for good. It's listed nowhere after, its slot stays for past
+// sessions, and Undo on the toast puts it back as it was.
+test("program: a deleted workout is gone from the program, and Undo brings it back", async ({ page, backend }) => {
+  await page.goto(new URL("#/settings/program", page.url()).href);
+  const workouts = page.locator("section", { has: page.getByRole("heading", { name: "Workouts" }) });
+  await workouts.getByRole("link", { name: /^Shoulders/ }).click();
+  await page.getByRole("button", { name: "Delete Shoulders" }).click();
+  await page.getByRole("button", { name: "Delete workout" }).click();
+  await page.getByText("Shoulders deleted").waitFor();
+  await page.getByRole("heading", { name: "Program" }).waitFor(); // back on the list
+  check("gone from the workouts", !(await workouts.getByRole("link", { name: /^Shoulders/ }).count()));
+  check("and not set aside either", !(await page.getByRole("heading", { name: "Not in your rotation" }).count()));
+  check("saved: out, no lifts, slot kept", await until(() => { const sh = savedState(backend).program?.shoulders; return sh?.off === true && sh.exercises.length === 0 && sh.name === "Shoulders"; }));
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await workouts.getByRole("link", { name: /^Shoulders/ }).waitFor();
+  check("Undo: back with its lifts", await until(() => { const sh = savedState(backend).program?.shoulders; return sh && !sh.off && sh.exercises.length > 0; }));
+});
+
+/* The head coach chat (CoachChat). /api/coach answers as api/coach.js does: text/plain, the reply's
+   text and then a record per line, each after a \u001E ({"replies": [...]}, {"rewrite": "..."}). */
+const said = (reply, ...records) => reply + records.map((r) => `\u001E${JSON.stringify(r)}\n`).join("");
+const savedChat = (backend) => backend.tables.coach_messages || [];
+
+/** A test in the head coach chat: `answers` are what /api/coach says next, in turn, and `asked` the
+    requests it got. With none queued it says "OK." */
+function coachTest(name, fn, seed = {}) {
+  const answers = [], asked = [];
+  const coach = (url, body) => { asked.push(body); return answers.shift() ?? text(said("OK.")); };
+  test(name, (ctx) => fn({ ...ctx, answers, asked }), { ...account({ prefs: SET_UP }), ...seed, api: { "/api/coach": coach } });
+}
+
+/** #/coaches with setup done: the chat with Tank, open. Returns the sheet. */
+async function openCoachChat(page) {
+  await page.goto(new URL("#/coaches", page.url()).href);
+  const chat = page.getByRole("dialog");
+  await chat.getByRole("textbox", { name: "Your message for Tank" }).waitFor();
+  await chat.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished))); // slid all the way in
+  return chat;
+}
+const starter = (chat, q) => chat.getByRole("group", { name: "Suggested questions" }).getByRole("button", { name: q });
+
+coachTest("coach chat: a starter sends, Tank types, and the answer lands in bold with replies that send", async ({ page, answers, asked }) => {
+  let release;
+  answers.push(text(said("Strong month. **Bench is up 10 lb** since October.", { replies: ["What about squats?", "Plan my next week"] }), { wait: new Promise((ok) => (release = ok)) }));
+  const chat = await openCoachChat(page);
+  await starter(chat, "How's my training going?").click();
+  await chat.locator(".bubble.me", { hasText: "How's my training going?" }).waitFor();
+  const typing = chat.getByRole("img", { name: "Tank is typing" });
+  await typing.waitFor();
+  await chat.getByRole("button", { name: "Stop the answer" }).waitFor();
+  check("asked the head coach the starter", await until(() => asked.length === 1) && asked[0].mode === "head" && asked[0].messages.at(-1).content === "How's my training going?",
+    JSON.stringify(asked.map((a) => [a.mode, a.messages.at(-1)])));
+
+  release();
+  const answer = chat.locator(".bubble.them", { hasText: "Strong month." });
+  await answer.waitFor();
+  await typing.waitFor({ state: "detached" });
+  check("**bold** shows as bold, without the asterisks", (await answer.locator("strong").allTextContents()).join("|") === "Bench is up 10 lb" && !(await answer.textContent()).includes("*"),
+    await answer.innerHTML());
+  await chat.getByRole("button", { name: "Send" }).waitFor(); // Stop is Send again
+
+  const quick = chat.getByRole("group", { name: "Quick replies" });
+  check("the coach's replies are the chips", (await quick.getByRole("button").allTextContents()).join("|") === "What about squats?|Plan my next week",
+    (await quick.getByRole("button").allTextContents()).join("|"));
+  answers.push(text(said("Squats are steady at 225.")));
+  await quick.getByRole("button", { name: "What about squats?" }).click();
+  await chat.locator(".bubble.me", { hasText: "What about squats?" }).waitFor();
+  await chat.locator(".bubble.them", { hasText: "Squats are steady at 225." }).waitFor();
+  const sent = asked[1]?.messages || [];
+  check("the chip was sent, after the conversation so far", sent.at(-1)?.content === "What about squats?" && sent.some((m) => m.role === "assistant" && m.content.includes("Bench is up 10 lb")),
+    JSON.stringify(sent));
+});
+
+coachTest("coach chat: a rewrite record replaces what streamed in", async ({ page, backend, answers }) => {
+  const reply = streaming("Bench went up 10 lb. Let me check your squats.");
+  answers.push(reply.answer);
+  const chat = await openCoachChat(page);
+  await starter(chat, "How's my training going?").click();
+  const bubble = chat.locator(".bubble.them").last();
+  await chat.locator(".bubble.them", { hasText: "Let me check your squats." }).waitFor();
+  check("still answering while it streams", await chat.getByRole("button", { name: "Stop the answer" }).isVisible());
+
+  const final = "Bench went up 10 lb, and squats are up 15 lb since last month.";
+  reply.end(said("", { rewrite: final }));
+  await chat.getByRole("button", { name: "Send" }).waitFor();
+  check("the bubble reads as the rewrite, and only that", (await bubble.textContent()) === final, await bubble.textContent());
+  check("the rewrite is what's saved", await until(() => savedChat(backend).some((r) => r.role === "assistant" && r.content === final)),
+    JSON.stringify(savedChat(backend).map((r) => r.content)));
+});
+
+coachTest("coach chat: Stop keeps what came in so far, and with nothing in yet, takes the empty bubble away", async ({ page, backend, answers }) => {
+  // Part of an answer in, the rest still coming: Stop keeps the part.
+  const reply = streaming("Rest 2 to 3 minutes between");
+  answers.push(reply.answer);
+  const chat = await openCoachChat(page);
+  await starter(chat, "How's my training going?").click();
+  await chat.locator(".bubble.them", { hasText: "Rest 2 to 3 minutes between" }).waitFor();
+  await chat.getByRole("button", { name: "Stop the answer" }).click();
+  await chat.getByRole("button", { name: "Send" }).waitFor();
+  const kept = chat.locator(".bubble.them").last();
+  check("what came in stays as the answer", (await kept.textContent()) === "Rest 2 to 3 minutes between", await kept.textContent());
+  check("no typing dots left", !(await chat.getByRole("img", { name: "Tank is typing" }).count()));
+  check("the answer stopped coming", await until(() => reply.closed()));
+  check("and what was kept is saved", await until(() => savedChat(backend).some((r) => r.role === "assistant" && r.content === "Rest 2 to 3 minutes between")),
+    JSON.stringify(savedChat(backend).map((r) => r.content)));
+
+  // Nothing in yet (the answer never comes): Stop takes the typing bubble away, the question stays.
+  answers.push(text("", { wait: new Promise(() => {}) }));
+  const bubbles = chat.locator(".bubble");
+  const before = await bubbles.count();
+  await chat.getByRole("textbox", { name: "Your message for Tank" }).fill("And my squats?");
+  await chat.getByRole("button", { name: "Send" }).click();
+  await chat.getByRole("img", { name: "Tank is typing" }).waitFor();
+  check("the question and a typing bubble", await bubbles.count() === before + 2, String(await bubbles.count()));
+  await chat.getByRole("button", { name: "Stop the answer" }).click();
+  await chat.getByRole("img", { name: "Tank is typing" }).waitFor({ state: "detached" });
+  check("the empty bubble is gone, the question stays", await bubbles.count() === before + 1 && (await bubbles.last().textContent()) === "And my squats?",
+    (await bubbles.allTextContents()).join(" | "));
+  check("nothing saved for the stopped answer", savedChat(backend).filter((r) => r.role === "assistant").length === 2, // the hello, and the kept part
+    JSON.stringify(savedChat(backend).map((r) => [r.role, r.content])));
+});
+
+/* Yesterday's chat with Tank: two from Tank, two from the lifter, one from Tank. */
+const yesterday = (sec) => new Date(`${day(-1)}T18:00:${String(sec).padStart(2, "0")}`).toISOString();
+const oldChat = [["assistant", "Ready for legs?"], ["assistant", "Squats first today."], ["user", "My knee's a bit sore."], ["user", "Should I swap anything?"], ["assistant", "Swap squats for leg press today."]]
+  .map(([role, content], i) => ({ id: `33333333-3333-4333-8333-00000000000${i}`, user_id: USER.id, coach: "tank", role, content, meta: { chat: "chat-yesterday" }, created_at: yesterday(i * 5), updated_at: yesterday(i * 5) }));
+const withOldChat = { tables: { ...account({ prefs: SET_UP }).tables, coach_messages: oldChat } };
+
+coachTest("coach chat: past chats and back, bubbles grouped by speaker, and New chat starts over", async ({ page }) => {
+  const chat = await openCoachChat(page);
+  // Yesterday's chat went quiet, so this is a new one: the hello and the starters.
+  await starter(chat, "How's my training going?").waitFor();
+  check("nothing to start over yet", await chat.getByRole("button", { name: "New chat" }).isDisabled());
+
+  await chat.getByRole("button", { name: "Past chats" }).click();
+  const row = chat.getByRole("button", { name: /My knee's a bit sore\./ });
+  await row.waitFor();
+  check("the past chat says when and how long", /Yesterday.*5 messages/.test(await row.textContent()), await row.textContent());
+  await chat.getByRole("button", { name: "Back to the chat" }).click();
+  await starter(chat, "How's my training going?").waitFor();
+
+  await chat.getByRole("button", { name: "Past chats" }).click();
+  await row.click();
+  const bubbles = chat.locator(".bubble");
+  await bubbles.filter({ hasText: "Swap squats for leg press today." }).waitFor();
+  const shape = await bubbles.evaluateAll((els) => els.map((el) => ["me", "them", "first", "tail"].filter((c) => el.classList.contains(c)).join(" ")));
+  check("grouped by speaker, the tail on the last of each run",
+    shape.join(" | ") === "them first | them tail | me first | me tail | them first tail", shape.join(" | "));
+  check("a time where it starts", (await chat.locator(".chat-stamp").allTextContents()).length === 1 && (await chat.locator(".chat-stamp").textContent()).startsWith("Yesterday"));
+
+  await chat.getByRole("button", { name: "New chat" }).click();
+  await starter(chat, "How's my training going?").waitFor();
+  check("a new chat holds just the hello", await bubbles.count() === 1 && !(await bubbles.filter({ hasText: "leg press" }).count()), (await bubbles.allTextContents()).join(" | "));
+}, withOldChat);
+
+/** A finger pulling straight down from (x, from) to (x, to). */
+async function pull(page, context, { x, from, to, steps = 10, ms = 16 }) {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: from }] });
+  for (let i = 1; i <= steps; i++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: from + ((to - from) * i) / steps }] });
+    await page.waitForTimeout(ms);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
+coachTest("coach chat: a pull down on the header strip, off its buttons, closes it; one on the conversation doesn't", async ({ page, context }) => {
+  const chat = await openCoachChat(page);
+  // Beside the coach's name, under Past chats: none of the header's buttons, over the top of the conversation.
+  const spot = await page.evaluate(() => {
+    const head = document.querySelector(".sheet-convo .sheet-head").getBoundingClientRect();
+    const past = document.querySelector("[aria-label='Past chats']").getBoundingClientRect();
+    const who = document.querySelector(".convo-who").getBoundingClientRect();
+    const x = Math.round((past.left + who.left) / 2), y = Math.round(past.bottom + (head.bottom - past.bottom) / 2);
+    const at = document.elementFromPoint(x, y);
+    return { x, y, strip: !!at?.closest(".sheet-head") && !at.closest("button, .convo-who"), at: at?.className };
+  });
+  check("the spot is the bare header strip", spot.strip, JSON.stringify(spot));
+
+  // On the conversation (the hello), a pull is the conversation's own: the chat stays open.
+  const hello = await chat.locator(".bubble.them").first().boundingBox();
+  await pull(page, context, { x: hello.x + 20, from: hello.y + hello.height / 2, to: hello.y + 320 });
+  check("a pull on the conversation leaves it open", await chat.isVisible() && /#\/coaches/.test(page.url()), page.url());
+
+  await pull(page, context, { x: spot.x, from: spot.y, to: spot.y + 320 });
+  await page.waitForURL(/#\/today/);
+  await chat.getByRole("textbox", { name: "Your message for Tank" }).waitFor({ state: "detached" });
+});
+
+// A workout name needs a letter or number: "." read as a blank everywhere (Ed used it to hide two
+// workouts). Save waits, and a line under the field says why, in both rename sheets.
+test("program: a name with no letter or number (\".\") can't be saved, and says why", async ({ page, backend }) => {
+  await page.goto(new URL("#/settings/program/push", page.url()).href);
+  await page.getByRole("button", { name: "Rename Push" }).click();
+  const field = page.getByRole("textbox", { name: "Workout name" });
+  const save = page.getByRole("button", { name: "Save name" });
+  await field.fill(".");
+  await page.getByText("A name needs at least one letter or number.").waitFor();
+  check("Save waits", await save.isDisabled());
+  await field.press("Enter");
+  check("Enter doesn't save it either", await field.isVisible() && await page.getByRole("heading", { name: "Push", exact: true }).count() === 1);
+  await field.fill("Chest");
+  check("the line clears with a real name", (await page.locator("#rename-day-note").innerText()) === "");
+  await save.click();
+  await page.getByRole("heading", { name: "Chest", exact: true }).waitFor();
+  check("saved", await until(() => savedState(backend).program?.push?.name === "Chest"));
+
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: /^Rename workouts/ }).click();
+  const pull = page.locator('.rename-field[data-day="pull"]');
+  await pull.locator("input").fill("—");
+  await pull.getByText("A name needs at least one letter or number.").waitFor();
+  check("Save names waits", await page.getByRole("button", { name: "Save names" }).isDisabled());
+  await pull.locator("input").fill("");
+  check("blank keeps the old name, so it can save", await page.getByRole("button", { name: "Save names" }).isEnabled());
+});
+
+/** Ed's account: legs and shoulders emptied, named "." and deleted, with a legs session logged on the "." day. */
+const { PROGRAM: BUILT_IN } = await import("../src/data/program.js");
+function edAccount() {
+  const seed = account({ sessions: [
+    workout("ed1", "push", day(-6), { "Flat DB Press": [[60, 10]] }),
+    workout("ed2", "pull", day(-5), { "Lat Pulldown (Wide Grip)": [[140, 10]] }),
+    workout("ed3", "legs", day(-4), { "Leg Press (Heavy)": [[200, 10]] }),
+  ] });
+  const kv = seed.tables.storage_kv[0];
+  const rec = JSON.parse(kv.value);
+  rec.program = { ...BUILT_IN, legs: { ...BUILT_IN.legs, name: ".", off: true, exercises: [] }, shoulders: { ...BUILT_IN.shoulders, name: ".", off: true, exercises: [] } };
+  kv.value = JSON.stringify(rec);
+  return seed;
+}
+
+// The session on Ed's "." legs day reads as Legs in his history, not ".".
+test("history: a session on a workout named \".\" shows the slot's own name", async ({ page }) => {
+  await page.goto(new URL("#/progress/workouts", page.url()).href);
+  await page.getByRole("button", { name: /^Legs workout on/ }).waitFor();
+  check("no workout called \".\"", !(await page.getByRole("button", { name: /^\. workout on/ }).count()));
+}, edAccount());
+
+// Adding a workout: named with the same rule, it never takes a slot with past sessions (Ed's legs, which
+// would rename that history), opens in its editor, and stays off Today until it has a lift.
+test("program: a new workout skips a slot with past sessions, opens in its editor, and waits for a lift", async ({ page, backend }) => {
+  await page.goto(new URL("#/settings/program", page.url()).href);
+  await page.getByRole("button", { name: /^Add a workout/ }).click();
+  const field = page.getByRole("textbox", { name: "Workout name" });
+  const add = page.getByRole("button", { name: "Add workout" });
+  check("nothing typed: Add waits", await add.isDisabled());
+  await field.fill(".");
+  await page.getByText("A name needs at least one letter or number.").waitFor();
+  check("a junk name waits", await add.isDisabled());
+  await field.fill("push");
+  await page.getByText("You already have a workout called Push.").waitFor();
+  check("a name in use waits", await add.isDisabled());
+  await field.fill("Arms");
+  await add.click();
+  await page.getByText("Arms added to your rotation").waitFor();
+  await page.getByRole("heading", { name: "Arms", exact: true }).waitFor();
+  check("in its editor, on the free slot", page.url().endsWith("#/settings/program/shoulders"), page.url());
+  await page.getByText("No lifts yet. Arms comes up on Today once it has one.").waitFor();
+  check("saved: in the rotation, no lifts", await until(() => { const sh = savedState(backend).program?.shoulders; return sh?.name === "Arms" && !sh.off && sh.exercises.length === 0; }));
+  const legs = savedState(backend).program.legs;
+  check("Ed's legs slot, with its session, is untouched", legs.name === "." && legs.off === true && legs.exercises.length === 0, JSON.stringify(legs));
+
+  await page.goto(new URL("#/today", page.url()).href);
+  const hero = page.locator(".hero-card");
+  await hero.waitFor();
+  check("empty, it isn't up next", !(await hero.getByText("Arms").count()), await hero.innerText());
+  await hero.getByRole("button", { name: "Change" }).click();
+  const row = page.locator('.list-row[data-day="shoulders"]');
+  await row.waitFor();
+  check("in Change, it asks for lifts instead of opening empty", (await row.innerText()).includes("No lifts yet · Add some"), await row.innerText());
+  await row.click();
+  await page.getByRole("heading", { name: "Arms", exact: true }).waitFor();
+  check("tapping it opens its editor", page.url().endsWith("#/settings/program/shoulders"), page.url());
+
+  await page.goto(new URL("#/settings/program/shoulders", page.url()).href);
+  await page.getByRole("button", { name: "Add a lift" }).click();
+  await page.getByPlaceholder("Search or describe a lift").fill("Barbell Curl");
+  await page.locator(".lib-row", { hasText: "Barbell Curl" }).first().click();
+  await page.getByText("Barbell Curl added to Arms").waitFor();
+  check("saved with its lift and a detail to match", await until(() => { const sh = savedState(backend).program?.shoulders; return sh?.exercises.length === 1 && sh.detail !== "No lifts yet"; }));
+
+  await page.goto(new URL("#/today", page.url()).href);
+  await hero.getByText("Arms", { exact: true }).waitFor(); // never done, so it's up next now
+}, edAccount());
 
 /* What GymBuddy knows: the head coach's notes and what the app works out from the log, in one list. */
 const knowsSeed = (() => {

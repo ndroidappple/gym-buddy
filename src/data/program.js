@@ -115,6 +115,59 @@ export const MAX_DAYS = DAYS.length + EXTRA_DAYS.length;
 export const allDays = (program) => [...DAYS, ...EXTRA_DAYS.filter((d) => program?.[d])];
 /** The days in the rotation right now, in order. */
 export const activeDays = (program) => allDays(program).filter((d) => program?.[d] && !program[d].off);
+/** The days in the rotation that have at least one lift: what counts toward the week and gets a day
+    number. A workout just added in Settings is in the rotation but empty until it gets its first lift,
+    and until then it's a plan, not a training day. With none ready (never in practice), every active day. */
+export const readyDays = (program) => {
+  const active = activeDays(program);
+  const ready = active.filter((d) => program[d].exercises?.length);
+  return ready.length ? ready : active;
+};
+/** A workout deleted from the program: out of the rotation with no lifts (setup and import keep the
+    lifts on a slot they set aside, so only Delete leaves one empty). The slot itself stays, so past
+    sessions logged on it keep their name. */
+export const isDeleted = (day) => !!day?.off && !day.exercises?.length;
+/** The program's workouts, in the rotation or set aside, without deleted ones. */
+export const listedDays = (program) => allDays(program).filter((d) => program?.[d] && !isDeleted(program[d]));
+
+/* Workout names. A name needs at least one letter or digit, in any script: "." or "—" reads as a blank
+   on Today and in history, and a lifter once used "." to hide workouts he couldn't delete. Every place a
+   name is set (the editor, the rename sheet, a coach's rename, a pasted program, a new workout) goes
+   through cleanDayName, and every place one is shown goes through dayName, so names saved before the
+   rule still read as something. */
+export const DAY_NAME_MAX = 20; // so it fits the Today card
+const HAS_WORD = /[\p{L}\p{N}]/u;
+/** `name` as it would be saved: trimmed and cut to DAY_NAME_MAX, or "" when it has no letter or digit. */
+export function cleanDayName(name) {
+  const n = Array.from(String(name ?? "").replace(/\s+/g, " ").trim()).slice(0, DAY_NAME_MAX).join("").trim();
+  return HAS_WORD.test(n) ? n : "";
+}
+/** Why a typed workout name can't be saved, for the line under the field, or null when it can. */
+export const dayNameProblem = (name) => (!String(name ?? "").trim() ? "Give it a name."
+  : cleanDayName(name) ? null : "A name needs at least one letter or number.");
+/** The name a slot falls back to when its saved one has no letter or digit: the built-in day's
+    ("Legs"), "Workout 5" for an extra slot, "Custom" for the custom workout. */
+export const defaultDayName = (key) => PROGRAM[key]?.name
+  || (EXTRA_DAYS.includes(key) ? `Workout ${DAYS.length + EXTRA_DAYS.indexOf(key) + 1}` : "Workout");
+/** A workout's name to show (on screen, in history, to a coach): its saved name, or its fallback when
+    that has no letter or digit. Safe for a slot the program doesn't have. */
+export function dayName(program, key) {
+  const n = program?.[key]?.name;
+  return typeof n === "string" && HAS_WORD.test(n) ? n.trim() : defaultDayName(key);
+}
+
+/* Adding a workout. A slot whose past sessions show its name can't take a new one (that history would
+   read as the new workout), so a new workout goes in a deleted slot with no sessions, a built-in one
+   first, then in the next extra slot the program doesn't have yet. */
+/** The slot a new workout would go in, or null when every slot is in use or holds past sessions. A
+    workout in progress (`drafts`) holds its slot too, or it would open as the new workout's. */
+export function freeSlot(program, sessions = [], drafts = {}) {
+  const logged = new Set([...sessions.map((s) => s.day), ...Object.keys(drafts || {})]);
+  return [...DAYS, ...EXTRA_DAYS].find((d) => !logged.has(d) && (program?.[d] ? isDeleted(program[d]) : EXTRA_DAYS.includes(d))) || null;
+}
+/** A new workout: in the rotation, no lifts yet. `own` marks one added in the app, so its detail line
+    follows its lifts (detailFor in lib/importProgram.js) and there are no original lifts to restore. */
+export const newDay = (name) => ({ name: cleanDayName(name), detail: "No lifts yet", exercises: [], own: true });
 
 /* A cardio warm-up: any cardio done at the start of a day, e.g. "Stair Climber (Warm-up)". It's its own
    entry so a day can open with 5 easy minutes and still finish on the same machine: sessions key sets

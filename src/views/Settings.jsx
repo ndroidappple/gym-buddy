@@ -4,7 +4,7 @@ import { Sheet, InfoButton, ConfirmSheet } from "../components/ui.jsx";
 import { tracked, tracksAny, withTracked, substanceId, MAX_CUSTOM } from "../lib/wellness.js";
 import { ICONS, iconSrc } from "../lib/icons.js";
 import { VIEWS, applyView } from "../lib/view.js";
-import { activeDays, specLine, isCardio } from "../data/program.js";
+import { activeDays, specLine, isCardio, dayName } from "../data/program.js";
 import { href } from "../lib/router.js";
 import { shortDate, canVibrate } from "../lib/util.js";
 import { supabase } from "../supabase-client.js";
@@ -98,7 +98,7 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
           <div className="list">
             <a className="list-row" data-help="program" href={href("settings", "program")}>
               <Dumbbell size={18} aria-hidden="true" />
-              <span className="name">Program<span className="sub">{days.length} day{days.length === 1 ? "" : "s"} · {days.map((d) => program[d].name).join(", ")}</span></span>
+              <span className="name">Program<span className="sub">{days.length} day{days.length === 1 ? "" : "s"} · {days.map((d) => dayName(program, d)).join(", ")}</span></span>
               <ChevronRight size={18} aria-hidden="true" className="muted" />
             </a>
             {/* Phases live on Progress; this is the side door. */}
@@ -396,7 +396,7 @@ function ViewSheet({ value, program, onPick, onClose }) {
       title: "Lists",
       shows: (more) => (
         <div className="list view-ex-list">
-          <div className="list-row"><span className="name">{day?.name || "Push"}{more && <span className="sub">{day?.detail || "Chest + Triceps"} · {day?.exercises.length ?? 6} lifts</span>}</span><ChevronRight size={18} aria-hidden="true" className="muted" /></div>
+          <div className="list-row"><span className="name">{day ? dayName(program, d) : "Push"}{more && <span className="sub">{day?.detail || "Chest + Triceps"} · {day?.exercises.length ?? 6} lifts</span>}</span><ChevronRight size={18} aria-hidden="true" className="muted" /></div>
           <div className="list-row"><span className="name">Your coaches{more && <span className="sub">Ask a question or change your plan.</span>}</span><ChevronRight size={18} aria-hidden="true" className="muted" /></div>
         </div>
       ),

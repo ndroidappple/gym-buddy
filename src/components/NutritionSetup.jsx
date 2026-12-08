@@ -3,7 +3,7 @@ import { Check, ArrowUp, ListChecks } from "lucide-react";
 import { Sheet } from "./ui.jsx";
 import Coach from "./Coach.jsx";
 import { COACHES } from "../data/coaches.js";
-import { activeDays } from "../data/program.js";
+import { readyDays } from "../data/program.js";
 import { PHASE_TYPES } from "../lib/phase.js";
 import { num } from "../lib/util.js";
 import { ACTIVITY, GOALS, computeTargets, adjustTargets, latestWeight } from "../lib/nutrition.js";
@@ -19,7 +19,7 @@ export default function NutritionSetup({ coach = "tank", prefs, program, session
   const saved = prefs.nutrition || {};
   const phase = prefs.phase && !prefs.phase.endedAt ? prefs.phase : null;
   const recent = latestWeight(sessions, weighins);
-  const trainingDays = prefs.profile?.days || activeDays(program).length;
+  const trainingDays = prefs.profile?.days || readyDays(program).length;
   const [a, setA] = useState({ sex: saved.sex, age: saved.age, heightIn: saved.heightIn, activity: saved.activity, goal: saved.goal, weight: recent && recent.age <= 14 ? recent.bw : null });
   const [log, setLog] = useState([]);
   const [step, setStep] = useState("sex");

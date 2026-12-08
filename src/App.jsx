@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { PROGRAM, allDays, activeDays, CUSTOM, normalizeProgram, warmupOf, baseOf, renameLifts } from "./data/program.js";
+import { PROGRAM, allDays, activeDays, listedDays, CUSTOM, normalizeProgram, warmupOf, baseOf, renameLifts, cleanDayName, dayName, freeSlot, newDay } from "./data/program.js";
+import { detailFor } from "./lib/importProgram.js";
 import { useRoute, href } from "./lib/router.js";
 import { Toast, TabBar, Boot, LoadError, SyncNote, SHEET_OPEN } from "./components/ui.jsx";
 import { loadState, createSaver } from "./lib/store.js";
@@ -262,7 +263,7 @@ export default function App() {
     count: (w, day) => {
       const s = outsideSession(w, day, uid());
       upsertSession(s);
-      notify(`Counted as ${day === CUSTOM ? "a workout" : program[day]?.name || "a workout"}`, () => setSessions((p) => p.filter((x) => x.id !== s.id)));
+      notify(`Counted as ${day === CUSTOM || !program[day] ? "a workout" : dayName(program, day)}`, () => setSessions((p) => p.filter((x) => x.id !== s.id)));
     },
     skip: (w) => { skipOutside(w.id); notify("Skipped", () => unskipOutside(w.id)); },
     // Taken back out: it stays skipped, so Today doesn't offer it again.
@@ -324,7 +325,7 @@ export default function App() {
       const s = outsideSession(c, day, uid());
       setCardio((cur) => cur.filter((x) => x.id !== c.id));
       upsertSession(s);
-      notify(`Counted as ${day === CUSTOM ? "a workout" : program[day]?.name || "a workout"}`, () => {
+      notify(`Counted as ${day === CUSTOM || !program[day] ? "a workout" : dayName(program, day)}`, () => {
         setSessions((p) => p.filter((x) => x.id !== s.id));
         setCardio((cur) => [c, ...cur.filter((x) => x.id !== c.id)].sort((a, b) => b.start - a.start));
       });
@@ -385,14 +386,18 @@ export default function App() {
   }, [notify, upsertSession]);
 
   /* ── program ── */
-  const patchDay = (day, fn) => setProgram((p) => ({ ...p, [day]: { ...p[day], exercises: fn(p[day].exercises) } }));
+  // A workout added in the app (`own`) has no fixed description, so its detail line follows its lifts.
+  const patchDay = (day, fn) => setProgram((p) => {
+    const exercises = fn(p[day].exercises);
+    return { ...p, [day]: { ...p[day], exercises, ...(p[day].own ? { detail: detailFor(exercises) } : {}) } };
+  });
   const programOps = {
-    add: (day, ex) => { patchDay(day, (xs) => [...xs, { ...ex, custom: true }]); notify(`${ex.n} added to ${program[day].name}`); },
+    add: (day, ex) => { patchDay(day, (xs) => [...xs, { ...ex, custom: true }]); notify(`${ex.n} added to ${dayName(program, day)}`); },
     // A cardio warm-up goes first in the day, so it's the first card a session opens on.
     addWarmup: (day, cardioName) => {
       const w = warmupOf(cardioName);
       patchDay(day, (xs) => [w, ...xs.filter((e) => e.n !== w.n)]);
-      notify(`${baseOf(w.n)} warm-up added to ${program[day].name}`);
+      notify(`${baseOf(w.n)} warm-up added to ${dayName(program, day)}`);
     },
     remove: (day, name) => {
       const xs = program[day].exercises;
@@ -401,18 +406,43 @@ export default function App() {
       patchDay(day, (list) => list.filter((e) => e.n !== name));
       notify(`${name} removed`, () => patchDay(day, (list) => { const c = [...list]; c.splice(i, 0, ex); return c; }));
     },
+    // A name with no letter or digit ("." or "—") is never saved: the sheets block it, and this is the backstop.
     rename: (day, name) => {
-      const n = name.trim().slice(0, 20);
+      const n = cleanDayName(name);
       if (!n || n === program[day].name) return;
       setProgram((p) => ({ ...p, [day]: { ...p[day], name: n } }));
+    },
+    // A new workout, in the rotation with no lifts (the rotation skips it until it has one; see nextDayAfter).
+    // It never takes a slot with past sessions, which would show under its name (freeSlot). Returns the
+    // slot, for its editor, or null when there's no room or no name. Undo takes it back out.
+    addDay: (name) => {
+      const n = cleanDayName(name);
+      const key = freeSlot(program, sessions, drafts);
+      if (!n || !key) return null;
+      const before = program[key];
+      setProgram((p) => ({ ...p, [key]: newDay(n) }));
+      notify(`${n} added to your rotation`, () => setProgram((p) => {
+        const c = { ...p };
+        if (before) c[key] = before; else delete c[key];
+        return c;
+      }));
+      return key;
     },
     // In or out of the rotation: an out workout keeps its lifts and history, and can be put back. The last
     // workout in the rotation can't go.
     rotation: (day, on) => {
-      const name = program[day].name;
+      const name = dayName(program, day);
       if (!on && activeDays(program).filter((d) => d !== day).length === 0) return;
       setProgram((p) => ({ ...p, [day]: { ...p[day], off: !on } }));
       notify(on ? `${name} is back in your rotation` : `${name} taken out of your rotation`, () => setProgram((p) => ({ ...p, [day]: { ...p[day], off: on } })));
+    },
+    // Gone for good: out of the rotation with its lifts cleared, so it's listed nowhere (isDeleted). The
+    // slot stays, so past sessions logged on it keep their name. Undo puts it back as it was.
+    deleteDay: (day) => {
+      const before = program[day];
+      if (!before.off && activeDays(program).filter((d) => d !== day).length === 0) return;
+      setProgram((p) => ({ ...p, [day]: { ...p[day], off: true, exercises: [] } }));
+      notify(`${dayName(program, day)} deleted`, () => setProgram((p) => ({ ...p, [day]: before })));
     },
     update: (day, name, patch) => patchDay(day, (xs) => xs.map((e) => (e.n === name ? { ...e, ...patch } : e))),
     move: (day, name, dir) => patchDay(day, (xs) => {
@@ -425,7 +455,7 @@ export default function App() {
     restore: (day) => {
       const before = program[day];
       setProgram((p) => ({ ...p, [day]: before.orig ? { ...p[day], exercises: before.orig } : { ...PROGRAM[day], name: p[day].name, off: p[day].off } }));
-      notify(`${before.name} restored`, () => setProgram((p) => ({ ...p, [day]: before })));
+      notify(`${dayName(program, day)} restored`, () => setProgram((p) => ({ ...p, [day]: before })));
     },
   };
 
@@ -558,7 +588,7 @@ export default function App() {
     case "progress": view = <Progress key={route.open || "p"} {...common} open={route.open} />; break;
     case "lift": view = <Lift {...common} name={route.lift} />; break;
     case "settings": view = <Settings {...common} thread={thread} onRename={programOps.rename} />; break;
-    case "program": view = allDays(program).includes(route.day) ? <ProgramEditor {...common} day={route.day} ops={programOps} /> : <ProgramList {...common} onRename={programOps.rename} />; break;
+    case "program": view = listedDays(program).includes(route.day) ? <ProgramEditor {...common} day={route.day} ops={programOps} /> : <ProgramList {...common} onRename={programOps.rename} onAdd={programOps.addDay} />; break;
     case "export": view = <Export {...common} />; break;
     case "ai": view = <AiAssistants {...common} />; break;
     case "nutrition": {
