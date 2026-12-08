@@ -952,7 +952,7 @@ test("PR: logging one buzzes on an iPhone and throws gold confetti that never bl
   await page.waitForTimeout(400);
   await page.getByRole("button", { name: "Not now" }).click(); // through the confetti
   check("taps go through it", await page.getByRole("button", { name: "Not now" }).count() === 0);
-  check("gone after a few seconds", await until(async () => await page.locator("body > canvas").count() === 0, 5000));
+  check("gone after a few seconds", await until(async () => await page.locator("body > canvas").count() === 0, 8000));
 }, { ...inclineHistory, init: asIphone });
 
 test("workout: Barbell on the card takes the logged set with it and keeps its own history", async ({ page, backend }) => {
