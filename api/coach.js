@@ -663,6 +663,9 @@ export function toReplyStream(result, asked) {
       // A later step that says the reply again in other words replaces it (it has the lookup's facts):
       // a {rewrite} record with the whole reply as it should read, which the app shows instead.
       let rewrote = 0;
+      // For the log, per model step: the tools it called and whether it wrote text (never the text),
+      // to see how often a reply takes several steps and where repeats and rewrites come from.
+      const steps = [];
       const settle = () => {
         if (held === null) return;
         const t = held;
@@ -674,6 +677,9 @@ export function toReplyStream(result, asked) {
       };
       try {
         for await (const part of result.fullStream) {
+          if (part.type === "start-step") steps.push({ tools: [], text: false });
+          else if (part.type === "tool-call") steps.at(-1)?.tools.push(part.toolName);
+          else if (part.type === "text-delta" && part.text?.trim() && steps.length) steps.at(-1).text = true;
           if (part.type === "text-delta" && part.text) {
             if (held === null) { say(part.text); continue; }
             held += part.text;
@@ -729,7 +735,8 @@ export function toReplyStream(result, asked) {
         failure = e;
       }
       settle();
-      if (repeats || rewrote) console.warn("coach repeat dropped", JSON.stringify({ asked, repeats, rewrote }));
+      const shape = { steps: steps.length, tools: steps.map((x) => x.tools), text: steps.map((x) => x.text) };
+      if (repeats || rewrote) console.warn("coach repeat dropped", JSON.stringify({ asked, repeats, rewrote, ...shape }));
       if (rewrote) record({ rewrite: said.trim() });
       for (const r of records) ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify(r)}\n`));
       let status = null;
@@ -747,7 +754,7 @@ export function toReplyStream(result, asked) {
       // spent credit only shows here. routing is the gateway's own record of what it tried and why.
       const [response, meta] = await Promise.all([result.response.catch(() => null), result.providerMetadata.catch(() => null)]);
       const model = response?.modelId || null;
-      console.log("coach answered", JSON.stringify({ asked, by: model, status, routing: meta?.gateway?.routing ?? null }));
+      console.log("coach answered", JSON.stringify({ asked, by: model, status, ...shape, repeats, rewrote, routing: meta?.gateway?.routing ?? null }));
       if (model) ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify({ model })}\n`));
       // finish "length" on an empty reply: it thought until the cap and never answered.
       if (status) ctl.enqueue(enc.encode(`${PROPOSAL_MARK}${JSON.stringify(finish ? { status, finish } : { status })}\n`));

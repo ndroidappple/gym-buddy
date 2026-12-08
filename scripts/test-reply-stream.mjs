@@ -200,6 +200,22 @@ const REPLIES = ["offer_replies", { replies: ["Swap a lift", "Add a leg day"] }]
   ok("held text: memory record kept", r.records.some((x) => x.memory?.[0] === "Trains 2 days"), JSON.stringify(r.records));
 }
 
+// The logs: how many steps, each step's tools and whether it wrote, and repeats and rewrites, so
+// Vercel's logs show how often these happen. Never the text itself.
+{
+  const line = (r, label) => { const l = r.logs.find((x) => x[0] === label); return l ? JSON.parse(l[1]) : null; };
+  const dropped = await run([step(ANSWER, [["look_up_food", { query: "workouts" }]]), step(ANSWER, [REPLIES])]);
+  const a = line(dropped, "coach answered");
+  eq("log: a dropped repeat, the reply's shape", [a?.steps, a?.tools, a?.text, a?.repeats, a?.rewrote], [2, [["look_up_food"], ["offer_replies"]], [true, true], 1, 0]);
+  eq("log: a dropped repeat, the warning's shape", line(dropped, "coach repeat dropped"), { asked: "mock-model", repeats: 1, rewrote: 0, steps: 2, tools: [["look_up_food"], ["offer_replies"]], text: [true, true] });
+  const reworded = await run([step(ANSWER, [["look_up_food", { query: "q" }]]), step("Two workouts in your program right now: Workout A, your push day, and Workout B, your pull day.", [REPLIES])]);
+  eq("log: a rewrite is counted", line(reworded, "coach answered")?.rewrote, 1);
+  const one = await run([step(ANSWER, [REPLIES])]);
+  const o = line(one, "coach answered");
+  eq("log: one step", [o?.steps, o?.tools, o?.text, o?.repeats, o?.rewrote], [1, [["offer_replies"]], [true], 0, 0]);
+  ok("log: no message text in any line", ![...dropped.logs, ...reworded.logs, ...one.logs].some((l) => /workout|push|pull/i.test(JSON.stringify(l))), JSON.stringify(dropped.logs));
+}
+
 // Prevention: once the model has written something, the next step is told not to say it again.
 {
   const r = await run([step(ANSWER, [["look_up_food", { query: "q" }]]), step("", [REPLIES])], { prepareStep: laterSteps("BASE", ["offer_replies"]) });
