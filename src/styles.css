@@ -973,8 +973,11 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
 .sheet-chat.sheet-convo { height: calc(100% - var(--safe-t) - 8px); max-height: none; overflow: hidden; --them: #E8E4DD; --glass-chat: color-mix(in srgb, var(--surface) 74%, transparent); --head-h: 116px; }
 :root[data-theme="dark"] .sheet-convo { --them: #27252E; --glass-chat: color-mix(in srgb, var(--surface-2) 72%, transparent); }
 .sheet-convo .sheet-grab { position: absolute; top: 0; left: 0; right: 0; z-index: 3; margin: 8px auto 0; }
-.sheet-convo .sheet-head { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 8px; padding: 20px 14px 18px; pointer-events: none; }
-.sheet-convo .sheet-head :is(button, .convo-who) { pointer-events: auto; }
+/* The whole header strip is the handle for pulling the chat down, like any other sheet's header, not
+   just the coach and the grab bar. It takes the touches over the top of the conversation to do it:
+   what scrolls under there is frosted out of reading anyway, and a scroll or a tap starts anywhere
+   below. (CoachChat hands a mouse wheel over the strip on to the conversation.) */
+.sheet-convo .sheet-head { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 8px; padding: 20px 14px 18px; }
 /* The frost: the conversation blurs as it slides under the header and fades out toward the top. */
 .sheet-convo .sheet-head::before { content: ""; position: absolute; inset: 0 0 -14px; z-index: -1; pointer-events: none;
   background: linear-gradient(to bottom, var(--bg) 35%, color-mix(in srgb, var(--bg) 60%, transparent) 72%, transparent);
