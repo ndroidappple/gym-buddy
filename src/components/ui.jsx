@@ -281,7 +281,10 @@ export function Sheet({ title, sub, lead, actions, head, onClose, children, labe
       removeEventListener("keydown", onKey);
       openSheets.splice(openSheets.indexOf(me), 1);
       if (!openSheets.length) document.body.style.overflow = "";
-      prev?.focus?.();
+      // Back to what opened it, where it is: the page was locked while the sheet was up, so there's
+      // nothing to scroll to, and a plain focus() could jolt it (it did in dev, where React runs this
+      // cleanup once right after the sheet opens, moving the page behind a sheet that hadn't closed).
+      prev?.focus?.({ preventScroll: true });
     };
   }, []);
   // Portalled to <body>: a sheet opened from a sticky header would otherwise sit under the tab bar.
