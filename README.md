@@ -35,7 +35,8 @@ PR, into what's here.
   hello and voice.
 - **A head coach you talk to.** Picked at sign-up, they run setup (goals, bodyweight, training days),
   set your nutrition targets, and hold one ongoing conversation with a memory of what matters (an
-  injury, your equipment). Every answer sees your last 30 days of training and food in full, plus
+  injury, your equipment). GymBuddy also picks up patterns from your log on its own (the days you
+  really train, lifts you keep swapping, how completely you log food, changes you turned down). Every answer sees your last 30 days of training and food in full, plus
   your whole history summarized further back.
 - **Changes on a card, never behind your back.** Coaches can propose program changes or fixes to your
   food log, but nothing changes until you tap Apply, and Undo takes it back.

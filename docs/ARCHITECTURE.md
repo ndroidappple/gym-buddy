@@ -159,8 +159,25 @@ phone-first outbox (`src/lib/coachThread.js`):
 - `coach_messages`: one row per message. A nightly pg_cron job deletes anything older than 30 days.
 - `coach_memory`: one row per lifter, up to 20 short notes. The coach updates them with the
   `remember` tool when the lifter says something lasting (an injury, equipment, schedule), and reads
-  them before every answer. The crew sees them too. **Settings → What … remembers** lists them, deletes
-  any, and clears the chat history.
+  them before every answer. The crew sees them too.
+
+**What GymBuddy knows without being told** (`src/lib/knows.js`): patterns worked out in code from the
+log on the phone, fresh every time, so one that stops being true drops off on its own. No model is
+involved. Every coach reads them after the memory notes, told not to copy them into `remember`:
+
+- *Schedule:* the weekdays trained in at least half of the last 6 weeks, and the workout that keeps
+  landing on each (3+ times, 60%+ of the time). Needs 8 workouts across 3 weeks.
+- *Food habit* (food tracking on): logging on under 60% of the last 28 days, or 2+ logged days (and a
+  quarter of them) under half the calorie target. The coach also gets a hint the lifter doesn't see:
+  a missing or low day is unlogged meals, not undereating.
+- *Swaps:* a lift not in the plan done in place of a planned lift for the same muscle (`muscleOf()`)
+  in 2 of the last 3 times that workout was done. A tie between two planned lifts says nothing.
+- *Said no:* program changes dismissed or undone on a coach's card, for 180 days (the last 8), with
+  a hint not to propose them again. Applying the same change later takes it back.
+
+Only the "no"s and what the lifter deleted are stored, in `prefs.knows` (`declined`, and `hidden`:
+a deleted pattern stays out for 60 days). **Settings → What GymBuddy knows** lists the chat notes and
+these in one list, each pattern with its evidence, deletes any, and clears the chat history.
 
 **Ask about a workout:** a workout's recap (the Summary, straight after finishing or opened from
 Progress → Workouts) has an Ask button that opens the same head coach conversation with `workout` set.
