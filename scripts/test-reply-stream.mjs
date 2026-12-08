@@ -2,14 +2,23 @@
    with a mock model, set up like the head coach: a lookup step lets the SDK run another step, and the
    model may write its whole answer in the lookup step, then write it again in the next one. The lifter
    should see it once, and text a later step really adds (the answer after a lookup) still comes through.
-   Run: node scripts/test-reply-stream.mjs   (exits 1 on any failure) */
+   Run: node scripts/test-reply-stream.mjs   (exits 1 on any failure)
+        node scripts/test-reply-stream.mjs --delay   (also prints how much of each later step's text
+        was held back before the lifter saw any of it) */
 import { streamText, stepCountIs, tool, jsonSchema } from "ai";
-import { MockLanguageModelV4, convertArrayToReadableStream } from "ai/test";
+import { MockLanguageModelV4 } from "ai/test";
 import { toReplyStream, PROPOSAL_MARK, COACH_TOOLS, FOOD_LOG_TOOLS, MEMORY_TOOL, noLookup, laterSteps, NO_REPEAT, restates } from "../api/coach.js";
 
 let failed = 0;
 const ok = (name, cond, detail = "") => { if (!cond) { failed++; console.error(`✗ ${name}${detail ? `\n    ${String(detail).slice(0, 1500)}` : ""}`); } };
 const eq = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), `got  ${JSON.stringify(got)}\n    want ${JSON.stringify(want)}`);
+
+// The log lines toReplyStream writes, kept for the checks below instead of printed.
+const logs = [];
+for (const level of ["log", "warn"]) {
+  const real = console[level];
+  console[level] = (...args) => (typeof args[0] === "string" && args[0].startsWith("coach ") ? logs.push(args) : real(...args));
+}
 
 const usage = { inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 10, text: 10, reasoning: 0 } };
 let callId = 0;
@@ -21,12 +30,30 @@ const step = (text, calls = []) => [
   ...calls.map(([toolName, input]) => ({ type: "tool-call", toolCallId: `c${++callId}`, toolName, input: JSON.stringify(input) })),
   { type: "finish", finishReason: { unified: calls.length ? "tool-calls" : "stop", raw: undefined }, usage },
 ];
+/** A model stream that hands over one part at a time, letting everything downstream catch up in
+    between, so the test can see how much a step had written when its text first reached the app. */
+const paced = (parts, seen) => new ReadableStream({
+  async start(c) {
+    for (const p of parts) { await new Promise((r) => setImmediate(r)); seen(p); c.enqueue(p); }
+    c.close();
+  },
+});
+const wordCount = (text) => (text.match(/[A-Za-z0-9]+(?:'[a-z]+)?/g) || []).length;
 
 /** Runs the head coach's tools and step rules over the given steps; returns what the app gets. */
 async function run(steps, { prepareStep } = {}) {
   let n = 0;
   const lookups = [];
-  const model = new MockLanguageModelV4({ doStream: async () => ({ stream: convertArrayToReadableStream(steps[Math.min(n++, steps.length - 1)]) }) });
+  // Per model step: characters of text written so far, and whether its text is done.
+  const wrote = [];
+  const ended = [];
+  const model = new MockLanguageModelV4({
+    doStream: async () => {
+      const k = n++;
+      wrote[k] = 0;
+      return { stream: paced(steps[Math.min(k, steps.length - 1)], (p) => { if (p.type === "text-delta") wrote[k] += p.delta.length; if (p.type === "text-end") ended[k] = true; }) };
+    },
+  });
   // The real lookups go to USDA and the web; these answer at once, like a found label.
   const stub = (name) => tool({ description: name, inputSchema: jsonSchema({ type: "object", properties: { query: { type: "string" } } }), execute: async ({ query }) => { lookups.push(query); return { found: true, name: query, kcal: 150, protein: 15 }; } });
   const result = streamText({
@@ -36,14 +63,35 @@ async function run(steps, { prepareStep } = {}) {
     stopWhen: [stepCountIs(5), noLookup],
     ...(prepareStep ? { instructions: "BASE", prepareStep } : {}),
   });
-  const raw = await new Response(toReplyStream(result, "mock-model")).text();
+  logs.length = 0;
+  const reader = toReplyStream(result, "mock-model").getReader();
+  const dec = new TextDecoder();
+  let raw = "";
+  // For each step, how much of its text had been written when the first of it reached the app.
+  const firstOut = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const chunk = dec.decode(value, { stream: true });
+    const k = n - 1;
+    if (!raw.includes(PROPOSAL_MARK) && chunk.split(PROPOSAL_MARK)[0].trim() && wrote[k] > 0 && firstOut[k] === undefined) firstOut[k] = ended[k] ? "end" : wrote[k];
+    raw += chunk;
+  }
   const [text, ...rest] = raw.split(PROPOSAL_MARK);
   const records = rest.map((l) => JSON.parse(l));
   // What the app shows once the reply is in (askCoach): a rewrite, else the streamed text.
   const shown = records.filter((r) => typeof r.rewrite === "string").map((r) => r.rewrite).pop() ?? text;
   // What each model call was told: its instructions (the system message).
   const told = model.doStreamCalls.map((c) => c.prompt.filter((m) => m.role === "system").map((m) => m.content).join("\n"));
-  return { text, shown, records, modelCalls: n, lookups, told };
+  // Each later step that wrote: how much of it was held back before any of it showed.
+  const held = steps.slice(1, n).map((parts, i) => {
+    const k = i + 1;
+    const all = parts.filter((p) => p.type === "text-delta").map((p) => p.delta).join("");
+    if (!all.trim()) return null;
+    const at = firstOut[k] === undefined ? null : firstOut[k] === "end" ? all.length : firstOut[k];
+    return { step: k, chars: at, words: at === null ? null : wordCount(all.slice(0, at)), total: all.length, totalWords: wordCount(all), whole: firstOut[k] === "end" };
+  }).filter(Boolean);
+  return { text, shown, records, modelCalls: n, lookups, told, held, logs: logs.slice() };
 }
 
 const ANSWER = "You've got two workouts in your program: Workout A (push) and Workout B (pull).";
