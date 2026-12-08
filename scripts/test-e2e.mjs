@@ -858,6 +858,12 @@ test("week in review chip: the rainbow rim turns while it's new", async ({ page 
 test("keyboard: a sheet that opens typing hands the keyboard over without the page moving", async ({ page }) => {
   await page.goto(new URL("#/session/push", page.url()).href);
   const add = page.getByRole("button", { name: "Add a lift or cardio" });
+  // The screen first finishes sliding in (a view transition, lib/router.js). Until then the browser
+  // hands every tap to the transition's overlay, so Playwright's click kept retrying, scrolling the
+  // button into view a different way each time: the page moved before the sheet had even opened, and
+  // the measure below was already stale. The button is there once the transition has swapped screens.
+  await add.waitFor();
+  await page.waitForFunction(() => !document.activeViewTransition);
   await add.scrollIntoViewIfNeeded();
   const y = await page.evaluate(() => scrollY);
   await add.click();
