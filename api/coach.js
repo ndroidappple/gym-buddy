@@ -355,24 +355,25 @@ export function nutritionInstructions(context = "", coach = "tank") {
 
 /* Ask-a-coach. Runs as a Vercel Function; the model is reached through Vercel AI Gateway,
    which authenticates with the deployment's OIDC token (no API key in the app).
-   The head coach is Claude Sonnet, paid from bought gateway credits: no Claude model is eligible for
-   the free $5 a month, so until credits are bought the gateway skips it without trying and the
-   Gemini fallback answers. Everything else is Gemini 2.5. Flash itemizes meals and reviews
-   programs, where getting the numbers right matters; Flash-Lite answers chat, where speed does
-   (a reply is well under $0.001, a meal about $0.004). AI_GATEWAY_MODEL forces one model for every
-   mode. If the first model fails (credit used up, an outage) the gateway tries the other Gemini,
-   then free models, in order; free models come and go, so there are two. */
+   Every coach runs on GPT-5.2, the smartest model AI Gateway's free $5 a month covers (no Claude
+   model, and no Gemini newer than 2.5, is eligible for the free credit: the gateway skips them
+   without trying). A heavy month is a few dozen requests, well under a dollar. AI_GATEWAY_MODEL
+   forces one model for every mode. If GPT-5.2 fails (an outage, a rate limit) the gateway tries
+   Gemini 2.5 Flash, then Flash-Lite, both on the same credit. There are no free fallbacks: the
+   free models on the gateway may keep prompts, and these carry the lifter's food and substance logs.
+   The head coach asks for Claude Sonnet first, paid from bought gateway credits: until credits are
+   bought the gateway skips it without trying and GPT-5.2 answers. */
+const SMART = "openai/gpt-5.2";
 const FLASH = "google/gemini-2.5-flash";
 const LITE = "google/gemini-2.5-flash-lite";
-const FREE = ["inclusionai/ling-3.1-flash-free", "poolside/laguna-s-2.1-free"];
 // The head coach is the conversation lifters judge the whole app by: it reads 30 days of training
-// and food, connects them, and changes their plan. Claude Sonnet, falling back to Gemini. About
-// 1-3 cents a reply (prompt caching cuts the repeated context on follow-ups); HEAD_MODEL overrides it.
+// and food, connects them, and changes their plan. Claude Sonnet, falling back to GPT-5.2, then
+// Gemini. About 1-3 cents a reply (prompt caching cuts the repeated context on follow-ups);
+// HEAD_MODEL overrides it.
 const SONNET = "anthropic/claude-sonnet-5.5";
-// A workout walkthrough judges every set against history and the plan: Flash too.
-const MODELS = { chat: LITE, nutrition: LITE, head: process.env.HEAD_MODEL || SONNET, food: FLASH, review: FLASH, walk: FLASH, lift: FLASH };
+const MODELS = { chat: SMART, nutrition: SMART, head: process.env.HEAD_MODEL || SONNET, food: SMART, review: SMART, walk: SMART, lift: SMART };
 export const modelFor = (mode) => process.env.AI_GATEWAY_MODEL || MODELS[mode] || MODELS.chat;
-export const fallbacksFor = (model) => [FLASH, LITE, ...FREE].filter((m) => m !== model);
+export const fallbacksFor = (model) => [SMART, FLASH, LITE].filter((m) => m !== model);
 
 const COACHES = {
   tank: ["Tank", "chest and triceps"], wings: ["Wings", "back and biceps"], boulder: ["Boulder", "shoulders"],
@@ -534,7 +535,7 @@ export async function POST(request) {
     // Lifts to pick: always the tool call, with a sentence when the model writes one.
     ...(lift ? { toolChoice: { type: "tool", toolName: "suggest_lifts" } } : {}),
     // How hard it thinks first: a quick answer mid-set or a meal (standard nutrition values need
-    // little thought, and long thinking left slow free models with no tokens to answer); more for
+    // little thought, and long thinking eats into the output cap); more for
     // reading a whole program.
     reasoning: review ? "medium" : "low",
     // A meal may look products up first (the databases, then the web for what they don't have):

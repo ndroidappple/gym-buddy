@@ -47,10 +47,11 @@ Import the repo as a Vite project (no settings to change) and add environment va
 
 The coaches use [Vercel AI Gateway](https://vercel.com/docs/ai-gateway). On Vercel it authenticates on
 its own; to call it from `vercel dev` on your machine, set `AI_GATEWAY_API_KEY`. The crew,
-food logging and reviews use Gemini 2.5 Flash and Flash-Lite (with free fallbacks), which the
-gateway's free monthly credit covers. The head coach chat uses Claude Sonnet 5.5 (about 1 to 3 cents a
-reply), which needs bought AI Gateway credits: Claude isn't eligible for the free credit, so without
-them the head coach quietly answers with Gemini 2.5 Flash. Set a monthly budget on the gateway too.
+food logging and reviews use GPT-5.2 (with Gemini 2.5 Flash and Flash-Lite as fallbacks), which the
+gateway's free monthly credit covers. The head coach chat asks for Claude Sonnet 5.5 first (about 1
+to 3 cents a reply), which needs bought AI Gateway credits: Claude isn't eligible for the free
+credit, so without them the head coach quietly answers with GPT-5.2. Set a monthly budget on the
+gateway too.
 
 ## 3. Background jobs (rest alerts and weekly reviews)
 
