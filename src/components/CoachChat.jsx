@@ -6,7 +6,7 @@ import { Sheet } from "./ui.jsx";
 import Coach from "./Coach.jsx";
 import { COACHES, coachFor } from "../data/coaches.js";
 import { activeDays } from "../data/program.js";
-import { askCoach, buildContext, workoutFocus } from "../lib/coachChat.js";
+import { askCoach, buildContext, workoutFocus, smartCoachOn as smartCoachNow, modelName } from "../lib/coachChat.js";
 import { applyChanges } from "../lib/programChange.js";
 import { previewFoodEdits, applyFoodEdits } from "../lib/foodEdit.js";
 import { useReducedMotion } from "../lib/motion.js";
@@ -36,11 +36,11 @@ const FOOD_STARTERS = ["What should I eat to hit my protein today?", "How's my e
    be applied any more (the program or log may have moved on): it shows as decided or not applied. */
 const fromRow = (r) => ({
   id: r.id, role: r.role, content: r.content, coach: r.coach, at: r.created_at, chat: r.meta?.chat,
-  preview: r.meta?.preview, what: r.meta?.what, replies: r.meta?.replies, remembered: r.meta?.remembered,
+  preview: r.meta?.preview, what: r.meta?.what, replies: r.meta?.replies, remembered: r.meta?.remembered, by: r.meta?.by,
   decision: r.meta?.decision || (r.meta?.preview ? "dismissed" : undefined),
 });
 const metaOf = (m) => {
-  const meta = { chat: m.chat, preview: m.preview, what: m.what, decision: m.decision, replies: m.replies, remembered: m.remembered };
+  const meta = { chat: m.chat, preview: m.preview, what: m.what, decision: m.decision, replies: m.replies, remembered: m.remembered, by: m.by };
   return Object.values(meta).some((v) => v !== undefined) ? JSON.parse(JSON.stringify(meta)) : null;
 };
 // The lifter's own calendar day for a saved timestamp.
@@ -236,8 +236,10 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
     });
     try {
       // A blank reply is usually a one-off (the model ran long thinking); ask once more before saying so.
-      const { text: reply, changes, replies, foodEdits, memory } = await ask().catch((e) => (e.kind === "empty" ? ask() : Promise.reject(e)));
+      const { text: reply, changes, replies, foodEdits, memory, model } = await ask().catch((e) => (e.kind === "empty" ? ask() : Promise.reject(e)));
       const done = { role: "assistant", coach, content: reply.trim(), replies, at: new Date().toISOString() };
+      // Labs: say which model answered, to compare it with the usual one.
+      if (headChat && smartCoachNow() && model) done.by = model;
       if (changes.length && onProgramChange) Object.assign(done, { content: done.content || "Here's the change I'd make.", changes, what: "program", preview: applyChanges(program, changes) });
       else if (foodEdits.length && foodLog) {
         // Checked against the log now; the ops keep entry ids, so Apply hits the same entries later.
@@ -343,6 +345,7 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
                     </span>
                   )}
                 </p>
+                {m.by && <p className="chat-by">{modelName(m.by)}</p>}
                 {m.remembered && <p className="chat-memory"><Bookmark size={13} strokeWidth={2.6} aria-hidden="true" /> Remembered: {m.remembered.join("; ")}</p>}
                 {m.preview && <Proposal preview={m.preview} decision={m.decision} what={m.what || (m.ops ? "food" : "program")}
                   canUndo={!!undos.current[keyOf(m, i)]} onApply={() => apply(i)} onDismiss={() => decide(i, "dismissed")} onUndo={() => undo(i)} />}

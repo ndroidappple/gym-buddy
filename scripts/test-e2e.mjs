@@ -1024,6 +1024,30 @@ test("program: a workout taken out of the rotation moves aside and comes back", 
   check("saved as on", await until(() => !savedState(backend).program?.legs?.off));
 });
 
+// Coach labs: an account Nick picked can put the head coach on Sonnet. Everyone else never sees it.
+test("coach labs: the smarter head coach is only offered to labs accounts", async ({ page }) => {
+  await page.goto(new URL("#/settings", page.url()).href);
+  await page.getByRole("link", { name: /^Talk to Tank/ }).waitFor();
+  check("no labs switch", !(await page.getByText("Smarter Tank (beta)").count()));
+});
+
+test("coach labs: turned on, the head coach asks for Sonnet and says who answered", async ({ page }) => {
+  let sent = null;
+  await page.route("**/api/coach", async (route) => {
+    sent = JSON.parse(route.request().postData());
+    await route.fulfill({ status: 200, contentType: "text/plain", body: "Keep the bar over midfoot.\u001E{\"model\":\"anthropic/claude-sonnet-5.5\"}\n" });
+  });
+  await page.goto(new URL("#/settings", page.url()).href);
+  await page.getByText("Smarter Tank (beta)").click();
+  await page.goto(new URL("#/coaches", page.url()).href);
+  await page.getByText("Tank", { exact: true }).click();
+  await page.getByPlaceholder("Message Tank…").fill("Squat cue?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByText("Keep the bar over midfoot.").waitFor();
+  check("asked for the smarter model", sent?.smart === true && sent?.mode === "head", JSON.stringify({ smart: sent?.smart, mode: sent?.mode }));
+  await page.getByText("Claude Sonnet 5.5").waitFor();
+}, { ...account({ prefs: { coachSetup: { tank: true }, profile: { doneAt: "2026-10-01" } } }), appMeta: { coach_labs: true } });
+
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();
 const browser = await launch();

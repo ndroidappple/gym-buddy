@@ -11,6 +11,7 @@ import { applyIcon } from "./lib/icons.js";
 import { applyTheme } from "./lib/theme.js";
 import { applyView } from "./lib/view.js";
 import { setHaptics } from "./lib/util.js";
+import { setSmartCoach } from "./lib/coachChat.js";
 import { setSound } from "./lib/sound.js";
 import Today from "./views/Today.jsx";
 import Session from "./views/Session.jsx";
@@ -135,6 +136,7 @@ export default function App() {
   useEffect(() => { if (ready) applyTheme(prefs.theme); }, [ready, prefs.theme]);
   useEffect(() => { if (ready) applyView(prefs.view); }, [ready, prefs.view]);
   useEffect(() => { setHaptics(prefs.haptics); setSound(prefs.sound); }, [prefs.haptics, prefs.sound]);
+  useEffect(() => { setSmartCoach(prefs.smartCoach); }, [prefs.smartCoach]);
   const setPref = useCallback((k, v) => setPrefs((p) => ({ ...p, [k]: v })), []);
 
   /* The home screen app can sleep in the background for days: on waking, catch up with any other device's saves. */

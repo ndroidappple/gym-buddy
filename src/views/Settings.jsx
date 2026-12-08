@@ -33,7 +33,8 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
   const gh = useGoogleHealth({ prefs, setPref, notify });
   const icon = ICONS.find((i) => i.id === prefs.icon) || ICONS[0];
   const days = activeDays(program);
-  useEffect(() => { supabase.auth.getUser().then(({ data }) => setEmail(data.user?.email || "")); }, []);
+  const [labs, setLabs] = useState(false); // coach labs: may try the head coach on a frontier model
+  useEffect(() => { supabase.auth.getUser().then(({ data }) => { setEmail(data.user?.email || ""); setLabs(data.user?.app_metadata?.coach_labs === true); }); }, []);
 
   return (
     <main className="screen has-tabs">
@@ -81,6 +82,9 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
               <span className="name">Change head coach<span className="sub detail">The rest of the crew coach their lifts in the gym.</span></span>
               <ChevronRight size={18} aria-hidden="true" className="muted" />
             </button>
+            {/* Coach labs: only accounts given app_metadata.coach_labs in Supabase see this (the server checks too). */}
+            {labs && <Toggle Icon={Bot} label={`Smarter ${who} (beta)`} sub={`${who} answers with Claude Sonnet. Sharper, a beat slower. Each reply says which model wrote it.`}
+              on={prefs.smartCoach === true} onChange={(v) => setPref("smartCoach", v)} />}
             <button className="list-row" data-help="redo" onClick={() => setSheet("redo")}>
               <Sparkles size={18} aria-hidden="true" />
               <span className="name">Redo setup<span className="sub detail">Goals, training days and the lifts each coach runs.</span></span>
