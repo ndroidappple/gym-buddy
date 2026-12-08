@@ -258,6 +258,11 @@ html[data-nav="back"]::view-transition-new(root) { animation: vt-fade-in var(--e
 .btn-danger { background: var(--danger); color: #FFFFFF; box-shadow: 0 5px 0 color-mix(in srgb, var(--danger) 70%, #000); }
 .btn-quiet { min-height: var(--tap); font-size: 15px; font-weight: 700; color: var(--mute); }
 .btn-quiet.danger { color: var(--danger); }
+/* Program: workouts out of the rotation sit apart, quieter, their dot hollow. */
+.off-days .list-row .dot { background: none; box-shadow: inset 0 0 0 2px var(--day, var(--mute)); }
+.off-days .list-row .name { color: var(--mute); }
+.rotation-note { display: flex; flex-direction: column; gap: 12px; padding: 16px; font-size: 15px; line-height: 1.4; }
+.rotation-note p { margin: 0; }
 .btn-row { display: flex; gap: 10px; }
 .btn-row > * { flex: 1; }
 .icon-btn { width: var(--tap); height: var(--tap); display: grid; place-items: center; border-radius: 50%; color: var(--ink); flex-shrink: 0; transition: background 120ms; }

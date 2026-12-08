@@ -51,6 +51,20 @@ export function applyChanges(program, changes) {
     const key = dayKey(next, c?.day);
     if (!key) { errors.push(`There's no "${c?.day}" day in your program.`); continue; }
     const day = next[key];
+    // A whole workout in or out of the rotation: it keeps its lifts and history either way.
+    if (c.action === "remove_workout") {
+      if (day.off) { errors.push(`${day.name} is already out of your rotation.`); continue; }
+      if (!activeDays(next).some((k) => k !== key)) { errors.push(`${day.name} is your only workout. Keep at least one.`); continue; }
+      next = { ...next, [key]: { ...day, off: true } };
+      lines.push(`Take ${day.name} out of your rotation`);
+      continue;
+    }
+    if (c.action === "restore_workout") {
+      if (!day.off) { errors.push(`${day.name} is already in your rotation.`); continue; }
+      next = { ...next, [key]: { ...day, off: false } };
+      lines.push(`Put ${day.name} back in your rotation`);
+      continue;
+    }
     if (c.action === "rename") {
       const name = String(c.new_name || "").replace(/\s+/g, " ").trim().slice(0, 20);
       if (!name) { errors.push(`Rename ${day.name} to what?`); continue; }
@@ -110,7 +124,11 @@ export function applyChanges(program, changes) {
 
 /** One line per day, for the coach's context: day key, name, and each lift's plan. */
 export function describeProgram(program) {
-  return activeDays(program).map((k) => [k, program[k]]).map(([k, d]) =>
+  const lines = activeDays(program).map((k) => [k, program[k]]).map(([k, d]) =>
     `${k} (${d.name}): ${d.exercises.map((e) => `${e.n} ${e.sets}x${e.reps[0]}-${e.reps[1]}${isCardio(e.n) ? "min" : ""} ${e.rest}s${e.next ? ` (start at ${e.next.w} lb next time)` : ""}`).join("; ")}`,
-  ).join("\n");
+  );
+  // Workouts out of the rotation still show in the app's program list, so the lifter may ask about them.
+  const off = allDays(program).filter((k) => program[k]?.off);
+  if (off.length) lines.push(`Not in the rotation (the lifter doesn't train these now; still listed in the app): ${off.map((k) => `${k} (${program[k].name}, ${program[k].exercises.length} lifts)`).join(", ")}`);
+  return lines.join("\n");
 }

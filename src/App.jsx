@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { PROGRAM, allDays, CUSTOM, normalizeProgram, warmupOf, baseOf, renameLifts } from "./data/program.js";
+import { PROGRAM, allDays, activeDays, CUSTOM, normalizeProgram, warmupOf, baseOf, renameLifts } from "./data/program.js";
 import { useRoute, href } from "./lib/router.js";
 import { Toast, TabBar, Boot, LoadError, SyncNote, SHEET_OPEN } from "./components/ui.jsx";
 import { loadState, createSaver } from "./lib/store.js";
@@ -404,6 +404,14 @@ export default function App() {
       const n = name.trim().slice(0, 20);
       if (!n || n === program[day].name) return;
       setProgram((p) => ({ ...p, [day]: { ...p[day], name: n } }));
+    },
+    // In or out of the rotation: an out workout keeps its lifts and history, and can be put back. The last
+    // workout in the rotation can't go.
+    rotation: (day, on) => {
+      const name = program[day].name;
+      if (!on && activeDays(program).filter((d) => d !== day).length === 0) return;
+      setProgram((p) => ({ ...p, [day]: { ...p[day], off: !on } }));
+      notify(on ? `${name} is back in your rotation` : `${name} taken out of your rotation`, () => setProgram((p) => ({ ...p, [day]: { ...p[day], off: on } })));
     },
     update: (day, name, patch) => patchDay(day, (xs) => xs.map((e) => (e.n === name ? { ...e, ...patch } : e))),
     move: (day, name, dir) => patchDay(day, (xs) => {

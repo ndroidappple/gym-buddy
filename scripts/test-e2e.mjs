@@ -1001,6 +1001,29 @@ test("today: a workout in progress leads, with a quiet Discard under Resume", as
   check("gone from the account", await until(async () => !Object.keys(savedState(backend).drafts || {}).length));
 }, withDraft("legs", 1));
 
+// Ed trains two days and named the other two "." to get past the editor: he takes them out of the
+// rotation, they move to their own section, and one comes back with a tap.
+test("program: a workout taken out of the rotation moves aside and comes back", async ({ page, backend }) => {
+  await page.goto(new URL("#/settings/program", page.url()).href);
+  const workouts = page.locator("section", { has: page.getByRole("heading", { name: "Workouts" }) });
+  await workouts.getByRole("link", { name: /^Legs/ }).click();
+  await page.getByRole("button", { name: "Take Legs out of your rotation" }).click();
+  await page.getByRole("button", { name: "Take it out" }).click();
+  await page.getByText("Legs taken out of your rotation").waitFor();
+  await page.getByRole("button", { name: "Add back to your rotation" }).waitFor();
+  check("saved as off", await until(() => savedState(backend).program?.legs?.off === true));
+
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  const offList = page.locator("section", { has: page.getByRole("heading", { name: "Not in your rotation" }) });
+  await offList.getByRole("link", { name: /^Legs/ }).waitFor();
+  check("gone from the workouts", !(await workouts.getByRole("link", { name: /^Legs/ }).count()));
+
+  await offList.getByRole("link", { name: /^Legs/ }).click();
+  await page.getByRole("button", { name: "Add back to your rotation" }).click();
+  await page.getByText("Legs is back in your rotation").waitFor();
+  check("saved as on", await until(() => !savedState(backend).program?.legs?.off));
+});
+
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();
 const browser = await launch();
