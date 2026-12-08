@@ -296,14 +296,14 @@ test("today: after a workout, Today recaps it instead of the next one", async ({
   await page.waitForURL(/#\/summary\/w3/);
 }, trainedToday);
 
-test("summary: once the walkthrough's been opened, it stays opened after leaving and coming back", async ({ page, backend }) => {
+test("summary: once the review's been opened, it stays opened after leaving and coming back", async ({ page, backend }) => {
   await page.goto(new URL("#/summary/w3", page.url()).href);
-  await page.getByRole("button", { name: /Walk me through it/ }).click();
-  await page.getByRole("button", { name: "Close the walkthrough" }).click(); // before it's even written
+  await page.getByRole("button", { name: /Review this session/ }).click();
+  await page.getByRole("button", { name: "Close the review" }).click(); // before it's even written
   check("saved on the workout", await until(async () => JSON.parse(backend.tables.storage_kv[0].value).sessions?.find((s) => s.id === "w3")?.walkedAt > 0));
   await page.reload();
-  await page.getByRole("button", { name: /Walk through it again/ }).waitFor();
-  check("not offered as new", !(await page.getByRole("button", { name: /Walk me through it/ }).count()));
+  await page.getByRole("button", { name: /Review it again/ }).waitFor();
+  check("not offered as new", !(await page.getByRole("button", { name: /Review this session/ }).count()));
 }, { ...trainedToday, api: { "/api/coach": () => ({}) } });
 
 test("today: the next workout can still be started after one's done", async ({ page }) => {
@@ -947,12 +947,12 @@ test("PR: logging one buzzes on an iPhone and throws gold confetti that never bl
   await page.getByRole("spinbutton", { name: /^Weight/ }).fill("35"); // last best 30 × 11
   await page.getByRole("spinbutton", { name: /^Reps/ }).fill("10");
   await page.getByRole("button", { name: "Log set" }).click();
-  check("confetti over the screen", await until(async () => await page.locator("canvas.confetti").count() === 1));
+  check("confetti over the screen", await until(async () => await page.locator("body > canvas").count() === 1));
   check("three buzzes", await until(async () => await page.evaluate(() => window.__ticks) === 3), `${await page.evaluate(() => window.__ticks)}`);
   await page.waitForTimeout(400);
   await page.getByRole("button", { name: "Not now" }).click(); // through the confetti
   check("taps go through it", await page.getByRole("button", { name: "Not now" }).count() === 0);
-  check("gone after a few seconds", await until(async () => await page.locator("canvas.confetti").count() === 0, 5000));
+  check("gone after a few seconds", await until(async () => await page.locator("body > canvas").count() === 0, 5000));
 }, { ...inclineHistory, init: asIphone });
 
 test("workout: Barbell on the card takes the logged set with it and keeps its own history", async ({ page, backend }) => {

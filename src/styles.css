@@ -380,8 +380,6 @@ button.chip { min-height: 38px; padding: 0 14px; border: 2px solid var(--rule); 
 @keyframes c-vein { 50% { transform: scale(1.25); } }
 /* Coaches in lists hold their pose; blinking keeps them alive. */
 .coach-still .coach-body, .coach-still .coach-look, .coach-still .cz-tails { animation: none; }
-/* A PR's confetti (lib/confetti.js): over everything, never in the way of a tap. */
-.confetti { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1000; pointer-events: none; }
 .coach-stack { display: flex; }
 .coach-stack > * + * { margin-left: -12px; }
 /* Speech bubbles. The tail is a curved wedge in the bubble's own colour, joined at a tightened corner. */
@@ -1467,7 +1465,7 @@ a.hist-open:active { opacity: 0.6; }
 /* Today, after a short or under-recovered night: one quiet line under the hero. */
 .night-note { display: flex; gap: 8px; align-items: flex-start; margin: 2px 4px 0; font-size: 13.5px; font-weight: 500; line-height: 1.4; color: var(--mute); }
 .night-note svg { flex: none; margin-top: 2px; }
-/* The summary's "Walk me through it": a small chip in the bubble with the Week in review's light circling
+/* The summary's "Review this session": a small chip in the bubble with the Week in review's light circling
    its rim and a soft halo, until the walkthrough's been done once; then plain text. The gradient is on the
    layers that animate --rv-spin (see .review-chip.glow). Reduced motion (global rule) holds it still. */
 .bubble-cta { position: relative; isolation: isolate; display: flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; height: 32px; margin-top: 8px; padding: 0 8px 0 10px;
