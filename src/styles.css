@@ -1056,12 +1056,6 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
 .chat-replies .chip:nth-child(n + 4) { animation-delay: 120ms; }
 .chat-jump { position: absolute; right: 2px; top: -48px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--ink); border: 2px solid var(--rule); box-shadow: 0 3px 0 var(--lip); animation: bubble-in var(--pop-ms) var(--pop); }
 .sheet-convo .chat-jump { right: 4px; top: -50px; border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); background: var(--glass-chat); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 4px 18px rgb(0 0 0 / 0.14); }
-/* Jump to latest sits on the dock's top edge. Its glass (CoachChat's RoundGlass) is 48px; the frosted
-   CSS button below stands in until the glass loads, and on a phone without WebGL2. */
-.chat-jump-at { position: absolute; right: 4px; top: -56px; z-index: 1; animation: bubble-in var(--pop-ms) var(--pop); }
-.sheet-convo .chat-jump-at .chat-jump { position: static; animation: none; }
-/* Icons in the CSS stand-ins; the glass sizes its own. */
-:is(.glass-btn, .glass-group, .chat-jump) svg { width: 20px; height: 20px; }
 .sheet-convo .chat-input { position: relative; display: block; min-height: var(--tap); padding: 0; border-radius: 22px; background: var(--surface); border: 1px solid var(--rule-2); transition: border-color 150ms ease; }
 .sheet-convo .chat-input:focus-within { outline: none; border-color: color-mix(in srgb, var(--c) 65%, var(--rule-2)); }
 .sheet-convo .chat-input textarea { display: block; width: 100%; min-height: 42px; max-height: 132px; overflow-y: auto; padding: 10px 46px 10px 16px; font-size: 16px; line-height: 1.4; }

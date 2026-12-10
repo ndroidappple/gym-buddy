@@ -1,7 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Bookmark, Check, ChevronLeft, ChevronRight, History, ListChecks, Square, SquarePen, Utensils, X } from "lucide-react";
 import { Sheet } from "./ui.jsx";
-import { RoundGlass, GlassControls } from "../glass/controls.jsx";
 import Coach from "./Coach.jsx";
 import { COACHES, coachFor } from "../data/coaches.js";
 import { activeDays } from "../data/program.js";
@@ -371,9 +370,9 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
     <>
       <div className="convo-side">
         {headChat && (
-          <RoundGlass onClick={() => setPast(!past)} aria-pressed={past} aria-label={past ? "Back to the chat" : "Past chats"}>
-            {past ? <ChevronLeft strokeWidth={2.4} /> : <History strokeWidth={2.2} />}
-          </RoundGlass>
+          <button type="button" className="glass-btn" onClick={() => setPast(!past)} aria-pressed={past} aria-label={past ? "Back to the chat" : "Past chats"}>
+            {past ? <ChevronLeft size={22} strokeWidth={2.4} /> : <History size={20} strokeWidth={2.2} />}
+          </button>
         )}
       </div>
       <div className="convo-who" ref={whoRef} style={{ "--c": c.color }}>
@@ -381,10 +380,12 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
         <h2 className="convo-name" id="coach-chat-title">{title}<span className="convo-sub">{sub}</span></h2>
       </div>
       <div className="convo-side end">
-        <GlassControls label="Chat" items={[
-          ...(headChat ? [{ label: "New chat", onClick: startChat, disabled: busy || (!past && empty), icon: <SquarePen strokeWidth={2.2} /> }] : []),
-          { label: "Close", onClick: onClose, icon: <X strokeWidth={2.2} /> },
-        ]} />
+        <div className="glass-group">
+          {headChat && (
+            <button type="button" onClick={startChat} disabled={busy || (!past && empty)} aria-label="New chat"><SquarePen size={19} strokeWidth={2.2} /></button>
+          )}
+          <button type="button" onClick={onClose} aria-label="Close"><X size={21} strokeWidth={2.2} /></button>
+        </div>
       </div>
     </>
   );
@@ -424,11 +425,9 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
         </div>
         <div className="chat-dock">
           {away && (
-            <div className="chat-jump-at">
-              <RoundGlass className="chat-jump" onClick={() => { pinned.current = true; toEnd(true); }} aria-label="Jump to the latest message">
-                <ArrowDown strokeWidth={2.6} />
-              </RoundGlass>
-            </div>
+            <button type="button" className="chat-jump" onClick={() => { pinned.current = true; toEnd(true); }} aria-label="Jump to the latest message">
+              <ArrowDown size={18} strokeWidth={2.6} />
+            </button>
           )}
           {/* Tap-to-reply in one row that scrolls sideways, so it never crowds out the conversation;
               out of the way while typing. On a first visit it holds the starter questions. */}
