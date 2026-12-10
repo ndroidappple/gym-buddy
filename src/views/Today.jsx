@@ -360,7 +360,7 @@ function OutsideCard({ w, more, guess, program, ops }) {
   const fold = async (then) => { if (leaving) return; setLeaving(true); setChoosing(false); await collapse(card.current); then(); };
   const gName = dayName(program, guess);
   return (
-    <section ref={card} className="card outside-card" data-day={guess} aria-label={`${w.name} from Google Health`} inert={leaving ? "" : undefined}>
+    <section ref={card} className="card outside-card" data-day={guess} aria-label={`${w.name} from Google Health`} inert={leaving || undefined}>
       <span className="outside-src"><Watch size={14} strokeWidth={2.6} aria-hidden="true" />From Google Health · {whenRecorded(w.start)}{more > 0 ? ` · ${more} more` : ""}</span>
       <div className="outside-what">
         <b>{w.name}</b>
@@ -486,7 +486,7 @@ function WeighIn({ last, skip, onSave }) {
     fold(() => { onSave(t, w); setBw(""); });
   };
   return (
-    <form ref={card} className="weigh" data-help="weigh" onSubmit={save} aria-label="Weekly weigh-in" inert={closing ? "" : undefined}>
+    <form ref={card} className="weigh" data-help="weigh" onSubmit={save} aria-label="Weekly weigh-in" inert={closing || undefined}>
       <span className="weigh-icon" aria-hidden="true"><Scale size={22} /></span>
       <div className="weigh-text">
         <b>Weigh-in due</b>

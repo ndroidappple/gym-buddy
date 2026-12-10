@@ -16,7 +16,7 @@ export default function PhaseCard({ phase, sessions, weighins, program, onStart,
   if (!phase) {
     const hide = async () => { if (closing) return; setClosing(true); await collapse(prompt.current); onHide(); };
     return (
-      <div ref={prompt} className="phase-prompt" inert={closing ? "" : undefined}>
+      <div ref={prompt} className="phase-prompt" inert={closing || undefined}>
         <button type="button" className="card phase-card phase-empty" data-help="phase" onClick={onStart}>
           <span className="weigh-icon" aria-hidden="true"><Scale size={22} /></span>
           <span className="phase-text"><b>Bulk or cut?</b><span className="detail">Set a short-term bodyweight goal and your coaches track the pace.</span></span>

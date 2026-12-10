@@ -1096,7 +1096,7 @@ function FinishDock({ sets, onFinish, leaving, after }) {
   // Coming in as the rest timer leaves: wait for it to clear the spot (decided once, on arrival).
   const [late] = useState(after);
   return (
-    <div className={"dock finish-dock" + (late ? " late" : "") + (leaving ? " leaving" : "")} inert={leaving ? "" : undefined}>
+    <div className={"dock finish-dock" + (late ? " late" : "") + (leaving ? " leaving" : "")} inert={leaving || undefined}>
       <button className="btn btn-day" onClick={onFinish}><Check size={20} strokeWidth={3} aria-hidden="true" /> Finish workout · {sets} sets</button>
     </div>
   );
@@ -1153,7 +1153,7 @@ function RestDock({ timer, setTimer, alertSet, leaving, onOpen, ask = null, rais
   return (
     // The dock moves in and out; the beam inside can pause its own animations, so it doesn't carry them.
     // Raised: above a sheet opened mid-rest (a lift's history), so the clock and Skip stay in reach.
-    <div className={"dock" + (leaving ? " leaving" : "") + (raised ? " raised" : "")} inert={leaving ? "" : undefined}>
+    <div className={"dock" + (leaving ? " leaving" : "") + (raised ? " raised" : "")} inert={leaving || undefined}>
     {/* Line beam runs only while resting (a 60–120 s wait); the line type ignores reduced motion, so gate it here. */}
     <BorderBeam size="line" theme={theme} active={!over && !reduced} className="rest-beam">
       <div className={"rest" + (over ? " over" : "") + (ask && !over ? " asking" : "")} role="timer" aria-label="Rest timer">

@@ -465,7 +465,7 @@ export function Toast({ toast, onDismiss, raised }) {
   return (
     <div aria-live="polite" className="sr-live">
       {t && (
-        <div key={t.at} className={"toast" + (raised ? " raised" : "") + (leaving ? " leaving" : "")} role="status" inert={leaving ? "" : undefined}
+        <div key={t.at} className={"toast" + (raised ? " raised" : "") + (leaving ? " leaving" : "")} role="status" inert={leaving || undefined}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <span className="msg">{t.msg}</span>
           {t.undo && <button onClick={() => { t.undo(); onDismiss(); }}>Undo</button>}
