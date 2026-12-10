@@ -23,8 +23,6 @@
   "dependencies": {
     "@ai-sdk/google": "^4.0.80",
     "@supabase/supabase-js": "^2.117.0",
-    "@ui-sdk/core": "0.1.0-beta.13",
-    "@ui-sdk/react": "0.1.0-beta.13",
     "ai": "^7.0.114",
     "barcode-detector": "^3.2.2",
     "border-beam": "^1.4.1",
@@ -38,10 +36,8 @@
     "web-push": "^3.6.7"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-react": "^4.3.1",
     "playwright-core": "^1.63.0",
-    "tailwindcss": "^4.3.5",
     "vite": "^5.4.0"
   }
 }

@@ -110,12 +110,6 @@
 [data-day="custom"] { --day: var(--custom); --on-day: var(--on-custom); --day-ink: var(--custom-ink); --day-lip: var(--custom-lip); --day-deep: var(--custom-deep); }
 
 /* ═══════════════ BASE ═══════════════ */
-/* Element defaults sit in a cascade layer under everything else. The Liquid Glass kit's Tailwind
-   classes (src/glass/glass.css) layer above them, so `button { padding: 0 }` here can't undo a glass
-   button's padding; every class rule in this file is unlayered and beats Tailwind, so a utility that
-   shares a name with one of ours (.sticky, .ring, .inline) can never restyle the app. */
-@layer base, theme, utilities;
-@layer base {
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* App feel on iPhone: no double-tap zoom, no text selection or long-press link previews on controls. */
@@ -147,7 +141,6 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 input[type=number] { -moz-appearance: textfield; }
 h1, h2, h3 { margin: 0; font-weight: inherit; font-size: inherit; }
 p { margin: 0; }
-} /* @layer base */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .app { max-width: 560px; margin: 0 auto; min-height: 100dvh; position: relative; }
