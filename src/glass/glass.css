@@ -1,0 +1,15 @@
+/* Tailwind CSS v4, for the Liquid Glass kit (src/components/liquid-glass/) and nothing else.
+   The app is styled by styles.css; this only has to give the kit's own class names their rules.
+   - No Preflight: Tailwind's reset would restyle every button, heading and list in the app.
+   - Classes are generated only from the kit's files and this folder (source(none) turns off
+     scanning the whole project). Write glass classes in src/glass/ only (controls.jsx).
+   - Utilities sit in the `utilities` layer, above styles.css's element defaults (`@layer base`, so
+     `button { padding: 0 }` can't undo the kit's px-*) and under all of its class rules (unlayered),
+     so a utility named like one of ours (.sticky, .ring, .inline, picked up from words in the kit's
+     comments) never restyles the app.
+   - `dark:` follows the app's theme (data-theme on <html>), not the phone's setting. */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "../components/liquid-glass";
+@source "./";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
