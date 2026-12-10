@@ -1,5 +1,10 @@
 # Liquid Glass fit review, 2026-12-10
 
+> **Decision (2026-12-10): dropped.** #1 shipped to the branch (the coach chat's header controls and Jump
+> to latest, as real kit glass) and Nick tried it: not a fan. Both glass commits were reverted; the
+> React 19 upgrade they needed stays. Don't propose the Liquid Glass kit, or WebGL/refracting glass,
+> again unless Nick asks.
+
 - **Kit:** [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) (Liquid Glass UI): WebGL2 glass controls, copy-in, never edited.
 - **Method:** every tab, Preview, Session (mid-rest), Summary, Lift, Add food and the head coach chat captured at 390px dark
   against the e2e fake backend, read against `docs/design/brief.md` and the kit's own rules (`skills/liquid-glass/SKILL.md`).
