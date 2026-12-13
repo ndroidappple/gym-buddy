@@ -32,7 +32,12 @@ const SPRINGS = {
   slide: { f: 3.4, z: 0.78, fallback: "cubic-bezier(.3, 1.3, .5, 1)" },   // controls moving across: switches, swiped rows
   snap: { f: 5.5, z: 0.82, fallback: "cubic-bezier(.25, 1.2, .5, 1)" },   // the tab pill and tabs: keeps up with a finger
   // Not "surface": --surface is the card color in styles.css, and these go on :root as --<name>.
-  glide: { f: 1.9, z: 0.9, fallback: "cubic-bezier(.2, 1, .3, 1)" },      // whole surfaces: screens, sheets, docks
+  glide: { f: 1.9, z: 0.9, fallback: "cubic-bezier(.2, 1, .3, 1)" },      // whole surfaces: screens, docks
+  // Sheets: visibly in place by ~260 ms, in step with a tab switch (280 ms), with no long creep at the
+  // end. On glide they took ~600 ms to stop and felt slow next to the tabs (Nick's recording, 2026-12-13).
+  sheet: { f: 3.2, z: 0.95, fallback: "cubic-bezier(.2, .9, .3, 1)" },
+  // A menu growing out of its button (PopMenu): quick, landing with a ~1% swell, like iOS's glass menus.
+  morph: { f: 3.8, z: 0.82, fallback: "cubic-bezier(.3, 1.25, .5, 1)" },
 };
 
 /** Closed-form step response of a damped spring released at 0 and settling on 1, t in seconds. */

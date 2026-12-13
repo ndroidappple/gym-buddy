@@ -172,7 +172,7 @@ function useDragToClose(sheetRef, wrapRef, close, headOnly, expand = { current: 
       const at = sheet.style.transform;
       sheet.style.transform = "";
       if (scrim) scrim.style.opacity = "";
-      if (at && !reducedMotion()) sheet.animate([{ transform: at }, { transform: "translateY(0)" }], { duration: MS.glide, easing: EASE.glide });
+      if (at && !reducedMotion()) sheet.animate([{ transform: at }, { transform: "translateY(0)" }], { duration: MS.sheet, easing: EASE.sheet });
     };
     const start = (e) => {
       g = null;
@@ -393,6 +393,132 @@ function useCollapsingTitle(barRef, smallRef) {
       ro.disconnect();
     };
   }, [barRef, smallRef]);
+}
+
+/**
+ * A menu that grows out of the button that opened it, the way iOS 26's glass menus do: the button's
+ * pill swells into the bubble (a quick spring with a little give) while the options sharpen from a
+ * blur, and closing shrinks it straight back into the button. For a short list of one-tap choices,
+ * where a sheet from the bottom would be a long trip for one tap.
+ *
+ * `anchor` is a ref to the button (hidden while the menu is open: the menu *is* the button, grown).
+ * The children are the options: buttons with role="menuitem" or "menuitemradio" (aria-checked) and
+ * className="menu-item". `label` heads it (and names it); `caption` is a quiet line under that.
+ * A tap outside, a scroll or Escape closes it; arrow keys move between options.
+ */
+const MENU_CLOSE_MS = 170;
+export function PopMenu({ open, anchor, onClose, label, caption, children }) {
+  const [shown, leaving] = usePresence(open || null, MENU_CLOSE_MS);
+  const bubble = useRef(null), inner = useRef(null), running = useRef([]);
+  const close = useRef(onClose);
+  close.current = onClose;
+  const stop = () => { running.current.forEach((a) => a.cancel()); running.current = []; };
+  const items = () => [...(inner.current?.querySelectorAll('[role^="menuitem"]:not(:disabled)') || [])];
+
+  // Opening: place the bubble beside the button (over it, aligned to its nearer edges), then grow it
+  // out of the button's own rectangle and corner radius.
+  useLayoutEffect(() => {
+    const b = bubble.current, el = inner.current, a = anchor.current;
+    if (!shown || leaving || !b || !el || !a) return;
+    stop();
+    const r = a.getBoundingClientRect();
+    const vw = window.innerWidth, vh = window.visualViewport?.height || window.innerHeight, edge = 12;
+    const w = Math.min(300, vw - edge * 2);
+    el.style.width = `${w}px`;
+    const h = el.offsetHeight;
+    const right = r.left + r.width / 2 > vw / 2;
+    const left = Math.min(Math.max(edge, right ? r.right - w : r.left), vw - edge - w);
+    const up = r.top + h > vh - edge && r.bottom - h >= edge; // no room below: open upward from the button's bottom
+    const top = up ? r.bottom - h : Math.max(edge, r.top);
+    b.dataset.x = right ? "right" : "left";
+    b.dataset.y = up ? "bottom" : "top";
+    Object.assign(b.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
+    a.style.transition = "opacity 90ms ease-out";
+    a.style.opacity = "0";
+    const focusFirst = () => (el.querySelector('[aria-checked="true"]') || items()[0])?.focus({ preventScroll: true });
+    if (reducedMotion()) { focusFirst(); return; }
+    // It starts as the button: its shape and its fill, which turns to glass as it grows.
+    const btn = getComputedStyle(a), glass = getComputedStyle(b).backgroundColor;
+    running.current = [
+      b.animate([
+        { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: btn.borderTopLeftRadius },
+        { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px`, borderRadius: "24px" },
+      ], { duration: MS.morph, easing: EASE.morph }),
+      b.animate([{ backgroundColor: btn.backgroundColor }, { backgroundColor: glass }], { duration: 160, easing: "ease-out" }),
+      el.animate([{ opacity: 0, filter: "blur(8px)", transform: "scale(.94)" }, { opacity: 1, filter: "blur(0px)", transform: "none" }],
+        { duration: 220, delay: 30, easing: "cubic-bezier(.2, .8, .3, 1)", fill: "backwards" }),
+    ];
+    focusFirst();
+  }, [shown, leaving, anchor]);
+
+  // Closing: back into the button, quicker than it came, and the button fades back in as it lands.
+  useLayoutEffect(() => {
+    const b = bubble.current, el = inner.current, a = anchor.current;
+    if (!leaving || !b || !el) return;
+    stop();
+    if (a && b.contains(document.activeElement)) a.focus({ preventScroll: true });
+    if (!a || !a.isConnected) { running.current = [b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: "forwards" })]; return; }
+    const r = a.getBoundingClientRect(), now = b.getBoundingClientRect();
+    running.current = [
+      b.animate([
+        { left: `${now.left}px`, top: `${now.top}px`, width: `${now.width}px`, height: `${now.height}px`, borderRadius: "24px", opacity: 1 },
+        { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: getComputedStyle(a).borderTopLeftRadius, opacity: 0.6 },
+      ], { duration: MENU_CLOSE_MS, easing: "cubic-bezier(.4, 0, .3, 1)", fill: "forwards" }),
+      el.animate([{ opacity: 1, filter: "blur(0px)" }, { opacity: 0, filter: "blur(6px)" }], { duration: 110, easing: "ease-in", fill: "forwards" }),
+    ];
+    const t = setTimeout(() => { a.style.transition = "opacity 120ms ease-out"; a.style.opacity = ""; }, MENU_CLOSE_MS - 90);
+    return () => clearTimeout(t);
+  }, [leaving, anchor]);
+
+  // Gone (or the screen changed under it): the button is back however it ended.
+  useEffect(() => {
+    if (shown) return;
+    const a = anchor.current;
+    if (a) a.style.opacity = "";
+  }, [shown, anchor]);
+  useEffect(() => () => { const a = anchor.current; if (a) a.style.opacity = ""; }, [anchor]);
+
+  // Scrolling the page moves the button out from under it: close, as iOS does. Only once it has really
+  // moved, so a scroll still coasting when Change was tapped, or a nudge to show an option, doesn't.
+  useEffect(() => {
+    if (!shown || leaving) return;
+    const from = window.scrollY;
+    const shut = () => close.current();
+    const moved = () => { if (Math.abs(window.scrollY - from) > 12) shut(); };
+    window.addEventListener("scroll", moved, { passive: true });
+    window.addEventListener("resize", shut);
+    return () => { window.removeEventListener("scroll", moved); window.removeEventListener("resize", shut); };
+  }, [shown, leaving]);
+
+  if (!shown) return null;
+  const onKeyDown = (e) => {
+    const list = items(), i = list.indexOf(document.activeElement);
+    const go = (n) => { e.preventDefault(); list[(n + list.length) % list.length]?.focus(); };
+    if (e.key === "Escape") { e.preventDefault(); close.current(); }
+    else if (e.key === "Tab") close.current();
+    else if (e.key === "ArrowDown") go(i + 1);
+    else if (e.key === "ArrowUp") go(i < 0 ? -1 : i - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(-1);
+  };
+  return createPortal(
+    <>
+      {/* A tap anywhere else closes it and goes no further, so a stray tap can't also press what's under it. */}
+      <div className={"pop-catch" + (leaving ? " leaving" : "")} onPointerDown={(e) => { e.preventDefault(); close.current(); }} aria-hidden="true" />
+      <div ref={bubble} className={"pop-menu" + (leaving ? " leaving" : "")} onKeyDown={onKeyDown}>
+        <div ref={inner} className="pop-menu-in" role="menu" aria-label={label}>
+          {(label || caption) && (
+            <div className="pop-menu-head" role="presentation">
+              {label && <span className="pop-menu-title">{label}</span>}
+              {caption && <span className="pop-menu-cap detail">{caption}</span>}
+            </div>
+          )}
+          {children}
+        </div>
+      </div>
+    </>,
+    document.body,
+  );
 }
 
 /**

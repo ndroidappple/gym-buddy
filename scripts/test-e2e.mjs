@@ -312,7 +312,7 @@ test("today: the next workout can still be started after one's done", async ({ p
   await page.waitForURL(/#\/session\/legs/);
   await page.goBack();
   await page.getByRole("button", { name: "Change" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: /^Legs/ }).click();
+  await page.getByRole("menu", { name: "Train something else" }).getByRole("menuitemradio", { name: /^Legs/ }).click();
   await page.getByRole("link", { name: "Start lifting" }).waitFor();
   check("picking a day brings its card back", await page.getByRole("region", { name: "Up next: Legs" }).isVisible());
 }, trainedToday);
@@ -1304,7 +1304,7 @@ test("program: a new workout skips a slot with past sessions, opens in its edito
   await hero.waitFor();
   check("empty, it isn't up next", !(await hero.getByText("Arms").count()), await hero.innerText());
   await hero.getByRole("button", { name: "Change" }).click();
-  const row = page.locator('.list-row[data-day="shoulders"]');
+  const row = page.getByRole("menu", { name: "Train something else" }).locator('.menu-item[data-day="shoulders"]');
   await row.waitFor();
   check("in Change, it asks for lifts instead of opening empty", (await row.innerText()).includes("No lifts yet · Add some"), await row.innerText());
   await row.click();

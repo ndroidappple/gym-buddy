@@ -872,7 +872,7 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
    started on focus so the two move together; see useVisibleViewport); the sheet sizes from the wrap
    in %, so everything inside moves as one. Its top follows iOS's scroll of the page as it happens. */
 .sheet-wrap { --kb-ease: cubic-bezier(.38, .7, .125, 1); --kb-ms: 300ms; position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-h, 100dvh); z-index: 50; display: flex; align-items: flex-end; justify-content: center; transition: height var(--kb-ms) var(--kb-ease); }
-.sheet { position: relative; width: 100%; max-width: 560px; background: var(--bg); border-radius: 28px 28px 0 0; max-height: min(90dvh, calc(100% - var(--safe-t) - 8px)); display: flex; flex-direction: column; padding-bottom: var(--safe-b); transition: padding-bottom var(--kb-ms) var(--kb-ease); animation: sheet-in var(--glide-ms) var(--glide); }
+.sheet { position: relative; width: 100%; max-width: 560px; background: var(--bg); border-radius: 28px 28px 0 0; max-height: min(90dvh, calc(100% - var(--safe-t) - 8px)); display: flex; flex-direction: column; padding-bottom: var(--safe-b); transition: padding-bottom var(--kb-ms) var(--kb-ease); animation: sheet-in var(--sheet-ms) var(--sheet); }
 /* The scrim is its own layer so a drag can fade it with the sheet's travel. */
 .sheet-scrim { position: absolute; inset: 0; background: var(--scrim); animation: fade var(--enter-ms) var(--enter); }
 .sheet.dragging { will-change: transform; }
@@ -903,6 +903,34 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
 @keyframes rise { from { transform: translateY(40px); opacity: 0.4; } }
 /* Up from just below the screen edge, so a sheet arrives the way it leaves. */
 @keyframes sheet-in { from { transform: translateY(100%); } }
+
+/* ═══════════════ POP MENU ═══════════════
+   A glass bubble grown out of the button that opened it (PopMenu in ui.jsx moves it; this is how it
+   looks). Its options sit at the corner nearest the button, so the bubble opens around them as if they
+   were there all along. No scrim: the screen stays put behind it, and a tap outside just closes it. */
+.pop-catch { position: fixed; inset: 0; z-index: 69; }
+.pop-catch.leaving, .pop-menu.leaving { pointer-events: none; }
+.pop-menu { position: fixed; z-index: 70; overflow: hidden; border-radius: 24px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.7); backdrop-filter: blur(24px) saturate(1.7);
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); box-shadow: 0 14px 44px rgb(0 0 0 / 0.28), 0 2px 8px rgb(0 0 0 / 0.1); }
+.pop-menu-in { position: absolute; display: flex; flex-direction: column; padding: 6px; max-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 32px); overflow-y: auto; overscroll-behavior: contain; }
+.pop-menu[data-x="right"] .pop-menu-in { right: 0; transform-origin: right; }
+.pop-menu[data-x="left"] .pop-menu-in { left: 0; transform-origin: left; }
+.pop-menu[data-y="top"] .pop-menu-in { top: 0; }
+.pop-menu[data-y="bottom"] .pop-menu-in { bottom: 0; }
+.pop-menu[data-y="top"][data-x="right"] .pop-menu-in { transform-origin: top right; }
+.pop-menu[data-y="top"][data-x="left"] .pop-menu-in { transform-origin: top left; }
+.pop-menu[data-y="bottom"][data-x="right"] .pop-menu-in { transform-origin: bottom right; }
+.pop-menu[data-y="bottom"][data-x="left"] .pop-menu-in { transform-origin: bottom left; }
+.pop-menu-head { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px 6px; }
+.pop-menu-title { font-size: 13px; font-weight: 800; color: var(--mute); }
+.pop-menu-cap { font-size: 12.5px; font-weight: 500; line-height: 1.35; color: var(--mute); }
+.menu-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 16px; text-align: left; font-size: 16px; font-weight: 700; color: var(--ink); transition: background 100ms ease; }
+.menu-item:active, .menu-item:focus-visible { background: color-mix(in srgb, var(--ink) 9%, transparent); outline: none; }
+.menu-item .name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.menu-item .sub { font-size: 13px; font-weight: 500; color: var(--mute); }
+.menu-item[data-empty] .name { color: var(--mute); }
+.menu-item[data-empty] .dot { background: none; box-shadow: inset 0 0 0 2px var(--day, var(--mute)); }
 /* Leaving (--exit, from EXIT_MS and EXIT_EASE in lib/motion.js): quicker than coming in, speeding
    up as it goes. Floating notes sink and fade; docks slide off the bottom edge. */
 @keyframes sink-out { to { transform: translateY(28px); opacity: 0; } }
