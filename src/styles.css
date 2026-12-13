@@ -1062,6 +1062,15 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
 :is(.glass-btn, .glass-group button) { transition: transform var(--pop-ms) var(--pop), opacity 150ms ease; }
 :is(.glass-btn, .glass-group button):active { transform: scale(0.88); transition-duration: 70ms; }
 .glass-group button:disabled { opacity: 0.32; }
+/* Coach chat's Chats and New say what they are; Close (×) stays a bare icon. Under 360px the words drop
+   (aria-labels stay), as there's no room beside the coach. */
+.glass-btn.labeled { width: auto; display: flex; align-items: center; gap: 6px; padding: 0 14px 0 11px; font-size: 15px; font-weight: 700; }
+.glass-group button.labeled { width: auto; display: flex; align-items: center; gap: 5px; padding: 0 8px 0 11px; border-radius: 999px; font-size: 15px; font-weight: 700; }
+@media (max-width: 359px) {
+  .glass-label { display: none; }
+  .glass-btn.labeled { width: var(--tap); padding: 0; justify-content: center; }
+  .glass-group button.labeled { width: 42px; padding: 0; justify-content: center; }
+}
 .convo-who { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 /* The circle is a backdrop, not a frame: the coach is drawn whole and a little bigger than it, so the body
    fills the circle and the fists and hat break past its edge instead of being cut off. */
