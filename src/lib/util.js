@@ -4,6 +4,8 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 export const e1rm = (w, r) => (r <= 1 ? w : w * (1 + r / 30));
 export const num = (n) => (Math.round(n * 10) / 10).toString();
 export const fmtW = (w) => (w === 0 ? "BW" : num(w));
+/* An estimated max is an estimate: whole pounds, never "122.7 lb". */
+export const fmtMax = (v) => String(Math.round(v));
 export const iso = (d) => {
   const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
   return z.toISOString().slice(0, 10);

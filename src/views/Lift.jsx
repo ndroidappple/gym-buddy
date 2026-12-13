@@ -2,13 +2,13 @@ import React, { useMemo, useState } from "react";
 import { ChevronLeft, Pin } from "lucide-react";
 import { allDays, isCardio, dayName } from "../data/program.js";
 import { href } from "../lib/router.js";
-import { liftSeries, trend, repPRs, num, fmtW, fmtSet, cardioTotals, compact, shortDate, bestSet, byDateDesc, isIsolation } from "../lib/util.js";
+import { liftSeries, trend, repPRs, num, fmtMax, fmtW, fmtSet, cardioTotals, compact, shortDate, bestSet, byDateDesc, isIsolation } from "../lib/util.js";
 import { InfoButton, LineChart, Trend, NavBar } from "../components/ui.jsx";
 import { adjustedSeries, loadNote } from "../lib/fatigue.js";
 import { chartLifts, toggleChartLift, MAX_CHART_LIFTS } from "../lib/chartLifts.js";
 
 const METRICS = [
-  { key: "orm", label: "Est. max", fmt: num },
+  { key: "orm", label: "Est. max", fmt: fmtMax },
   { key: "top", label: "Top set", fmt: num },
   { key: "vol", label: "Volume", fmt: compact },
 ];
@@ -101,7 +101,7 @@ function LiftDetail({ name, sessions, program, back, prefs, setPref, notify }) {
               <section className="section" aria-label="Best estimated one-rep max">
                 <span className="lbl">Best est. max</span>
                 <div className="hero-num">
-                  <b>{num(best)}</b>
+                  <b>{fmtMax(best)}</b>
                   <span className="mono small" style={{ paddingBottom: 6 }}>lb &nbsp;{pct != null && <Trend pct={pct} />}</span>
                 </div>
               </section>

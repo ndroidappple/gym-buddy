@@ -19,7 +19,7 @@ import { readiness, nightReads, hm } from "../lib/recovery.js";
 import { dayLine } from "../lib/wellness.js";
 import { addDays } from "../lib/nutrition.js";
 import { useTheme } from "../lib/theme.js";
-import { fmtSet, cardioTotals, priorSessions, allTimeBest, bestSet, bestE1rm, e1rm, fmtW, num, compact, longDate, plural, sessionVolume, sessionSetCount, byDateDesc, nextDayAfter, countRecords } from "../lib/util.js";
+import { fmtSet, cardioTotals, priorSessions, allTimeBest, bestSet, bestE1rm, e1rm, fmtW, num, fmtMax, isIsolation, compact, longDate, plural, sessionVolume, sessionSetCount, byDateDesc, nextDayAfter, countRecords } from "../lib/util.js";
 
 /**
  * A workout's summary. Straight after finishing it ("Session logged", Done goes on to Today), or, with
@@ -141,8 +141,8 @@ export default function Summary({ session, sessions, program, prefs, go, back, o
               <Coach id={head} mood={r.records.length ? "pr" : "proud"} size={64} />
               <button type="button" className="coach-bubble bubble-btn" onClick={() => { setWalking(true); if (!session.walkedAt) onUpdate({ ...latest.current, walkedAt: Date.now() }); }} aria-expanded={walking}>
                 {recap || (walk ? "My notes are under each part of the recap." : `Want my take? I'll go over what went well${heart ? ", your heart rate," : ""} and what to fix.`)}
-                {/* The walkthrough is the best thing on this screen, so until it's been done once it's a chip with
-                    a light circling its rim (like Week in review), not more of the sentence. After, plain text. */}
+                {/* The walkthrough is the best thing on this screen, so until it's been done once it's
+                    an outlined chip, not more of the sentence. After, plain text. */}
                 <span className={`bubble-cta${walked ? " done" : ""}`}>
                   {!walked && <Sparkles size={15} strokeWidth={2.6} aria-hidden="true" />}
                   {walked ? "Review it again" : "Review this session"}
@@ -180,7 +180,7 @@ export default function Summary({ session, sessions, program, prefs, go, back, o
             {r.records.map((x) => (
               <a key={x.n} className="rec" href={href("lift", x.n)} data-walk={`lift:${x.n}`}>
                 <PrBadge />
-                <span className="rec-text"><span className="n">{x.n}</span><span className="m">Est. max {num(x.score)} lb · ▲ {x.pct.toFixed(1)}%</span></span>
+                <span className="rec-text"><span className="n">{x.n}</span><span className="m">{isIsolation(x.n) ? "" : `Est. max ${fmtMax(x.score)} lb · `}▲ {x.pct.toFixed(1)}%</span></span>
                 <span className="v">{fmtW(x.best.w)} × {x.best.r}</span>
               </a>
             ))}
@@ -333,16 +333,39 @@ function Headline({ text }) {
   if (text) return <h1 className="summary-title past">{text}</h1>;
   return (
     <h1 className="summary-title">
-      {metal
-        ? <metal.MetalText font={'800 28px/1.1 Lexend, "Helvetica Neue", sans-serif'} color={ink} theme="dark" strength={0.9}>Session logged</metal.MetalText>
-        : "Session logged"}
+      <MetalSwap plain="Session logged">
+        {metal && <metal.MetalText font={'800 28px/1.1 Lexend, "Helvetica Neue", sans-serif'} color={ink} theme="dark" strength={0.9}>Session logged</metal.MetalText>}
+      </MetalSwap>
     </h1>
   );
 }
 
 function PrBadge() {
   const metal = useMetal();
-  return metal ? <metal.MetalBadge theme="dark">PR</metal.MetalBadge> : <span className="stamp">PR</span>;
+  return <MetalSwap plain={<span className="stamp">PR</span>}>{metal && <metal.MetalBadge theme="dark">PR</metal.MetalBadge>}</MetalSwap>;
+}
+
+/* metal-fx keeps its layer hidden until its first WebGL frame is painted, which can take a moment, or
+   never come (a GPU that won't start it). The plain version stays on screen, and is always what screen
+   readers get, until the metal is actually showing; then the plain one steps out of the way. */
+function MetalSwap({ plain, children }) {
+  const layer = useRef(null);
+  const [lit, setLit] = useState(false);
+  useEffect(() => {
+    const el = layer.current;
+    if (!el || !children) { setLit(false); return; }
+    const check = () => { const root = el.querySelector(".metal-fx-root"); setLit(!!root && root.style.visibility === "visible"); };
+    const watch = new MutationObserver(check);
+    watch.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ["style"] });
+    check();
+    return () => watch.disconnect();
+  }, [!!children]);
+  return (
+    <span className={"metal-swap" + (lit ? " lit" : "")}>
+      <span className="metal-plain">{plain}</span>
+      <span ref={layer} className="metal-layer" aria-hidden="true">{children}</span>
+    </span>
+  );
 }
 
 /* Tiles flag only what's unusual for the lifter (Read, in ui.jsx): a pill when a number is better or
@@ -495,7 +518,7 @@ function Group({ title, help, children, walk = null, head, plan, lifts = [], pre
 function Plain({ x, mark }) {
   return (
     <a className="rec plain" href={href("lift", x.n)} data-walk={`lift:${x.n}`}>
-      <span className="rec-text"><span className="n">{x.n}</span><span className="m">{fmtW(x.best.w)} × {x.best.r} · Est. max {num(e1rm(x.best.w, x.best.r))} lb</span></span>
+      <span className="rec-text"><span className="n">{x.n}</span><span className="m">{fmtW(x.best.w)} × {x.best.r}{isIsolation(x.n) ? "" : ` · Est. max ${fmtMax(e1rm(x.best.w, x.best.r))} lb`}</span></span>
       {mark && <span className="rec-mark">{mark}</span>}
     </a>
   );
