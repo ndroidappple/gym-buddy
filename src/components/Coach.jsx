@@ -170,6 +170,27 @@ function Arm({ uid, side, pose, id, body, color, shade }) {
   );
 }
 
+/* Legs: two short ones behind the body, in chunky sneakers, white with a stripe in the coach's kit color.
+   Built like the arms, a step darker than the body. Shoes are drawn in a frame at the foot, toes out. */
+const LEG_X = [37, 63], LEG_TOP = 76, LEG_W = 16, FOOT_Y = 110, SHOE = 1.35;
+function Legs({ uid, id, color, shade }) {
+  const kit = KIT[id] || {};
+  const stripe = kit.band === "#F4F1EA" ? kit.stripe : kit.band; // Brick's band is near-white: his red stripe shows instead
+  return LEG_X.map((x, i) => {
+    const f = i ? 1 : -1;
+    return (
+      <g key={i}>
+        <Lit id={`${uid}g${i}`} x={x - LEG_W / 2} y={LEG_TOP} width={LEG_W} height={FOOT_Y - LEG_TOP} rx={LEG_W / 2} color={color} shade={shade} />
+        <g transform={`translate(${x + f * 3} ${FOOT_Y}) scale(${SHOE})`}>
+          <Lit id={`${uid}s${i}`} d={`M${-9 * f} 0 C${-9 * f} -7 ${3 * f} -8 ${5 * f} -3 C${11 * f} -2 ${13 * f} 1 ${12 * f} 4 L${-9 * f} 4 Z`} color="#F7F4EE" shade="#CFC9BF" />
+          <path d={`M${-9 * f} 3 H${12 * f}`} stroke={INK} strokeWidth="3" strokeLinecap="round" />
+          <path d={`M${-3 * f} -4.5 L${3 * f} 1`} stroke={stripe} strokeWidth="2.2" strokeLinecap="round" />
+        </g>
+      </g>
+    );
+  });
+}
+
 /* Each coach's headgear is drawn to its own outline, so it sits on the head instead of floating across it. */
 const SHINE = { fill: "#fff", opacity: 0.45 };
 
@@ -324,7 +345,11 @@ const BADGE_SPAN = 112;
 export default function Coach({ id = "tank", mood = "idle", size = 64, still = false, decorative = false, badge = false, className = "" }) {
   const c = COACHES[id] || COACHES.tank;
   const [bx, by] = BADGE_CENTER[id] || BADGE_CENTER.tank;
-  const viewBox = badge ? `${bx - BADGE_SPAN / 2} ${by - BADGE_SPAN / 2} ${BADGE_SPAN} ${BADGE_SPAN}` : "-12 -24 124 132";
+  // Legs when the coach is a character; a badge (a round crop) and a tiny inline icon leave them off, where
+  // they'd only be noise under the face. They make the drawing taller, not wider, so the face keeps its size.
+  const legs = !badge && size >= 32;
+  const tall = legs ? 146 : 132;
+  const viewBox = badge ? `${bx - BADGE_SPAN / 2} ${by - BADGE_SPAN / 2} ${BADGE_SPAN} ${BADGE_SPAN}` : `-12 -24 124 ${tall}`;
   const [poke, setPoke] = useState(false);
   const f = faceFor(id, mood, poke);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
@@ -362,7 +387,7 @@ export default function Coach({ id = "tank", mood = "idle", size = 64, still = f
   const lookDown = f.down ? "translate(0px, 2px)" : "";
 
   return (
-    <svg ref={svg} viewBox={viewBox} width={size} height={badge ? size : Math.round((size * 132) / 124)}
+    <svg ref={svg} viewBox={viewBox} width={size} height={badge ? size : Math.round((size * tall) / 124)}
       className={`coach${still ? " coach-still" : ""}${poke ? " coach-poked" : ""} ${className}`} style={{ "--d": delay }}
       onPointerDown={decorative ? undefined : () => setPoke(true)} {...a11y}>
       <defs>
@@ -382,13 +407,14 @@ export default function Coach({ id = "tank", mood = "idle", size = 64, still = f
         <g className="coach-whoosh" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round"><path d="M-6 26 L2 32" /><path d="M-9 40 L0 41" /><path d="M106 26 L98 32" /><path d="M109 40 L100 41" /></g>
       )}
 
-      <ellipse className="cz-ground" cx="50" cy="101" rx="30" ry="4.5" fill={INK} opacity=".13" />
+      <ellipse className="cz-ground" cx="50" cy={legs ? 117 : 101} rx={legs ? 32 : 30} ry="4.5" fill={INK} opacity=".13" />
 
       <g className={`coach-body coach-${f.anim}${ONCE.has(f.anim) ? " coach-once" : ""}`}>
 
         {/* Flat shading: the body in its shadow color, then the lit body nudged up-left and clipped to the outline,
             leaving a crescent of shade along the bottom-right; a soft highlight sits top-left. */}
         {/* Arms go first so the body covers the shoulders. They're a step darker than the body: further back. */}
+        {legs && <Legs uid={uid} id={id} color={tone(c.color, -0.1)} shade={tone(c.color, -0.3)} />}
         <Arm uid={uid} side={-1} pose={f.arms} id={id} body={c.body} color={tone(c.color, -0.1)} shade={tone(c.color, -0.3)} />
         <Arm uid={uid} side={1} pose={f.arms} id={id} body={c.body} color={tone(c.color, -0.1)} shade={tone(c.color, -0.3)} />
         <Shape type={c.body} fill={shade} stroke={shade} />
