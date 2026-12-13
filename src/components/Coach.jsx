@@ -320,11 +320,17 @@ if (typeof window !== "undefined") {
    for hats and effects, so the body sits low; `badge` crops a square around the body instead. */
 const BADGE_CENTER = { tank: [48.4, 52.8], wings: [50, 59.3], boulder: [50, 54], piston: [50, 51], brick: [50, 58.3], dash: [50, 60.1] };
 const BADGE_SPAN = 112;
+/* `portrait`: tighter still, for a coach filling a round avatar like a profile photo: the body fills the
+   circle, the hat or headphones just clear its top, and the circle (overflow: hidden) trims the hands.
+   PORTRAIT_LIFT moves the crop up a touch from the body's centre, for that headroom. */
+const PORTRAIT_SPAN = 104, PORTRAIT_LIFT = 2;
 
-export default function Coach({ id = "tank", mood = "idle", size = 64, still = false, decorative = false, badge = false, className = "" }) {
+export default function Coach({ id = "tank", mood = "idle", size = 64, still = false, decorative = false, badge = false, portrait = false, className = "" }) {
   const c = COACHES[id] || COACHES.tank;
   const [bx, by] = BADGE_CENTER[id] || BADGE_CENTER.tank;
-  const viewBox = badge ? `${bx - BADGE_SPAN / 2} ${by - BADGE_SPAN / 2} ${BADGE_SPAN} ${BADGE_SPAN}` : "-12 -24 124 132";
+  const square = badge || portrait;
+  const span = portrait ? PORTRAIT_SPAN : BADGE_SPAN, cy = portrait ? by - PORTRAIT_LIFT : by;
+  const viewBox = square ? `${bx - span / 2} ${cy - span / 2} ${span} ${span}` : "-12 -24 124 132";
   const [poke, setPoke] = useState(false);
   const f = faceFor(id, mood, poke);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
@@ -362,7 +368,7 @@ export default function Coach({ id = "tank", mood = "idle", size = 64, still = f
   const lookDown = f.down ? "translate(0px, 2px)" : "";
 
   return (
-    <svg ref={svg} viewBox={viewBox} width={size} height={badge ? size : Math.round((size * 132) / 124)}
+    <svg ref={svg} viewBox={viewBox} width={size} height={square ? size : Math.round((size * 132) / 124)}
       className={`coach${still ? " coach-still" : ""}${poke ? " coach-poked" : ""} ${className}`} style={{ "--d": delay }}
       onPointerDown={decorative ? undefined : () => setPoke(true)} {...a11y}>
       <defs>

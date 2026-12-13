@@ -1020,7 +1020,8 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
 :is(.glass-btn, .glass-group button):active { transform: scale(0.88); transition-duration: 70ms; }
 .glass-group button:disabled { opacity: 0.32; }
 .convo-who { display: flex; flex-direction: column; align-items: center; min-width: 0; }
-.convo-avatar { position: relative; z-index: 1; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 24%, var(--surface)); box-shadow: 0 6px 18px rgb(0 0 0 / 0.14); }
+/* The coach fills the circle like a profile photo (Coach portrait); the circle trims their hands. */
+.convo-avatar { position: relative; z-index: 1; width: 58px; height: 58px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 24%, var(--surface)); box-shadow: 0 6px 18px rgb(0 0 0 / 0.14); }
 .convo-name { margin-top: -9px; max-width: 160px; padding: 7px 14px 5px; border-radius: 999px; display: flex; flex-direction: column; align-items: center; font-size: 15px; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em;
   background: var(--glass-chat); border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 4px 18px rgb(0 0 0 / 0.1); }
 .convo-sub { font-size: 11px; font-weight: 500; color: var(--mute); letter-spacing: 0; white-space: nowrap; }
