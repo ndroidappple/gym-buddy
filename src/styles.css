@@ -55,6 +55,7 @@
   --r-lg: 24px;
   --r-xl: 30px;
   --tap: 44px;
+  --nav-pad: 8px; /* above and below the buttons in the top bar (NavBar) */
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
   /* Where the floating bars sit. On a Face ID iPhone (34px home-indicator inset) the tab bar drops to
@@ -155,7 +156,7 @@ html:not([data-nav]) .screen { animation: screen-in 220ms ease-out; }
 @keyframes view-in { from { opacity: .3; transform: translateY(18px); } }
 /* The first blocks on a screen cascade in 30 ms apart (150 ms at most). Each starts visible and tappable. */
 html:not([data-nav]) .screen > .body > :nth-child(-n+6):not(.ex) { animation: view-in var(--enter-ms) var(--enter) both; }
-html:not([data-nav]) .screen > .top > * { animation: view-in 220ms var(--enter) both; }
+html:not([data-nav]) .screen > .top > *, html:not([data-nav]) .screen > .large-title { animation: view-in 220ms var(--enter) both; }
 html:not([data-nav]) .screen > .body > :nth-child(2):not(.ex) { animation-delay: 30ms; }
 html:not([data-nav]) .screen > .body > :nth-child(3):not(.ex) { animation-delay: 60ms; }
 html:not([data-nav]) .screen > .body > :nth-child(4):not(.ex) { animation-delay: 90ms; }
@@ -227,6 +228,31 @@ html[data-nav="back"]::view-transition-new(root) { animation: vt-fade-in var(--e
 .top-title { font-weight: 800; font-size: 26px; line-height: 1; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; min-width: 0; }
 .top-title[data-day]::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--day); flex-shrink: 0; }
 .spacer { flex: 1; }
+
+/* The iOS bar (NavBar): back on the left, actions on the right, and between them a small title that
+   only shows once the large title has scrolled up under the bar. The sides grow equally so the small
+   title stays centered, but never below their contents; a long title gives way and ends in "…".
+   No fill and no rule: the large title starts on the page itself, and what scrolls under the bar is
+   frosted out by a soft edge that fades into the page (the iOS 26 scroll edge), not cut off at a line. */
+.top.nav { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); gap: 8px;
+  min-height: calc(var(--tap) + 2 * var(--nav-pad) + var(--safe-t)); padding: calc(var(--nav-pad) + var(--safe-t)) 16px var(--nav-pad); background: none; isolation: isolate; }
+.top.nav::before { content: ""; position: absolute; inset: 0 0 -28px; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 180ms ease;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 94%, transparent), color-mix(in srgb, var(--bg) 72%, transparent) calc(100% - 28px), color-mix(in srgb, var(--bg) 0%, transparent));
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); }
+.top.nav[data-edge]::before { opacity: 1; }
+.nav-lead, .nav-trail { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.nav-trail { justify-content: flex-end; }
+.nav-title { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  opacity: 0; visibility: hidden; will-change: opacity, transform; }
+/* The large title, on the page under the bar (LargeTitle). Its opacity follows the scroll. */
+.screen > .large-title { padding: 2px 16px 14px; }
+.screen > div.large-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* Tab screens: pulled up into the bar's row, beside Info, and drawn over the bar's frosted edge so it
+   isn't frosted the moment the page moves; it fades on its own as it goes. Only as wide as it needs
+   (never over Info), so the buttons beside it still take their taps. */
+.screen > .large-title.inline { position: relative; z-index: 11; display: flex; align-items: center; min-height: var(--tap);
+  width: fit-content; max-width: calc(100% - var(--tap) - 12px); margin-top: calc(-1 * (var(--tap) + var(--nav-pad))); padding: 0 0 12px 16px; }
 
 .tabbar { position: fixed; bottom: var(--dock-b); left: var(--dock-x); right: var(--dock-x); max-width: 528px; margin: 0 auto; z-index: 20; touch-action: none; -webkit-user-select: none; user-select: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 7px; border-radius: 34px; background: var(--dock); box-shadow: inset 0 0 0 2px var(--dock-rule), 0 6px 0 var(--lip); }
 .tab { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; padding: 0 12px; min-height: 54px; font-size: 13.5px; white-space: nowrap; font-weight: 700; color: var(--dock-mute); text-decoration: none; border-radius: 27px; -webkit-touch-callout: none; transition: color 80ms; }
@@ -846,7 +872,7 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
    started on focus so the two move together; see useVisibleViewport); the sheet sizes from the wrap
    in %, so everything inside moves as one. Its top follows iOS's scroll of the page as it happens. */
 .sheet-wrap { --kb-ease: cubic-bezier(.38, .7, .125, 1); --kb-ms: 300ms; position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-h, 100dvh); z-index: 50; display: flex; align-items: flex-end; justify-content: center; transition: height var(--kb-ms) var(--kb-ease); }
-.sheet { position: relative; width: 100%; max-width: 560px; background: var(--bg); border-radius: 28px 28px 0 0; max-height: min(90dvh, calc(100% - var(--safe-t) - 8px)); display: flex; flex-direction: column; padding-bottom: var(--safe-b); transition: padding-bottom var(--kb-ms) var(--kb-ease); animation: sheet-in var(--glide-ms) var(--glide); }
+.sheet { position: relative; width: 100%; max-width: 560px; background: var(--bg); border-radius: 28px 28px 0 0; max-height: min(90dvh, calc(100% - var(--safe-t) - 8px)); display: flex; flex-direction: column; padding-bottom: var(--safe-b); transition: padding-bottom var(--kb-ms) var(--kb-ease); animation: sheet-in var(--sheet-ms) var(--sheet); }
 /* The scrim is its own layer so a drag can fade it with the sheet's travel. */
 .sheet-scrim { position: absolute; inset: 0; background: var(--scrim); animation: fade var(--enter-ms) var(--enter); }
 .sheet.dragging { will-change: transform; }
@@ -877,6 +903,43 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
 @keyframes rise { from { transform: translateY(40px); opacity: 0.4; } }
 /* Up from just below the screen edge, so a sheet arrives the way it leaves. */
 @keyframes sheet-in { from { transform: translateY(100%); } }
+
+/* ═══════════════ POP MENU ═══════════════
+   A glass bubble grown out of the button that opened it (PopMenu in ui.jsx moves it; this is how it
+   looks). Its options sit at the corner nearest the button, so the bubble opens around them as if they
+   were there all along. No scrim: the screen stays put behind it, and a tap outside just closes it. */
+.pop-catch { position: fixed; inset: 0; z-index: 69; }
+.pop-catch.leaving, .pop-menu.leaving { pointer-events: none; }
+.pop-menu { position: fixed; z-index: 70; overflow: hidden; border-radius: 24px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.7); backdrop-filter: blur(24px) saturate(1.7);
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); box-shadow: 0 14px 44px rgb(0 0 0 / 0.28), 0 2px 8px rgb(0 0 0 / 0.1); }
+.pop-menu-in { position: absolute; display: flex; flex-direction: column; padding: 6px; max-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 32px); overflow-y: auto; overscroll-behavior: contain; }
+.pop-menu[data-x="right"] .pop-menu-in { right: 0; transform-origin: right; }
+.pop-menu[data-x="left"] .pop-menu-in { left: 0; transform-origin: left; }
+.pop-menu[data-y="top"] .pop-menu-in { top: 0; }
+.pop-menu[data-y="bottom"] .pop-menu-in { bottom: 0; }
+.pop-menu[data-y="top"][data-x="right"] .pop-menu-in { transform-origin: top right; }
+.pop-menu[data-y="top"][data-x="left"] .pop-menu-in { transform-origin: top left; }
+.pop-menu[data-y="bottom"][data-x="right"] .pop-menu-in { transform-origin: bottom right; }
+.pop-menu[data-y="bottom"][data-x="left"] .pop-menu-in { transform-origin: bottom left; }
+.pop-menu-head { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px 6px; }
+.pop-menu-title { font-size: 13px; font-weight: 800; color: var(--mute); }
+.pop-menu-cap { font-size: 12.5px; font-weight: 500; line-height: 1.35; color: var(--mute); }
+.menu-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 16px; text-align: left; font-size: 16px; font-weight: 700; color: var(--ink); transition: background 100ms ease; }
+.menu-item:active, .menu-item:focus-visible { background: color-mix(in srgb, var(--ink) 9%, transparent); outline: none; }
+.menu-item .name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.menu-item .sub { font-size: 13px; font-weight: 500; color: var(--mute); }
+.menu-item[data-empty] .name { color: var(--mute); }
+.menu-item[data-empty] .dot { background: none; box-shadow: inset 0 0 0 2px var(--day, var(--mute)); }
+.menu-item.danger { color: var(--danger); }
+/* A few small choices on one line ("Move to" a meal), so the menu stays short. */
+.menu-sec { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 10px; margin: 2px 0; border-block: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); }
+.menu-sec-lbl { font-size: 12.5px; font-weight: 700; color: var(--mute); }
+.menu-chips { display: flex; gap: 6px; }
+.menu-chip { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 0 6px; border-radius: 14px; font-size: 14px; font-weight: 700; color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background 100ms ease; }
+.menu-chip:active, .menu-chip:focus-visible { background: color-mix(in srgb, var(--ink) 15%, transparent); outline: none; }
+/* The row a menu opened beside stays lit while it's open, so it's clear what the menu acts on. */
+.food-row[data-menu-open] { background-color: var(--surface-2); outline: 2px solid color-mix(in srgb, var(--ink) 22%, transparent); outline-offset: -2px; }
 /* Leaving (--exit, from EXIT_MS and EXIT_EASE in lib/motion.js): quicker than coming in, speeding
    up as it goes. Floating notes sink and fade; docks slide off the bottom edge. */
 @keyframes sink-out { to { transform: translateY(28px); opacity: 0; } }
@@ -970,7 +1033,7 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
    (tail on the last of a run), and a capsule message box whose send button pops in once there's
    something to send. Nothing folds or reflows when the keyboard comes up: only the sheet's height
    changes, in step with the keyboard, so the conversation stays put and readable. */
-.sheet-chat.sheet-convo { height: calc(100% - var(--safe-t) - 8px); max-height: none; overflow: hidden; --them: #E8E4DD; --glass-chat: color-mix(in srgb, var(--surface) 74%, transparent); --head-h: 116px; }
+.sheet-chat.sheet-convo { height: calc(100% - var(--safe-t) - 8px); max-height: none; overflow: hidden; --them: #E8E4DD; --glass-chat: color-mix(in srgb, var(--surface) 74%, transparent); --head-h: 124px; }
 :root[data-theme="dark"] .sheet-convo { --them: #27252E; --glass-chat: color-mix(in srgb, var(--surface-2) 72%, transparent); }
 .sheet-convo .sheet-grab { position: absolute; top: 0; left: 0; right: 0; z-index: 3; margin: 8px auto 0; }
 /* The whole header strip is the handle for pulling the chat down, like any other sheet's header, not
@@ -994,8 +1057,11 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
 :is(.glass-btn, .glass-group button):active { transform: scale(0.88); transition-duration: 70ms; }
 .glass-group button:disabled { opacity: 0.32; }
 .convo-who { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+/* The circle is a backdrop, not a frame: the coach is drawn whole and a little bigger than it, so the body
+   fills the circle and the fists and hat break past its edge instead of being cut off. */
 .convo-avatar { position: relative; z-index: 1; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 24%, var(--surface)); box-shadow: 0 6px 18px rgb(0 0 0 / 0.14); }
-.convo-name { margin-top: -9px; max-width: 160px; padding: 7px 14px 5px; border-radius: 999px; display: flex; flex-direction: column; align-items: center; font-size: 15px; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em;
+.convo-avatar > .coach { translate: 0 -4px; }
+.convo-name { margin-top: -1px; max-width: 160px; padding: 7px 14px 5px; border-radius: 999px; display: flex; flex-direction: column; align-items: center; font-size: 15px; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em;
   background: var(--glass-chat); border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 4px 18px rgb(0 0 0 / 0.1); }
 .convo-sub { font-size: 11px; font-weight: 500; color: var(--mute); letter-spacing: 0; white-space: nowrap; }
 .sheet-convo .sheet-body { padding: 0 12px; }
@@ -1004,6 +1070,24 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent); }
 .sheet-convo .chat-past { padding-top: var(--head-h); }
 .sheet-convo .chat-note { flex: none; max-width: 290px; margin: 0 auto 4px; line-height: 1.4; }
+/* The keyboard is a layer over the conversation, as in Claude and Messages: the sheet keeps its full
+   height and the conversation doesn't move or scroll; only the message box (and the suggestions on it)
+   rides up on top of the keyboard, on the keyboard's own curve. What the keyboard covers is a scroll
+   away: a spacer the keyboard's height ends the list, so its last message can come up above the box.
+   It shrinks on the same curve as the keyboard goes, so the list settles back with the box. The
+   conversation moves only for what's typed: a sent message, a reply, the box growing a line. */
+.sheet-wrap:has(> .sheet-convo) { height: calc(var(--vv-h, 100dvh) + var(--kb-h, 0px)); }
+.sheet-wrap[data-kb] .sheet.sheet-convo { padding-bottom: var(--safe-b); }
+.sheet-convo .chat-dock { isolation: isolate; transition: transform var(--kb-ms) var(--kb-ease); }
+/* Behind the box and suggestions, a frosted panel the conversation slides under (as it does under the
+   header): soft at its top, solid down to the keyboard. With nothing behind it, at rest, it's unseen. */
+.sheet-convo .chat-dock::before { content: ""; position: absolute; inset: -18px -12px calc(-1 * var(--safe-b) - 12px); z-index: -1; pointer-events: none;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 0%, transparent), color-mix(in srgb, var(--bg) 88%, transparent) 22px, var(--bg) 55%);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 20px); mask-image: linear-gradient(to bottom, transparent, #000 20px); }
+.sheet-wrap[data-kb] .sheet-convo .chat-dock { transform: translateY(calc(var(--safe-b) - 8px - var(--kb-h, 0px))); }
+.chat-kb-space { flex: none; height: 0; transition: height var(--kb-ms) var(--kb-ease); }
+.sheet-wrap[data-kb] .chat-kb-space { height: max(0px, calc(var(--kb-h, 0px) + 8px - var(--safe-b))); }
 /* "Today 7:52 PM" where the conversation starts or picks up again. */
 .chat-stamp { flex: none; align-self: center; margin: 16px 0 2px; font-size: 12.5px; font-weight: 500; color: var(--faint); }
 .chat-stamp b { font-weight: 700; }
@@ -2101,13 +2185,12 @@ button.rest-open:active { opacity: 0.75; }
 .filters-row { display: flex; align-items: center; gap: 6px; }
 .filters-row .filters { flex: 1; min-width: 0; }
 /* Nutrition → Trends: the period as a chip on the date line instead of a row of its own. */
-.range-pick { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); }
-/* The select fills the 44pt tap area; the 34pt pill is drawn behind it (T-03). */
-.range-pick::before { content: ""; position: absolute; inset: 5px 0; border-radius: 999px; border: 2px solid var(--rule); background: var(--surface); pointer-events: none; }
-.range-pick select { position: relative; appearance: none; -webkit-appearance: none; height: 44px; padding: 0 30px 0 14px; border-radius: 999px; border: 0; background: transparent; color: var(--ink); font-weight: 800; font-size: 13.5px; }
-.range-pick select:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
-.range-pick svg { position: absolute; right: 10px; pointer-events: none; z-index: 1; color: var(--mute); }
-.range-pick select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+/* A 34pt pill; its ::after stretches the tap area to 44pt (T-03). The pill itself is the button, so the
+   period menu grows out of exactly what's drawn. */
+.range-pick { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 10px 0 14px; border-radius: 999px; border: 2px solid var(--rule); background: var(--surface); color: var(--ink); font-weight: 800; font-size: 13.5px; }
+.range-pick::after { content: ""; position: absolute; inset: -6px 0; }
+.range-pick svg { color: var(--mute); }
+.range-pick:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 @media (max-width: 359px) {
   .title-switch { column-gap: 14px; }
   .title-switch button { font-size: 24px; }

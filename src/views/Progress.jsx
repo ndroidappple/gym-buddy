@@ -3,7 +3,7 @@ import { Scale, CalendarDays, List } from "lucide-react";
 import { isCardio, activeDays, dayName } from "../data/program.js";
 import { href } from "../lib/router.js";
 import { liftSeries, trend, num, fmtW, bestSet, isIsolation, shortDate, bodyweightSeries, daysBetween, today } from "../lib/util.js";
-import { InfoButton, Sparkline, Trend, EmptyState, Sheet, useScrub, ChartTip, TitleSwitch } from "../components/ui.jsx";
+import { InfoButton, Sparkline, Trend, EmptyState, Sheet, useScrub, ChartTip, TitleSwitch, NavBar } from "../components/ui.jsx";
 import PhaseCard from "../components/PhaseCard.jsx";
 import { adjustedSeries } from "../lib/fatigue.js";
 import PhaseSheet from "../components/PhaseSheet.jsx";
@@ -37,11 +37,11 @@ export default function Progress({ open, go, ...props }) {
 
   return (
     <main className="screen has-tabs">
-      <header className="top">
+      <NavBar title="Progress" trail={<InfoButton screen={workouts ? "workouts" : "progress"} />} />
+      <div className="large-title inline" data-large-title>
         <TitleSwitch title="Progress" label="Progress view" value={workouts ? "workouts" : "trends"} onPick={pick}
           options={[{ key: "trends", text: "Trends" }, { key: "workouts", text: "Workouts", count: sessions.length || null }]} />
-        <InfoButton screen={workouts ? "workouts" : "progress"} />
-      </header>
+      </div>
       <div className="body">
         {workouts
           ? <Workouts sessions={sessions} program={props.program} calendar={calendar} heart={!!props.prefs?.googleHealth?.on} well={props.well} cardio={props.cardio} cardioOps={props.cardioOps}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronLeft, Copy, KeyRound, Trash2 } from "lucide-react";
 import { supabase } from "../supabase-client.js";
 import { shortDate } from "../lib/util.js";
+import { NavBar, LargeTitle } from "../components/ui.jsx";
 
 /* Settings → AI assistants (#/settings/ai): connect an AI app to this account's log, read-only.
    Step-by-step setup for Claude, ChatGPT and Meta Muse. Only Muse needs a key, so keys are made in
@@ -114,12 +115,9 @@ export default function AiAssistants({ back, notify }) {
 
   return (
     <main className="screen ai-screen">
-      <header className="top ruled">
-        <button className="icon-btn boxed" onClick={() => back("#/settings")} aria-label="Back"><ChevronLeft size={20} /></button>
-        <h1 className="top-title">AI assistants</h1>
-        <span className="spacer" />
-      </header>
-      <div className="body" style={{ paddingTop: 12 }}>
+      <NavBar title="AI assistants" lead={<button className="icon-btn boxed" onClick={() => back("#/settings")} aria-label="Back"><ChevronLeft size={20} /></button>} />
+      <LargeTitle detail>AI assistants</LargeTitle>
+      <div className="body">
         <p className="muted">Let an AI app read your log: workouts, food, bodyweight and weeks in review. It's read-only, and it only ever sees your account.</p>
 
         <div className="segctl" role="group" aria-label="AI app">

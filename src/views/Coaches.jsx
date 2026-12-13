@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { InfoButton } from "../components/ui.jsx";
+import { InfoButton, NavBar } from "../components/ui.jsx";
 import { ChevronLeft, Check } from "lucide-react";
 import { activeDays } from "../data/program.js";
 import { COACHES, COACH_ORDER, coachFor } from "../data/coaches.js";
@@ -38,15 +38,11 @@ export default function Coaches({ program, sessions, weighins, prefs, name, go, 
 
   return (
     <main className="screen">
-      <header className="top">
-        <button className="icon-btn boxed" onClick={() => back("#/today")} aria-label="Back"><ChevronLeft size={20} /></button>
-        <span className="spacer" />
-        <InfoButton screen="coaches" />
-      </header>
+      <NavBar title={met ? null : "Meet your coaches"} lead={<button className="icon-btn boxed" onClick={() => back("#/today")} aria-label="Back"><ChevronLeft size={20} /></button>} trail={<InfoButton screen="coaches" />} />
       {!met && (
         <div className="body" style={{ gap: 16 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <h1 className="page-title">Meet your coaches</h1>
+            <h1 className="page-title" data-large-title>Meet your coaches</h1>
             <p className="muted" style={{ fontWeight: 500, fontSize: 15 }}>
               {COACHES[head].name} is your head coach. Say hi to each of the crew to shape your plan. The gold ring shows who's next.
             </p>

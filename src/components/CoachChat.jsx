@@ -117,8 +117,9 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
   const toEnd = (smooth) => listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: smooth && !reduced ? "smooth" : "auto" });
   useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => { if (pinned.current) toEnd(); }, [messages]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The list resizes on every frame while the keyboard animates; stay pinned to the newest
-  // message throughout, unless the lifter has scrolled up to reread something.
+  // The keyboard no longer resizes the list (it comes up over it), but the message box does, as it
+  // grows a line or the suggestions come and go: keep whatever is at the bottom edge in place there
+  // (the newest message, when pinned), by the amount the list changed, not by jumping to the end.
   useEffect(() => {
     const el = listRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -132,9 +133,12 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
       pinned.current = gap < 24;
       setAway(gap > 240);
     };
+    let height = el.clientHeight;
     const ro = new ResizeObserver(() => {
-      if (!pinned.current) return;
-      el.scrollTop = el.scrollHeight;
+      const shrunk = height - el.clientHeight;
+      height = el.clientHeight;
+      if (!pinned.current || !shrunk) return;
+      el.scrollTop += shrunk;
       ours = el.scrollTop;
     });
     el.addEventListener("scroll", onScroll, { passive: true });
@@ -376,7 +380,7 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
         )}
       </div>
       <div className="convo-who" ref={whoRef} style={{ "--c": c.color }}>
-        <span className="convo-avatar"><Coach id={coach} mood={mood} size={46} /></span>
+        <span className="convo-avatar"><Coach id={coach} mood={mood} size={66} badge /></span>
         <h2 className="convo-name" id="coach-chat-title">{title}<span className="convo-sub">{sub}</span></h2>
       </div>
       <div className="convo-side end">
@@ -422,6 +426,8 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
           })}
           {greetingShown && <p className="bubble them first tail new">{greeting}</p>}
           {!greetingShown && empty && <p className="bubble them first tail">What do you want to know? Ask me anything about your training.</p>}
+          {/* As tall as the keyboard while it's up, so what it covers can be scrolled up above the message box. */}
+          <div className="chat-kb-space" aria-hidden="true" />
         </div>
         <div className="chat-dock">
           {away && (

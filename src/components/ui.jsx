@@ -46,9 +46,12 @@ function useVisibleViewport(wrap) {
     // The viewport with no keyboard: the tallest seen in this shape, remembered across sheets and launches.
     let full = Math.max(vv.height, recall("full"));
     let predicted = 0; // until when a predicted keyboard height stands, waiting for iOS to report the real one
+    // --kb-h: how tall the keyboard is (0 with none), for a sheet that lets it come up over its content
+    // instead of shrinking above it (the coach chat, styles.css).
     const set = (top, h, kb) => {
       el.style.setProperty("--vv-top", `${top}px`);
       el.style.setProperty("--vv-h", `${Math.round(h)}px`);
+      el.style.setProperty("--kb-h", `${kb ? Math.max(0, Math.round(full - h)) : 0}px`);
       el.toggleAttribute("data-kb", kb);
     };
     const fit = () => {
@@ -172,7 +175,7 @@ function useDragToClose(sheetRef, wrapRef, close, headOnly, expand = { current: 
       const at = sheet.style.transform;
       sheet.style.transform = "";
       if (scrim) scrim.style.opacity = "";
-      if (at && !reducedMotion()) sheet.animate([{ transform: at }, { transform: "translateY(0)" }], { duration: MS.glide, easing: EASE.glide });
+      if (at && !reducedMotion()) sheet.animate([{ transform: at }, { transform: "translateY(0)" }], { duration: MS.sheet, easing: EASE.sheet });
     };
     const start = (e) => {
       g = null;
@@ -310,6 +313,235 @@ export function Sheet({ title, sub, lead, actions, head, onClose, children, labe
       </div>
     </div>
   ), document.body);
+}
+
+/**
+ * The bar at the top of a screen, the iOS way: the screen's large title sits in the page under it and
+ * scrolls away; as it slides up under the bar it fades out, and a small copy fades in at the bar's
+ * center. Content passing under the bar is frosted out by a soft edge instead of meeting a hard line.
+ *
+ * `title` is the small copy (hidden from screen readers: the large title is the heading). `lead` is
+ * what sits on the left (a back button), `trail` the right (Info, actions). The large title is whatever
+ * on the screen carries `data-large-title` (LargeTitle, or a heading in the body); with none, the small
+ * title just shows.
+ */
+export function NavBar({ title, lead, trail }) {
+  const bar = useRef(null), small = useRef(null);
+  useCollapsingTitle(bar, small);
+  return (
+    <header ref={bar} className="top nav">
+      <div className="nav-lead">{lead}</div>
+      <div ref={small} className="nav-title" aria-hidden="true">{title}</div>
+      <div className="nav-trail">{trail}</div>
+    </header>
+  );
+}
+
+/**
+ * The screen's large title, between the NavBar and the body. Tab screens: the big size, `inline`, in the
+ * same row as the bar's buttons at rest (iOS 26's tab roots), so the screen starts as tight as it was.
+ * Drill-ins: the detail size, on its own row under the back button.
+ */
+export function LargeTitle({ children, detail, inline, ...rest }) {
+  return <h1 data-large-title className={"large-title " + (detail ? "detail-title" : "page-title") + (inline ? " inline" : "")} {...rest}>{children}</h1>;
+}
+
+const smooth = (x) => x * x * (3 - 2 * x);
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+/* Ties the two titles to the scroll, frame by frame, so they move with the finger rather than on a timer.
+   Progress is how far the page has scrolled past the large title's own height: 0 at rest, 1 once it's gone.
+   The large title fades over that whole slide; the small one waits until the large one is mostly gone,
+   then fades in while rising a few pixels into place, so the two never read as two titles at once.
+   Styles go straight onto the two elements: a custom property on the screen would restyle all of it on
+   every frame. */
+function useCollapsingTitle(barRef, smallRef) {
+  useLayoutEffect(() => {
+    const bar = barRef.current, small = smallRef.current;
+    if (!bar || !small) return;
+    const screen = bar.closest(".screen") || document.body;
+    let title = null, raf = 0, lastP = -1, lastEdge = null;
+    const update = () => {
+      raf = 0;
+      // The edge only shows once something can be under it, so it never frosts the large title at rest.
+      const edge = window.scrollY > 0.5;
+      if (edge !== lastEdge) { bar.toggleAttribute("data-edge", edge); lastEdge = edge; }
+      if (!title?.isConnected) title = screen.querySelector("[data-large-title]");
+      // Counted from where the title starts going under the bar: at once for one that starts in the bar's
+      // row (inline), only once it reaches the bar for one further down the page.
+      let p = 1;
+      if (title) {
+        const r = title.getBoundingClientRect(), y = window.scrollY;
+        const start = Math.max(0, r.top + y - bar.getBoundingClientRect().bottom);
+        p = r.height ? clamp01((y - start) / r.height) : 1;
+      }
+      if (Math.abs(p - lastP) < 0.002) return;
+      lastP = p;
+      if (title) title.style.opacity = p ? String(1 - smooth(clamp01(p / 0.9))) : "";
+      const q = smooth(clamp01((p - 0.55) / 0.45));
+      small.style.opacity = String(q);
+      small.style.transform = q < 1 ? `translateY(${((1 - q) * 6).toFixed(2)}px)` : "";
+      small.style.visibility = q ? "visible" : "hidden";
+    };
+    const queue = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    // Content that loads in after the bar (a title that appears with data) moves the title without a scroll.
+    const ro = new ResizeObserver(queue);
+    ro.observe(screen);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", queue);
+      window.removeEventListener("resize", queue);
+      ro.disconnect();
+    };
+  }, [barRef, smallRef]);
+}
+
+/**
+ * A menu that grows out of the button that opened it, the way iOS 26's glass menus do: the button's
+ * pill swells into the bubble (a quick spring with a little give) while the options sharpen from a
+ * blur, and closing shrinks it straight back into the button. For a short list of one-tap choices,
+ * where a sheet from the bottom would be a long trip for one tap.
+ *
+ * `anchor` is a ref to the button (hidden while the menu is open: the menu *is* the button, grown).
+ * With `beside`, the anchor is a row that was held instead, iOS's context menu: the row stays in view,
+ * lit, and the menu springs open from its edge just below it (above it, near the bottom of the screen).
+ * The children are the options: buttons with role="menuitem" or "menuitemradio" (aria-checked) and
+ * className="menu-item". `label` heads it (and names it); `caption` is a quiet line under that.
+ * A tap outside, a scroll or Escape closes it; arrow keys move between options.
+ */
+const MENU_CLOSE_MS = 170;
+export function PopMenu({ open, anchor, onClose, label, caption, beside = false, children }) {
+  const [shown, leaving] = usePresence(open || null, MENU_CLOSE_MS);
+  const bubble = useRef(null), inner = useRef(null), running = useRef([]);
+  const close = useRef(onClose);
+  close.current = onClose;
+  const stop = () => { running.current.forEach((a) => a.cancel()); running.current = []; };
+  const items = () => [...(inner.current?.querySelectorAll('[role^="menuitem"]:not(:disabled)') || [])];
+
+  // Opening: place the bubble beside the button (over it, aligned to its nearer edges), then grow it
+  // out of the button's own rectangle and corner radius.
+  useLayoutEffect(() => {
+    const b = bubble.current, el = inner.current, a = anchor.current;
+    if (!shown || leaving || !b || !el || !a) return;
+    stop();
+    const r = a.getBoundingClientRect();
+    const vw = window.innerWidth, vh = window.visualViewport?.height || window.innerHeight, edge = 12;
+    const w = Math.min(300, vw - edge * 2);
+    el.style.width = `${w}px`;
+    const h = el.offsetHeight;
+    const right = !beside && r.left + r.width / 2 > vw / 2;
+    const left = Math.min(Math.max(edge, right ? r.right - w : r.left), vw - edge - w);
+    const gap = beside ? 8 : 0;
+    // Below it if it fits; otherwise upward (over the button, or above the held row); else as near as fits.
+    const below = beside ? r.bottom + gap : r.top;
+    const up = below + h > vh - edge && (beside ? r.top - gap : r.bottom) - h >= edge;
+    const top = up ? (beside ? r.top - gap : r.bottom) - h : Math.max(edge, Math.min(below, vh - edge - h));
+    b.dataset.x = right ? "right" : "left";
+    b.dataset.y = up ? "bottom" : "top";
+    Object.assign(b.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
+    if (beside) a.dataset.menuOpen = "";
+    else { a.style.transition = "opacity 90ms ease-out"; a.style.opacity = "0"; }
+    const focusFirst = () => (el.querySelector('[aria-checked="true"]') || items()[0])?.focus({ preventScroll: true });
+    if (reducedMotion()) { focusFirst(); return; }
+    if (beside) {
+      // Springs out of the row's edge nearest it, the options sharpening as it lands.
+      b.style.transformOrigin = `${Math.min(Math.max(r.left + 28 - left, 0), w)}px ${up ? "100%" : "0%"}`;
+      running.current = [
+        b.animate([{ transform: "scale(.4)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: MS.morph, easing: EASE.morph }),
+        el.animate([{ opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)" }], { duration: 200, delay: 20, easing: "cubic-bezier(.2, .8, .3, 1)", fill: "backwards" }),
+      ];
+      focusFirst();
+      return;
+    }
+    // It starts as the button: its shape and its fill, which turns to glass as it grows.
+    const btn = getComputedStyle(a), glass = getComputedStyle(b).backgroundColor;
+    running.current = [
+      b.animate([
+        { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: btn.borderTopLeftRadius },
+        { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px`, borderRadius: "24px" },
+      ], { duration: MS.morph, easing: EASE.morph }),
+      b.animate([{ backgroundColor: btn.backgroundColor }, { backgroundColor: glass }], { duration: 160, easing: "ease-out" }),
+      el.animate([{ opacity: 0, filter: "blur(8px)", transform: "scale(.94)" }, { opacity: 1, filter: "blur(0px)", transform: "none" }],
+        { duration: 220, delay: 30, easing: "cubic-bezier(.2, .8, .3, 1)", fill: "backwards" }),
+    ];
+    focusFirst();
+  }, [shown, leaving, anchor, beside]);
+
+  // Closing: back into the button, quicker than it came, and the button fades back in as it lands.
+  useLayoutEffect(() => {
+    const b = bubble.current, el = inner.current, a = anchor.current;
+    if (!leaving || !b || !el) return;
+    stop();
+    if (a && b.contains(document.activeElement)) a.focus({ preventScroll: true });
+    if (!a || !a.isConnected) { running.current = [b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: "forwards" })]; return; }
+    if (beside) {
+      delete a.dataset.menuOpen;
+      running.current = [b.animate([{ transform: "none", opacity: 1 }, { transform: "scale(.6)", opacity: 0 }], { duration: 150, easing: "cubic-bezier(.4, 0, .6, 1)", fill: "forwards" })];
+      return;
+    }
+    const r = a.getBoundingClientRect(), now = b.getBoundingClientRect();
+    running.current = [
+      b.animate([
+        { left: `${now.left}px`, top: `${now.top}px`, width: `${now.width}px`, height: `${now.height}px`, borderRadius: "24px", opacity: 1 },
+        { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: getComputedStyle(a).borderTopLeftRadius, opacity: 0.6 },
+      ], { duration: MENU_CLOSE_MS, easing: "cubic-bezier(.4, 0, .3, 1)", fill: "forwards" }),
+      el.animate([{ opacity: 1, filter: "blur(0px)" }, { opacity: 0, filter: "blur(6px)" }], { duration: 110, easing: "ease-in", fill: "forwards" }),
+    ];
+    const t = setTimeout(() => { a.style.transition = "opacity 120ms ease-out"; a.style.opacity = ""; }, MENU_CLOSE_MS - 90);
+    return () => clearTimeout(t);
+  }, [leaving, anchor, beside]);
+
+  // Gone (or the screen changed under it): the button is back however it ended.
+  useEffect(() => {
+    if (shown) return;
+    const a = anchor.current;
+    if (a) { a.style.opacity = ""; delete a.dataset.menuOpen; }
+  }, [shown, anchor]);
+  useEffect(() => () => { const a = anchor.current; if (a) { a.style.opacity = ""; delete a.dataset.menuOpen; } }, [anchor]);
+
+  // Scrolling the page moves the button out from under it: close, as iOS does. Only once it has really
+  // moved, so a scroll still coasting when Change was tapped, or a nudge to show an option, doesn't.
+  useEffect(() => {
+    if (!shown || leaving) return;
+    const from = window.scrollY;
+    const shut = () => close.current();
+    const moved = () => { if (Math.abs(window.scrollY - from) > 12) shut(); };
+    window.addEventListener("scroll", moved, { passive: true });
+    window.addEventListener("resize", shut);
+    return () => { window.removeEventListener("scroll", moved); window.removeEventListener("resize", shut); };
+  }, [shown, leaving]);
+
+  if (!shown) return null;
+  const onKeyDown = (e) => {
+    const list = items(), i = list.indexOf(document.activeElement);
+    const go = (n) => { e.preventDefault(); list[(n + list.length) % list.length]?.focus(); };
+    if (e.key === "Escape") { e.preventDefault(); close.current(); }
+    else if (e.key === "Tab") close.current();
+    else if (e.key === "ArrowDown") go(i + 1);
+    else if (e.key === "ArrowUp") go(i < 0 ? -1 : i - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(-1);
+  };
+  return createPortal(
+    <>
+      {/* A tap anywhere else closes it and goes no further, so a stray tap can't also press what's under it. */}
+      <div className={"pop-catch" + (leaving ? " leaving" : "")} onPointerDown={(e) => { e.preventDefault(); close.current(); }} aria-hidden="true" />
+      <div ref={bubble} className={"pop-menu" + (leaving ? " leaving" : "")} onKeyDown={onKeyDown}>
+        <div ref={inner} className="pop-menu-in" role="menu" aria-label={label}>
+          {(label || caption) && (
+            <div className="pop-menu-head" role="presentation">
+              {label && <span className="pop-menu-title">{label}</span>}
+              {caption && <span className="pop-menu-cap detail">{caption}</span>}
+            </div>
+          )}
+          {children}
+        </div>
+      </div>
+    </>,
+    document.body,
+  );
 }
 
 /**

@@ -107,26 +107,30 @@ test("nutrition: hold a food for its options", async ({ page, backend }) => {
     await page.mouse.down();
     await page.waitForTimeout(700);
     await page.mouse.up();
-    return page.getByRole("dialog", { name: "Protein Latte" });
+    return page.getByRole("menu", { name: "Protein Latte" });
   };
   let options = await hold();
   await options.waitFor();
+  const lit = await row.first().getAttribute("data-menu-open");
+  const [r, m] = [await row.first().boundingBox(), await page.locator(".pop-menu").boundingBox()];
+  check("the menu opens beside the row (above it, this low), which stays in view and lit", lit !== null && (m.y >= r.y + r.height || m.y + m.height <= r.y), `row ${JSON.stringify(r)} menu ${JSON.stringify(m)}`);
   check("a hold doesn't log anything", backend.tables.food_entries.length === 1, String(backend.tables.food_entries.length));
   check("no edit form behind it", !(await page.getByRole("dialog", { name: "Edit food" }).count()));
-  await options.getByRole("button", { name: "Duplicate" }).click();
+  await options.getByRole("menuitem", { name: "Duplicate" }).click();
   await page.locator(".toast", { hasText: "Protein Latte duplicated" }).waitFor();
   for (let i = 0; i < 20 && lattes() < 2; i++) await page.waitForTimeout(100);
   check("two lattes at breakfast", lattes() === 2, String(lattes()));
   // Move one to snacks.
   options = await hold();
-  await options.getByRole("button", { name: "Snacks" }).click();
+  await options.getByRole("menuitem", { name: "Snacks" }).click();
   await page.locator(".toast", { hasText: "Protein Latte moved to Snacks" }).waitFor();
   for (let i = 0; i < 20 && lattes("snacks") < 1; i++) await page.waitForTimeout(100);
   check("one at breakfast, one at snacks", lattes() === 1 && lattes("snacks") === 1, `${lattes()} / ${lattes("snacks")}`);
   // Edit from the options opens the edit sheet.
   options = await hold();
-  await options.getByRole("button", { name: "Edit" }).click();
+  await options.getByRole("menuitem", { name: "Edit" }).click();
   await page.getByRole("dialog", { name: "Edit food" }).waitFor();
+  check("the row isn't left lit", (await row.first().getAttribute("data-menu-open")) === null);
 }, account({ entries: [entry("Protein Latte", "breakfast", 0, { kcal: 130 })] }));
 
 /** Logs a saved food to a meal, through the add-food sheet. */
@@ -183,6 +187,9 @@ test("add food: an amount your saved meal can't take puts Ask Tank first", async
 
 test("add food: an amount your food can take keeps it first", async ({ page }) => {
   await openAddFood(page);
+  // Their saved foods load after the sheet opens; until then no food of theirs can take "2", so the
+  // coach leads for a moment. Judge the order once what they have is in.
+  await page.waitForLoadState("networkidle");
   await page.getByRole("searchbox", { name: /search foods/i }).fill("2 banana berry smoothie");
   const mine = page.getByRole("button", { name: /^Banana Berry Smoothie/ });
   await mine.waitFor();
@@ -222,6 +229,18 @@ test("today: a workout from the watch counts as the day up next in one tap", asy
   check("the rating reads back", await page.getByText("Very hard").isVisible());
   check("saved to the account as Legs, with what Google recorded and the rating",
     await until(async () => (await savedSessions(backend)).some((s) => s.day === "legs" && s.ext?.gid === "yt-1" && s.ext.mins === 21 && s.effort === 9 && !Object.keys(s.sets).length)));
+}, watchWorkout);
+
+test("today: a watch workout counts as a different day from a menu on the card", async ({ page, backend }) => {
+  const card = page.getByRole("region", { name: "Strength training from Google Health" });
+  await card.waitFor();
+  await card.getByRole("button", { name: "Different day" }).click();
+  const menu = page.getByRole("menu", { name: "Count Strength training as" });
+  await menu.waitFor();
+  check("Legs is marked up next", await menu.getByRole("menuitem", { name: /^Legs · up next/ }).isVisible());
+  await menu.getByRole("menuitem", { name: /^Push/ }).click();
+  check("saved as Push", await until(async () => (await savedSessions(backend)).some((s) => s.day === "push" && s.ext?.gid === "yt-1")));
+  check("the card is gone", await until(async () => !(await card.count())));
 }, watchWorkout);
 
 test("today: skipping a watch workout leaves the rotation alone", async ({ page, backend }) => {
@@ -312,7 +331,7 @@ test("today: the next workout can still be started after one's done", async ({ p
   await page.waitForURL(/#\/session\/legs/);
   await page.goBack();
   await page.getByRole("button", { name: "Change" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: /^Legs/ }).click();
+  await page.getByRole("menu", { name: "Train something else" }).getByRole("menuitemradio", { name: /^Legs/ }).click();
   await page.getByRole("link", { name: "Start lifting" }).waitFor();
   check("picking a day brings its card back", await page.getByRole("region", { name: "Up next: Legs" }).isVisible());
 }, trainedToday);
@@ -372,6 +391,14 @@ test("nutrition: the trends scorecard fits one screen and each tile drills in an
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   const fits = await page.evaluate(() => document.querySelector(".sc-row").getBoundingClientRect().bottom <= document.querySelector(".tabbar").getBoundingClientRect().top + 1);
   check("the whole scorecard is on screen, above the tab bar", fits);
+  // The period chip grows into a menu of the ranges, the current one checked.
+  const chip = page.getByRole("button", { name: /^Period: / });
+  await chip.click();
+  const periods = page.getByRole("menu", { name: "Period" });
+  check("the current range is checked", await periods.getByRole("menuitemradio", { name: "Last 4 weeks", checked: true }).isVisible());
+  await periods.getByRole("menuitemradio", { name: "Last 2 weeks" }).click();
+  await periods.waitFor({ state: "detached" });
+  check("the chip follows the pick", (await chip.getAttribute("aria-label")) === "Period: Last 2 weeks", await chip.getAttribute("aria-label"));
   await page.getByRole("link", { name: /^Calories:/ }).click();
   await page.waitForURL(/#\/nutrition\/trends\/calories$/);
   await page.getByRole("heading", { name: "Calories", level: 1 }).waitFor();
@@ -1158,6 +1185,45 @@ coachTest("coach chat: Stop keeps what came in so far, and with nothing in yet, 
     JSON.stringify(savedChat(backend).map((r) => [r.role, r.content])));
 });
 
+/* The keyboard comes up over the conversation, as in Claude and Messages: the conversation doesn't move,
+   the message box rides up on the keyboard, and what it covers is a scroll away. Today's chat, long
+   enough to scroll, so it opens on its newest message. */
+const longChat = Array.from({ length: 16 }, (_, i) => {
+  const at = new Date(Date.now() - (40 - i) * 60000).toISOString();
+  return { id: `44444444-4444-4444-8444-0000000000${String(i).padStart(2, "0")}`, user_id: USER.id, coach: "tank", role: i % 2 ? "user" : "assistant",
+    content: i % 2 ? `Question ${i} about my training this week?` : `Answer ${i}: keep the reps clean and add weight when the last set feels easy.`, meta: { chat: "chat-today" }, created_at: at, updated_at: at };
+});
+coachTest("coach chat: the keyboard comes up over the conversation without moving it", async ({ page, context }) => {
+  await fakeKeyboard(page, context);
+  await page.waitForLoadState("networkidle"); // today's chat loaded, so the chat opens on it rather than a new one
+  const chat = await openCoachChat(page);
+  await chat.getByText(/^Answer 14:/).waitFor();
+  const tops = () => page.evaluate(() => [...document.querySelectorAll(".sheet-convo .bubble")].map((b) => Math.round(b.getBoundingClientRect().top)));
+  const box = () => page.evaluate(() => Math.round(document.querySelector(".sheet-convo .chat-input").getBoundingClientRect().bottom));
+  const before = await tops(), sheetTop = await page.evaluate(() => Math.round(document.querySelector(".sheet-convo").getBoundingClientRect().top));
+  const full = await page.evaluate(() => innerHeight);
+
+  await chat.getByRole("textbox", { name: "Your message for Tank" }).tap();
+  await page.evaluate(() => window.__kb(300));
+  await page.waitForTimeout(450); // the box's ride up on the keyboard's curve
+  check("not one message moved", JSON.stringify(await tops()) === JSON.stringify(before), `${before} → ${await tops()}`);
+  check("the sheet stayed where it was", await page.evaluate(() => Math.round(document.querySelector(".sheet-convo").getBoundingClientRect().top)) === sheetTop);
+  const onKb = await box();
+  const gap = full - 300 - onKb;
+  check("the message box sits just above the keyboard", gap >= 4 && gap <= 16, `box bottom ${onKb}, keyboard top ${full - 300}`);
+
+  // What the keyboard covers scrolls up above the box.
+  await page.evaluate(() => { const l = document.querySelector(".sheet-convo .chat-list"); l.scrollTop = l.scrollHeight; });
+  const last = await page.evaluate(() => Math.round(document.querySelector(".sheet-convo .bubble:last-of-type").getBoundingClientRect().bottom));
+  check("the newest message can come up above the box", last <= onKb - 50, `message bottom ${last}, box bottom ${onKb}`);
+
+  // Gone: the box goes back down with it.
+  await page.evaluate(() => document.activeElement.blur());
+  await page.evaluate(() => window.__kb(0));
+  await page.waitForTimeout(450);
+  check("the box is back at the bottom", (await box()) > full - 120, String(await box()));
+}, { tables: { ...account({ prefs: SET_UP }).tables, coach_messages: longChat } });
+
 /* Yesterday's chat with Tank: two from Tank, two from the lifter, one from Tank. */
 const yesterday = (sec) => new Date(`${day(-1)}T18:00:${String(sec).padStart(2, "0")}`).toISOString();
 const oldChat = [["assistant", "Ready for legs?"], ["assistant", "Squats first today."], ["user", "My knee's a bit sore."], ["user", "Should I swap anything?"], ["assistant", "Swap squats for leg press today."]]
@@ -1304,7 +1370,7 @@ test("program: a new workout skips a slot with past sessions, opens in its edito
   await hero.waitFor();
   check("empty, it isn't up next", !(await hero.getByText("Arms").count()), await hero.innerText());
   await hero.getByRole("button", { name: "Change" }).click();
-  const row = page.locator('.list-row[data-day="shoulders"]');
+  const row = page.getByRole("menu", { name: "Train something else" }).locator('.menu-item[data-day="shoulders"]');
   await row.waitFor();
   check("in Change, it asks for lifts instead of opening empty", (await row.innerText()).includes("No lifts yet · Add some"), await row.innerText());
   await row.click();

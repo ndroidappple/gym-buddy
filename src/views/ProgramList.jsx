@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { ChevronLeft, ChevronRight, Pencil, ClipboardPaste, Plus } from "lucide-react";
-import { Sheet, InfoButton } from "../components/ui.jsx";
+import { Sheet, InfoButton, NavBar, LargeTitle } from "../components/ui.jsx";
 import { activeDays, listedDays, dayName, cleanDayName, dayNameProblem, freeSlot, MAX_DAYS, DAY_NAME_MAX } from "../data/program.js";
 import { href } from "../lib/router.js";
 import { COACHES } from "../data/coaches.js";
@@ -20,13 +20,9 @@ export default function ProgramList({ program, sessions = [], drafts = {}, back,
   };
   return (
     <main className="screen">
-      <header className="top ruled">
-        <button className="icon-btn boxed" onClick={() => back("#/settings")} aria-label="Back"><ChevronLeft size={20} /></button>
-        <h1 className="top-title">Program</h1>
-        <span className="spacer" />
-        <InfoButton screen="programs" />
-      </header>
-      <div className="body" style={{ paddingTop: 12 }}>
+      <NavBar title="Program" lead={<button className="icon-btn boxed" onClick={() => back("#/settings")} aria-label="Back"><ChevronLeft size={20} /></button>} trail={<InfoButton screen="programs" />} />
+      <LargeTitle detail>Program</LargeTitle>
+      <div className="body">
         <section className="section">
           <h2 className="lbl">Workouts</h2>
           <div className="list" data-help="program">

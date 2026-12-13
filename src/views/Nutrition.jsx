@@ -4,7 +4,7 @@ import { alcoholOf, drinksLabel } from "../lib/wellness.js";
 import Coach from "../components/Coach.jsx";
 import CoachChat from "../components/CoachChat.jsx";
 import { COACHES } from "../data/coaches.js";
-import { InfoButton, Sheet, EmptyState, TitleSwitch } from "../components/ui.jsx";
+import { InfoButton, Sheet, EmptyState, TitleSwitch, NavBar, LargeTitle, PopMenu } from "../components/ui.jsx";
 
 import AddFood, { Portion, QuickAdd, amountLabel } from "../components/AddFood.jsx";
 import { MEALS, totals, byDate, weekSummary, addDays } from "../lib/nutrition.js";
@@ -26,7 +26,8 @@ export function NutritionOff({ prefs, setPref, go, head }) {
   const hide = () => { setPref("nutritionTab", false); go(href("today"), { replace: true }); };
   return (
     <main className="screen has-tabs">
-      <header className="top"><h1 className="page-title">Nutrition</h1><span className="spacer" /></header>
+      <NavBar title="Nutrition" />
+      <LargeTitle inline>Nutrition</LargeTitle>
       <div className="body pitch">
         <section className="pitch-hero">
           <h2 className="pitch-title">Log a meal in one sentence.</h2>
@@ -80,6 +81,7 @@ export default function Nutrition({ food, prefs, notify, sessions, weighins, pro
   const [adding, setAdding] = useState(null); // meal id
   const [editing, setEditing] = useState(null); // entry id
   const [options, setOptions] = useState(null); // entry id held: what can be done with it
+  const lastHeld = useRef(null), heldRow = useRef(null); // the held entry (kept while its menu closes) and its row
   const days = useMemo(() => byDate(food.entries), [food.entries]);
   const dayEntries = days[date] || [];
   const sum = totals(dayEntries);
@@ -90,7 +92,8 @@ export default function Nutrition({ food, prefs, notify, sessions, weighins, pro
   if (!t) {
     return (
       <main className="screen has-tabs">
-        <header className="top"><h1 className="page-title">Nutrition</h1><span className="spacer" /></header>
+        <NavBar title="Nutrition" />
+        <LargeTitle inline>Nutrition</LargeTitle>
         <div className="body">
           <EmptyState coach={head} title="Set your targets first" action={`Set up with ${COACHES[head].name}`} href={href("nutrition", "setup")}>
             {COACHES[head].name} works out your daily calories and protein, carbs and fat from your body, training and goal. About a minute.
@@ -104,11 +107,9 @@ export default function Nutrition({ food, prefs, notify, sessions, weighins, pro
   if (trends && TREND_DETAILS[detail]) {
     return (
       <main className="screen has-tabs nut-screen">
-        <header className="top">
-          <button className="icon-btn boxed" onClick={() => back(href("nutrition", "trends"))} aria-label="Back to trends"><ChevronLeft size={20} /></button>
-          <span className="spacer" />
-          <InfoButton screen="nutritionTrends" />
-        </header>
+        <NavBar title={TREND_DETAILS[detail]}
+          lead={<button className="icon-btn boxed" onClick={() => back(href("nutrition", "trends"))} aria-label="Back to trends"><ChevronLeft size={20} /></button>}
+          trail={<InfoButton screen="nutritionTrends" />} />
         <div className="body">
           <TrendsDetail which={detail} food={food} prefs={prefs} sessions={sessions} weighins={weighins} well={well} />
         </div>
@@ -140,7 +141,11 @@ export default function Nutrition({ food, prefs, notify, sessions, weighins, pro
   };
   const duplicateLabel = isToday ? "Duplicate" : "Copy to today";
   const entry = editing && food.entries.find((e) => e.id === editing);
-  const held = options && food.entries.find((e) => e.id === options);
+  // The held food, kept through the menu's close so it doesn't empty as it shrinks away.
+  const heldNow = options && food.entries.find((e) => e.id === options);
+  if (heldNow) lastHeld.current = heldNow;
+  const held = heldNow || lastHeld.current;
+  const act = (fn) => () => { setOptions(null); fn(held); };
   const duplicateBtn = entry && (
     <button type="button" className="btn-quiet food-again" onClick={() => { duplicate(entry); setEditing(null); }}>
       <CopyPlus size={16} aria-hidden="true" style={{ verticalAlign: -3 }} /> {duplicateLabel}
@@ -149,11 +154,11 @@ export default function Nutrition({ food, prefs, notify, sessions, weighins, pro
 
   return (
     <main className="screen has-tabs nut-screen">
-      <header className="top">
+      <NavBar title="Nutrition" trail={<InfoButton screen={trends ? "nutritionTrends" : "nutrition"} />} />
+      <div className="large-title inline" data-large-title>
         <TitleSwitch title="Nutrition" label="Nutrition view" value={trends ? "trends" : "day"} onPick={show}
           options={[{ key: "day", text: "Day" }, { key: "trends", text: "Trends" }]} />
-        <InfoButton screen={trends ? "nutritionTrends" : "nutrition"} />
-      </header>
+      </div>
       <div className="body">
         {trends ? <NutritionTrends food={food} prefs={prefs} sessions={sessions} weighins={weighins} well={well} /> : <>
         <div className="day-switch" data-help="day">
@@ -188,7 +193,7 @@ export default function Nutrition({ food, prefs, notify, sessions, weighins, pro
               {list.length > 0 && (
                 <div className="list">
                   {list.map((e) => (
-                    <FoodRow key={e.id} onOpen={() => setEditing(e.id)} onHold={() => setOptions(e.id)}>
+                    <FoodRow key={e.id} onOpen={() => setEditing(e.id)} onHold={(row) => { heldRow.current = row; setOptions(e.id); }}>
                       <span className="name">{well && alcoholOf(e) > 0 && <Wine size={14} strokeWidth={2.6} className="food-drink" role="img" aria-label="Has alcohol" />}{e.name}<span className="sub detail">{[e.brand, e.source === "quick" ? null : amountLabel(e), `P ${Math.round(e.protein)} · C ${Math.round(e.carbs)} · F ${Math.round(e.fat)}`].filter(Boolean).join(" · ")}</span></span>
                       <span className="food-kcal">{fmt(e.kcal)}</span>
                     </FoodRow>
@@ -226,28 +231,26 @@ export default function Nutrition({ food, prefs, notify, sessions, weighins, pro
                 onSave={(row) => { food.updateEntry(entry.id, row); setEditing(null); }} extra={duplicateBtn} onDelete={() => remove(entry)} />}
         </Sheet>
       )}
-      {/* Held: what can be done with it, without opening it. */}
-      {held && (
-        <Sheet title={held.name} sub={[held.source === "quick" ? null : amountLabel(held), `${fmt(held.kcal)} kcal`].filter(Boolean).join(" · ")}
-          onClose={() => setOptions(null)} labelledBy="food-options-title" focusField={false}>
-          <div className="list">
-            <button type="button" className="list-row" onClick={() => { setOptions(null); setEditing(held.id); }}>
-              <Pencil size={18} aria-hidden="true" /><span className="name">Edit</span></button>
-            <button type="button" className="list-row" onClick={() => { duplicate(held); setOptions(null); }}>
-              <CopyPlus size={18} aria-hidden="true" /><span className="name">{duplicateLabel}</span></button>
-          </div>
-          <section className="section" aria-labelledby="food-move-lbl">
-            <h3 className="lbl" id="food-move-lbl">Move to</h3>
-            <div className="setup-choices">
+      {/* Held: what can be done with it, without opening it, in a menu beside the row (iOS's context menu). */}
+      <PopMenu open={!!heldNow} anchor={heldRow} beside onClose={() => setOptions(null)} label={held?.name}
+        caption={held && [held.source === "quick" ? null : amountLabel(held), `${fmt(held.kcal)} kcal`].filter(Boolean).join(" · ")}>
+        {held && <>
+          <button type="button" role="menuitem" className="menu-item" onClick={act((h) => setEditing(h.id))}>
+            <Pencil size={18} aria-hidden="true" /><span className="name">Edit</span></button>
+          <button type="button" role="menuitem" className="menu-item" onClick={act(duplicate)}>
+            <CopyPlus size={18} aria-hidden="true" /><span className="name">{duplicateLabel}</span></button>
+          <div className="menu-sec" role="group" aria-labelledby="food-move-lbl">
+            <span className="menu-sec-lbl" id="food-move-lbl">Move to</span>
+            <div className="menu-chips">
               {MEALS.filter((m) => m.id !== held.meal).map((m) => (
-                <button key={m.id} type="button" className="chip" onClick={() => { move(held, m.id); setOptions(null); }}>{m.label}</button>
+                <button key={m.id} type="button" role="menuitem" className="menu-chip" onClick={act((h) => move(h, m.id))}>{m.label}</button>
               ))}
             </div>
-          </section>
-          <button type="button" className="btn-quiet danger" onClick={() => { remove(held); setOptions(null); }}>
-            <Trash2 size={16} aria-hidden="true" style={{ verticalAlign: -3 }} /> Remove</button>
-        </Sheet>
-      )}
+          </div>
+          <button type="button" role="menuitem" className="menu-item danger" onClick={act(remove)}>
+            <Trash2 size={18} aria-hidden="true" /><span className="name">Remove</span></button>
+        </>}
+      </PopMenu>
     </main>
   );
 }
@@ -257,20 +260,20 @@ export default function Nutrition({ food, prefs, notify, sessions, weighins, pro
 const HOLD_MS = 450;
 function FoodRow({ onOpen, onHold, children }) {
   const [holding, setHolding] = useState(false);
-  const g = useRef(null);
+  const g = useRef(null), row = useRef(null);
   useEffect(() => () => clearTimeout(g.current?.timer), []);
   const stop = () => { clearTimeout(g.current?.timer); setHolding(false); };
   const down = (e) => {
     if (e.button) return;
     const t = { x: e.clientX, y: e.clientY, held: false };
-    t.timer = setTimeout(() => { t.held = true; setHolding(false); vibrate(15); onHold(); }, HOLD_MS);
+    t.timer = setTimeout(() => { t.held = true; setHolding(false); vibrate(15); onHold(row.current); }, HOLD_MS);
     g.current = t;
     setHolding(true);
   };
   const move = (e) => { const t = g.current; if (t && !t.held && Math.hypot(e.clientX - t.x, e.clientY - t.y) > 8) { stop(); g.current = null; } };
   const click = () => { const t = g.current; g.current = null; if (!t?.held) onOpen(); };
   return (
-    <button type="button" className={"list-row food-row" + (holding ? " holding" : "")} onClick={click} onContextMenu={(e) => e.preventDefault()}
+    <button ref={row} type="button" className={"list-row food-row" + (holding ? " holding" : "")} onClick={click} onContextMenu={(e) => e.preventDefault()}
       onPointerDown={down} onPointerMove={move} onPointerUp={stop} onPointerCancel={() => { stop(); g.current = null; }}>
       {children}
     </button>

@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
-import { InfoButton, Sheet } from "../components/ui.jsx";
+import { InfoButton, PopMenu } from "../components/ui.jsx";
 import { Scale, ArrowLeftRight, Check, X, Moon, Watch, Plus, Wine, Cannabis, CircleDot } from "lucide-react";
 import { outsideStats, whenRecorded, isOutside } from "../lib/outside.js";
 import Effort from "../components/Effort.jsx";
@@ -30,6 +30,7 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
   const t = today();
   const [pick, setPick] = useState(loadPick);
   const [choosing, setChoosing] = useState(false);
+  const changeBtn = useRef(null); // the Change button the swap menu grows out of (on the hero card, or the up-next line once done)
   // A swapped day holds for today only, until the next session is logged.
   const picked = pick && pick.date === t && pick.after === sessions.length && program[pick.day] ? pick.day : null;
   const suggested = nextDayAfter(sessions, program);
@@ -153,7 +154,7 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
         <section className={"hero-card" + (canPreview ? " can-preview" : "")} aria-label={draft ? `${pName} in progress` : `Up next: ${pName}`} onClick={openPreview}>
           <div className="hero-top">
             <span className="pill day-lbl">{draft ? `In progress · ${plural(setsLogged, "set")} logged` : day === CUSTOM ? "Today · Custom workout" : `${picked ? "Today" : "Up next"} · Day ${readyDays(program).indexOf(day) + 1 || activeDays(program).indexOf(day) + 1}`}</span>
-            <button type="button" className="pill hero-switch" data-help="change" onClick={() => setChoosing(true)} aria-haspopup="dialog">
+            <button ref={changeBtn} type="button" className="pill hero-switch" data-help="change" onClick={() => setChoosing(true)} aria-haspopup="menu" aria-expanded={choosing}>
               <ArrowLeftRight size={14} strokeWidth={2.6} aria-hidden="true" />Change
             </button>
           </div>
@@ -197,7 +198,7 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
           <div className="card up-next" data-day={day}>
             <span className="dot" aria-hidden="true" />
             <span className="name">Up next: {pName}<span className="sub detail">{day === CUSTOM ? "Custom workout" : p.detail}</span></span>
-            <button type="button" className="pill" data-help="change" onClick={() => setChoosing(true)} aria-haspopup="dialog">Change</button>
+            <button ref={changeBtn} type="button" className="pill" data-help="change" onClick={() => setChoosing(true)} aria-haspopup="menu" aria-expanded={choosing}>Change</button>
             <a className="pill up-next-go" data-help="start" href={href("session", day)} aria-label={`Start ${pName} anyway`}>Start</a>
           </div>
         )}
@@ -212,27 +213,25 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
         {foodToday && food && <FoodCard day={foodToday} food={food} head={head} notify={notify} footer={well ? <WellnessLine well={well} inCard /> : null} />}
         {well && !(foodToday && food) && <WellnessLine well={well} />}
 
-        {choosing && (
-          <Sheet title="Train something else" sub={draftDay ? `Your ${dayName(program, draftDay)} workout in progress stays saved. Tap it to pick back up.` : "Swap today's workout. Your rotation picks back up after you log it."} onClose={() => setChoosing(false)} labelledBy="swap-title">
-            <div className="list">
+        {/* Change: the options grow out of the button as a menu (a sheet was a long trip for one tap). */}
+        <PopMenu open={choosing} anchor={changeBtn} onClose={() => setChoosing(false)} label="Train something else"
+          caption={draftDay ? `Your ${dayName(program, draftDay)} workout in progress stays saved. Tap it to pick back up.` : "Your rotation picks back up after you log it."}>
               {[...activeDays(program), CUSTOM].map((d) => d !== CUSTOM && !program[d].exercises?.length ? (
                 /* Added in Settings, no lifts yet: there's nothing to train, so the row says so and opens it to fill in. */
-                <button key={d} type="button" className="list-row" data-day={d} data-empty onClick={() => { setChoosing(false); go(href("settings", "program", d)); }}>
+                <button key={d} type="button" role="menuitem" className="menu-item" data-day={d} data-empty onClick={() => { setChoosing(false); go(href("settings", "program", d)); }}>
                   <span className="dot" aria-hidden="true" />
                   <span className="name">{dayName(program, d)}
                     <span className="sub detail">No lifts yet · Add some</span></span>
                 </button>
               ) : (
-                <button key={d} type="button" className="list-row" data-day={d} aria-pressed={d === day} onClick={() => choose(d)}>
+                <button key={d} type="button" role="menuitemradio" className="menu-item" data-day={d} aria-checked={d === day} onClick={() => choose(d)}>
                   <span className="dot" aria-hidden="true" />
                   <span className="name">{d === CUSTOM ? "Custom workout" : dayName(program, d)}{drafts[d] ? " · in progress" : d === suggested ? " · up next" : ""}
                     <span className="sub detail">{d === CUSTOM ? "Start empty and add any lifts or cardio." : `${program[d].detail} · ${lastDone(d)}`}</span></span>
                   {d === day && <Check size={18} strokeWidth={2.6} aria-hidden="true" />}
                 </button>
               ))}
-            </div>
-          </Sheet>
-        )}
+        </PopMenu>
 
         {/* After a short or under-recovered night only: one quiet line, never a warning. */}
         {nightNote && <p className="night-note"><Moon size={15} aria-hidden="true" /><span>{nightNote} Match last time today; save the PR for a better night.</span></p>}
@@ -355,7 +354,7 @@ function DoneCard({ session, sessions, name, detail }) {
 function OutsideCard({ w, more, guess, program, ops }) {
   const [choosing, setChoosing] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const card = useRef(null);
+  const card = useRef(null), other = useRef(null);
   // Counted or skipped, the card folds away so what's below slides up (the next one, if any, takes its place).
   const fold = async (then) => { if (leaving) return; setLeaving(true); setChoosing(false); await collapse(card.current); then(); };
   const gName = dayName(program, guess);
@@ -369,22 +368,19 @@ function OutsideCard({ w, more, guess, program, ops }) {
       <p className="outside-ask">Not logged in GymBuddy. Count it as your {gName} day?</p>
       <button type="button" className="btn btn-day outside-count" onClick={() => fold(() => ops.count(w, guess))}>Count as {gName}</button>
       <div className="outside-quiet">
-        <button type="button" className="btn-quiet" onClick={() => setChoosing(true)} aria-haspopup="dialog">Different day</button>
+        <button ref={other} type="button" className="btn-quiet" onClick={() => setChoosing(true)} aria-haspopup="menu" aria-expanded={choosing}>Different day</button>
         <button type="button" className="btn-quiet" onClick={() => fold(() => ops.skip(w))}>Skip</button>
       </div>
-      {choosing && (
-        <Sheet title={`Count ${w.name} as`} sub="It moves your rotation on like a logged workout. Other counts it without using up a day." onClose={() => setChoosing(false)} labelledBy="outside-title">
-          <div className="list">
-            {[...activeDays(program), CUSTOM].map((d) => (
-              <button key={d} type="button" className="list-row" data-day={d} onClick={() => fold(() => ops.count(w, d))}>
-                <span className="dot" aria-hidden="true" />
-                <span className="name">{d === CUSTOM ? "Other" : dayName(program, d)}{d === guess ? " · up next" : ""}
-                  <span className="sub detail">{d === CUSTOM ? "Counts as a workout, doesn't use up a day" : program[d].detail}</span></span>
-              </button>
-            ))}
-          </div>
-        </Sheet>
-      )}
+      <PopMenu open={choosing} anchor={other} onClose={() => setChoosing(false)} label={`Count ${w.name} as`}
+        caption="It moves your rotation on like a logged workout. Other counts it without using up a day.">
+        {[...activeDays(program), CUSTOM].map((d) => (
+          <button key={d} type="button" role="menuitem" className="menu-item" data-day={d} onClick={() => fold(() => ops.count(w, d))}>
+            <span className="dot" aria-hidden="true" />
+            <span className="name">{d === CUSTOM ? "Other" : dayName(program, d)}{d === guess ? " · up next" : ""}
+              <span className="sub detail">{d === CUSTOM ? "Counts as a workout, doesn't use up a day" : program[d].detail}</span></span>
+          </button>
+        ))}
+      </PopMenu>
     </section>
   );
 }
