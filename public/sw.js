@@ -134,11 +134,15 @@ self.addEventListener("push", (e) => {
   try { d = e.data?.json() || {}; } catch {}
   // iOS cancels a web app's push permission if a push shows nothing, so always show one.
   // One tag for every rest alert: each new one replaces the last instead of piling up.
-  e.waitUntil(self.registration.showNotification(d.title || "Rest over", {
+  const shown = self.registration.showNotification(d.title || "Rest over", {
     body: d.body || "Time for your next set.",
     tag: d.tag || "rest",
     data: { url: d.url || "/" },
-  }));
+  });
+  // A week in review waiting also puts a 1 on the home screen icon (iOS 16.4+ home screen apps, Android
+  // Chrome). The app clears it once the review's been opened. Rest alerts are over in a minute: no badge.
+  const badge = d.tag === "week-review" && self.navigator.setAppBadge ? self.navigator.setAppBadge(1).catch(() => {}) : null;
+  e.waitUntil(Promise.all([shown, badge]));
 });
 
 self.addEventListener("notificationclick", (e) => {

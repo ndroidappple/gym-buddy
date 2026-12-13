@@ -1007,12 +1007,17 @@ export function LoadError({ onRetry }) {
 }
 
 /** Persistent note while changes are saved on this phone but not yet in the account. */
-export function SyncNote({ show, raised }) {
-  const [on, leaving] = usePresence(show);
+/* Offline, or a save that's slow to reach the account: either way it's already on the phone. The last
+   state is kept while the note leaves, so it doesn't change its words on the way out. */
+const SYNC_NOTE = { offline: "Offline · saved on this phone, will sync when you're back online", slow: "Saved on this phone · syncing…" };
+export function SyncNote({ state, raised }) {
+  const [on, leaving] = usePresence(!!state);
+  const shown = useRef(state);
+  if (state) shown.current = state;
   if (!on) return null;
   return (
     <div className={"sync-note" + (raised ? " raised" : "") + (leaving ? " leaving" : "")} role="status">
-      Offline · saved on this phone, will sync when you're back online
+      {SYNC_NOTE[shown.current]}
     </div>
   );
 }
