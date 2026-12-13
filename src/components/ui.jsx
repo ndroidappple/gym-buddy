@@ -46,9 +46,12 @@ function useVisibleViewport(wrap) {
     // The viewport with no keyboard: the tallest seen in this shape, remembered across sheets and launches.
     let full = Math.max(vv.height, recall("full"));
     let predicted = 0; // until when a predicted keyboard height stands, waiting for iOS to report the real one
+    // --kb-h: how tall the keyboard is (0 with none), for a sheet that lets it come up over its content
+    // instead of shrinking above it (the coach chat, styles.css).
     const set = (top, h, kb) => {
       el.style.setProperty("--vv-top", `${top}px`);
       el.style.setProperty("--vv-h", `${Math.round(h)}px`);
+      el.style.setProperty("--kb-h", `${kb ? Math.max(0, Math.round(full - h)) : 0}px`);
       el.toggleAttribute("data-kb", kb);
     };
     const fit = () => {

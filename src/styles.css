@@ -1059,6 +1059,24 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent); }
 .sheet-convo .chat-past { padding-top: var(--head-h); }
 .sheet-convo .chat-note { flex: none; max-width: 290px; margin: 0 auto 4px; line-height: 1.4; }
+/* The keyboard is a layer over the conversation, as in Claude and Messages: the sheet keeps its full
+   height and the conversation doesn't move or scroll; only the message box (and the suggestions on it)
+   rides up on top of the keyboard, on the keyboard's own curve. What the keyboard covers is a scroll
+   away: a spacer the keyboard's height ends the list, so its last message can come up above the box.
+   It shrinks on the same curve as the keyboard goes, so the list settles back with the box. The
+   conversation moves only for what's typed: a sent message, a reply, the box growing a line. */
+.sheet-wrap:has(> .sheet-convo) { height: calc(var(--vv-h, 100dvh) + var(--kb-h, 0px)); }
+.sheet-wrap[data-kb] .sheet.sheet-convo { padding-bottom: var(--safe-b); }
+.sheet-convo .chat-dock { isolation: isolate; transition: transform var(--kb-ms) var(--kb-ease); }
+/* Behind the box and suggestions, a frosted panel the conversation slides under (as it does under the
+   header): soft at its top, solid down to the keyboard. With nothing behind it, at rest, it's unseen. */
+.sheet-convo .chat-dock::before { content: ""; position: absolute; inset: -18px -12px calc(-1 * var(--safe-b) - 12px); z-index: -1; pointer-events: none;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 0%, transparent), color-mix(in srgb, var(--bg) 88%, transparent) 22px, var(--bg) 55%);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 20px); mask-image: linear-gradient(to bottom, transparent, #000 20px); }
+.sheet-wrap[data-kb] .sheet-convo .chat-dock { transform: translateY(calc(var(--safe-b) - 8px - var(--kb-h, 0px))); }
+.chat-kb-space { flex: none; height: 0; transition: height var(--kb-ms) var(--kb-ease); }
+.sheet-wrap[data-kb] .chat-kb-space { height: max(0px, calc(var(--kb-h, 0px) + 8px - var(--safe-b))); }
 /* "Today 7:52 PM" where the conversation starts or picks up again. */
 .chat-stamp { flex: none; align-self: center; margin: 16px 0 2px; font-size: 12.5px; font-weight: 500; color: var(--faint); }
 .chat-stamp b { font-weight: 700; }

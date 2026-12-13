@@ -1158,6 +1158,45 @@ coachTest("coach chat: Stop keeps what came in so far, and with nothing in yet, 
     JSON.stringify(savedChat(backend).map((r) => [r.role, r.content])));
 });
 
+/* The keyboard comes up over the conversation, as in Claude and Messages: the conversation doesn't move,
+   the message box rides up on the keyboard, and what it covers is a scroll away. Today's chat, long
+   enough to scroll, so it opens on its newest message. */
+const longChat = Array.from({ length: 16 }, (_, i) => {
+  const at = new Date(Date.now() - (40 - i) * 60000).toISOString();
+  return { id: `44444444-4444-4444-8444-0000000000${String(i).padStart(2, "0")}`, user_id: USER.id, coach: "tank", role: i % 2 ? "user" : "assistant",
+    content: i % 2 ? `Question ${i} about my training this week?` : `Answer ${i}: keep the reps clean and add weight when the last set feels easy.`, meta: { chat: "chat-today" }, created_at: at, updated_at: at };
+});
+coachTest("coach chat: the keyboard comes up over the conversation without moving it", async ({ page, context }) => {
+  await fakeKeyboard(page, context);
+  await page.waitForLoadState("networkidle"); // today's chat loaded, so the chat opens on it rather than a new one
+  const chat = await openCoachChat(page);
+  await chat.getByText(/^Answer 14:/).waitFor();
+  const tops = () => page.evaluate(() => [...document.querySelectorAll(".sheet-convo .bubble")].map((b) => Math.round(b.getBoundingClientRect().top)));
+  const box = () => page.evaluate(() => Math.round(document.querySelector(".sheet-convo .chat-input").getBoundingClientRect().bottom));
+  const before = await tops(), sheetTop = await page.evaluate(() => Math.round(document.querySelector(".sheet-convo").getBoundingClientRect().top));
+  const full = await page.evaluate(() => innerHeight);
+
+  await chat.getByRole("textbox", { name: "Your message for Tank" }).tap();
+  await page.evaluate(() => window.__kb(300));
+  await page.waitForTimeout(450); // the box's ride up on the keyboard's curve
+  check("not one message moved", JSON.stringify(await tops()) === JSON.stringify(before), `${before} → ${await tops()}`);
+  check("the sheet stayed where it was", await page.evaluate(() => Math.round(document.querySelector(".sheet-convo").getBoundingClientRect().top)) === sheetTop);
+  const onKb = await box();
+  const gap = full - 300 - onKb;
+  check("the message box sits just above the keyboard", gap >= 4 && gap <= 16, `box bottom ${onKb}, keyboard top ${full - 300}`);
+
+  // What the keyboard covers scrolls up above the box.
+  await page.evaluate(() => { const l = document.querySelector(".sheet-convo .chat-list"); l.scrollTop = l.scrollHeight; });
+  const last = await page.evaluate(() => Math.round(document.querySelector(".sheet-convo .bubble:last-of-type").getBoundingClientRect().bottom));
+  check("the newest message can come up above the box", last <= onKb - 50, `message bottom ${last}, box bottom ${onKb}`);
+
+  // Gone: the box goes back down with it.
+  await page.evaluate(() => document.activeElement.blur());
+  await page.evaluate(() => window.__kb(0));
+  await page.waitForTimeout(450);
+  check("the box is back at the bottom", (await box()) > full - 120, String(await box()));
+}, { tables: { ...account({ prefs: SET_UP }).tables, coach_messages: longChat } });
+
 /* Yesterday's chat with Tank: two from Tank, two from the lifter, one from Tank. */
 const yesterday = (sec) => new Date(`${day(-1)}T18:00:${String(sec).padStart(2, "0")}`).toISOString();
 const oldChat = [["assistant", "Ready for legs?"], ["assistant", "Squats first today."], ["user", "My knee's a bit sore."], ["user", "Should I swap anything?"], ["assistant", "Swap squats for leg press today."]]
