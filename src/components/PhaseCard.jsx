@@ -3,7 +3,7 @@ import { Scale, Check, X } from "lucide-react";
 import Coach from "./Coach.jsx";
 import { PHASE_TYPES, phaseStatus, statusLine, coachNote, wantsFinisher, phaseSummary } from "../lib/phase.js";
 import { addFinisher } from "../lib/setup.js";
-import { num, shortDate, today } from "../lib/util.js";
+import { num, fmtMax, shortDate, today } from "../lib/util.js";
 import { collapse } from "../lib/motion.js";
 
 /* The bulk/cut phase on Progress. Quiet by design: one status line, one coach line, and the only
@@ -37,7 +37,7 @@ export default function PhaseCard({ phase, sessions, weighins, program, onStart,
         <span className="lbl">{t.label} complete</span>
         <p className="phase-big">{num(r.from)} → {num(r.to)} lb <small className="detail">{r.perWeek > 0 ? "+" : r.perWeek < 0 ? "−" : ""}{num(Math.abs(r.perWeek))} lb/wk over {r.weeks} weeks</small></p>
         {r.lifts.length > 0 && (
-          <ul className="phase-lifts">{r.lifts.map((l) => <li key={l.n}>{l.n}: est. max {num(l.from)} → {num(l.to)} lb</li>)}</ul>
+          <ul className="phase-lifts">{r.lifts.map((l) => <li key={l.n}>{l.n}: est. max {fmtMax(l.from)} → {fmtMax(l.to)} lb</li>)}</ul>
         )}
         <div className="phase-actions">
           <button type="button" className="btn btn-day" data-day="push" onClick={() => { onEnd(r); onStart(); }}>Start another</button>

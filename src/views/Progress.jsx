@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { Scale, CalendarDays, List } from "lucide-react";
 import { isCardio, activeDays, dayName } from "../data/program.js";
 import { href } from "../lib/router.js";
-import { liftSeries, trend, num, fmtW, bestSet, isIsolation, shortDate, bodyweightSeries, daysBetween, today } from "../lib/util.js";
+import { liftSeries, trend, num, fmtMax, fmtW, bestSet, isIsolation, shortDate, bodyweightSeries, daysBetween, today } from "../lib/util.js";
 import { InfoButton, Sparkline, Trend, EmptyState, Sheet, useScrub, ChartTip, TitleSwitch, NavBar } from "../components/ui.jsx";
 import PhaseCard from "../components/PhaseCard.jsx";
 import { adjustedSeries } from "../lib/fatigue.js";
@@ -123,17 +123,21 @@ function Trends({ sessions, program, weighins, prefs, setPref, notify, onWeighin
   const featured = picked.map((n) => liftRows.get(n));
   const [editing, setEditing] = useState(false);
   const [weighing, setWeighing] = useState(false);
+  const phaseCard = (phase || !prefs?.phasePromptHidden) && <PhaseCard phase={phase} sessions={sessions} weighins={weighins} program={program}
+    onStart={() => setStarting(true)} onHide={() => { setPref("phasePromptHidden", true); notify("Hidden. Start a bulk or cut anytime in Settings.", () => setPref("phasePromptHidden", false)); }} onLog={onWeighin} onUpdate={updatePhase} onEnd={endPhase} onProgramChange={onProgramChange} />;
+  const bwPage = { key: "bw", label: "Bodyweight", el: <Bodyweight series={bw} phase={phase} onLog={() => setWeighing(true)} /> };
+  const liftPages = featured.map((r) => ({ key: r.n, label: r.n, el: <LiftCard lift={r} /> }));
 
   return (
     <>
       {all.length > 0 && <p className="lbl trends-sum">{up} of {all.length} lifts moving up</p>}
-      {/* The prompt to start one can be hidden for good; a phase you're in always shows. */}
-      {(phase || !prefs?.phasePromptHidden) && <PhaseCard phase={phase} sessions={sessions} weighins={weighins} program={program}
-        onStart={() => setStarting(true)} onHide={() => { setPref("phasePromptHidden", true); notify("Hidden. Start a bulk or cut anytime in Settings.", () => setPref("phasePromptHidden", false)); }} onLog={onWeighin} onUpdate={updatePhase} onEnd={endPhase} onProgramChange={onProgramChange} />}
-      <ChartPager onEdit={sessions.length ? () => setEditing(true) : null} pages={[
-        { key: "bw", label: "Bodyweight", el: <Bodyweight series={bw} phase={phase} onLog={() => setWeighing(true)} /> },
-        ...featured.map((r) => ({ key: r.n, label: r.n, el: <LiftCard lift={r} /> })),
-      ]} />
+      {/* A phase you're in leads the screen. The prompt to start one is the exception, so it waits below the
+          lifts (see the end of this view), and can be hidden for good. */}
+      {phase && phaseCard}
+      {/* The carousel opens on a chart: bodyweight leads once it has one, and until then its "log your
+          bodyweight" card waits behind the lifts instead of being the first thing on the screen. */}
+      <ChartPager onEdit={sessions.length ? () => setEditing(true) : null}
+        pages={bw.length >= 2 || phase || !featured.length ? [bwPage, ...liftPages] : [...liftPages, bwPage]} />
       {editing && <ChartLiftsSheet groups={groups} picked={picked} onChange={(v) => setPref("chartLifts", v)} onClose={() => setEditing(false)} />}
       <RecentReviews />
       {weighing && <WeighSheet last={bw[bw.length - 1]} onClose={() => setWeighing(false)} onSave={(v) => { onWeighin(today(), v); setWeighing(false); }} />}
@@ -161,7 +165,7 @@ function Trends({ sessions, program, weighins, prefs, setPref, notify, onWeighin
               // PRs from the latest workout get the animated gold rim (.pr-rim); with motion off it holds still.
               <a key={r.n} className={"lift-row" + (r.fresh ? " pr-rim" : "")} data-help={r.fresh || r.pr ? "pr" : "lift"} href={href("lift", r.n)}>
                 <span className="name">{r.pr && <span className="stamp pr-stamp">PR</span>}{r.n}
-                  <span className="sub detail">{r.top ? `Best ${fmtW(r.top.w)} × ${r.top.r}` : `Est. max ${num(r.best)} lb`} · {r.vals.length} session{r.vals.length > 1 ? "s" : ""}</span>
+                  <span className="sub detail">{r.top ? `Best ${fmtW(r.top.w)} × ${r.top.r}` : `Est. max ${fmtMax(r.best)} lb`} · {r.vals.length} session{r.vals.length > 1 ? "s" : ""}</span>
                 </span>
                 <Sparkline values={r.vals} />
                 <Trend pct={r.pct} help="trend" />
@@ -177,6 +181,7 @@ function Trends({ sessions, program, weighins, prefs, setPref, notify, onWeighin
           </div>
         </section>
       ) : null)}
+      {!phase && sessions.length > 0 && phaseCard && <div className="section">{phaseCard}</div>}
     </>
   );
 }
@@ -215,7 +220,7 @@ function Bodyweight({ series, phase, onLog }) {
       </div>
       <BwScrub W={W} H={H} pts={pts} tip={(i) => {
         const d = i > 0 ? series[i].bw - series[i - 1].bw : null;
-        return <><b>{num(series[i].bw)} lb</b><span>{shortDate(series[i].date)}{d != null && ` · ${Math.abs(d) < 0.05 ? "±0" : `${d > 0 ? "▲" : "▼"} ${num(Math.abs(d))}`}`}</span></>;
+        return <><b>{num(series[i].bw)} lb</b><span>{shortDate(series[i].date)}{d != null && ` · ${Math.abs(d) < 0.05 ? "±0" : `${d > 0 ? "▲" : "▼"} ${fmtMax(Math.abs(d))}`}`}</span></>;
       }}>
         <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke="#FFFFFF" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
         {pts.slice(0, -1).map(([x, y], i) => <circle key={i} cx={x} cy={y} r="4" fill="var(--card-bg)" stroke="#FFFFFF" strokeWidth="2.5" />)}
@@ -282,7 +287,7 @@ function LiftCard({ lift }) {
         <div className="top-row">
           <div className="lift-card-head">
             <span className="lbl">{n}</span>
-            {lift.series.length > 0 && <span className="big">{top ? `${fmtW(top.w)} × ${top.r}` : <>{num(best)} <small>lb</small></>}</span>}
+            {lift.series.length > 0 && <span className="big">{top ? `${fmtW(top.w)} × ${top.r}` : <>{fmtMax(best)} <small>lb</small></>}</span>}
           </div>
           <a className="pill bw-log-pill" href={href("lift", n)} aria-label={`Open ${n}`}>Details</a>
         </div>
@@ -297,20 +302,20 @@ function LiftCard({ lift }) {
   const W = 326, H = 86;
   const pts = series.map((x, i) => [4 + (i / (series.length - 1)) * (W - 10), 8 + (1 - (x.orm - lo) / span) * (H - 16)]);
   const change = pct == null ? "Baseline" : Math.abs(pct) < 1 ? `— ${Math.abs(pct).toFixed(1)}%` : `${pct > 0 ? "▲" : "▼"} ${Math.abs(pct).toFixed(1)}%`;
-  const headline = top ? `best set ${fmtW(top.w)} × ${top.r}` : `best est. max ${num(best)} pounds`;
+  const headline = top ? `best set ${fmtW(top.w)} × ${top.r}` : `best est. max ${fmtMax(best)} pounds`;
   return (
     <section className="bw-card lift-card" data-day={day || undefined} aria-label={`${n}: ${headline}. Trend ${change}.`} onClick={open}>
       <div className="top-row">
         <div className="lift-card-head">
           <span className="lbl">{n}</span>
-          <span className="big">{top ? `${fmtW(top.w)} × ${top.r}` : <>{num(best)} <small>lb</small></>}</span>
+          <span className="big">{top ? `${fmtW(top.w)} × ${top.r}` : <>{fmtMax(best)} <small>lb</small></>}</span>
         </div>
         <span className="pill">{change}</span>
         <a className="pill bw-log-pill" href={href("lift", n)} aria-label={`Open ${n}`}>Details</a>
       </div>
       <BwScrub W={W} H={H} pts={pts} tip={(i) => {
         const d = i > 0 ? series[i].orm - series[i - 1].orm : null;
-        return <><b>{num(series[i].orm)} lb est. max</b><span>{shortDate(series[i].date)}{d != null && ` · ${Math.abs(d) < 0.5 ? "±0" : `${d > 0 ? "▲" : "▼"} ${num(Math.abs(d))}`}`}</span></>;
+        return <><b>{fmtMax(series[i].orm)} lb est. max</b><span>{shortDate(series[i].date)}{d != null && ` · ${Math.abs(d) < 0.5 ? "±0" : `${d > 0 ? "▲" : "▼"} ${fmtMax(Math.abs(d))}`}`}</span></>;
       }}>
         <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
         {pts.slice(0, -1).map(([x, y], i) => <circle key={i} cx={x} cy={y} r="4" fill="var(--card-bg)" stroke="currentColor" strokeWidth="2.5" />)}
