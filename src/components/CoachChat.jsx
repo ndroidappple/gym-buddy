@@ -474,7 +474,7 @@ function PastChats({ chats, open, coachName, onOpen }) {
           );
         })}
       </div>
-      <p className="small muted chat-past-note">Chats are kept for 30 days. What GymBuddy knows about you stays either way.</p>
+      <p className="small muted chat-past-note">Chats are kept for 30 days. Coach Memory stays either way.</p>
     </div>
   );
 }

@@ -152,7 +152,7 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
         <section className="section">
           <h2 className="lbl">Week in review</h2>
           <div className="list">
-            <Toggle help="review" Icon={Sparkles} label="Weekly Review from Your Coaches"
+            <Toggle help="review" Icon={Sparkles} label="Weekly Coach Review"
               sub="Your coaches recap your week: wins, misses and trends."
               on={review.on} onChange={(v) => setReview({ on: v })} />
             {review.on && (
@@ -280,7 +280,7 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
         </Sheet>
       )}
       {sheet === "clear-chat" && thread && (
-        <ConfirmSheet title="Clear chat history?" body={`Every message with ${who} is deleted from this phone and your account. What GymBuddy knows stays until you delete it.`}
+        <ConfirmSheet title="Clear chat history?" body={`Every message with ${who} is deleted from this phone and your account. Coach Memory stays until you delete it.`}
           confirm="Clear history" onClose={() => setSheet("memory")}
           onConfirm={() => { thread.clearMessages(); notify?.("Chat history cleared"); }} />
       )}
