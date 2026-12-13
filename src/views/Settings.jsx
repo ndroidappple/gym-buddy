@@ -70,24 +70,24 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
           <div className="list">
             <a className="list-row" data-help="coaches" href={href("coaches")}>
               <span className="row-coach" aria-hidden="true"><Coach id={head} size={22} still decorative /></span>
-              <span className="name">Talk to {who}<span className="sub detail">Your head coach. Sees your training and food, and can change your plan.</span></span>
+              <span className="name">Talk to {who}<span className="sub detail">Ask about training or food, or change your plan.</span></span>
               <ChevronRight size={18} aria-hidden="true" className="muted" />
             </a>
             {thread && (
               <button className="list-row" data-help="memory" onClick={() => setSheet("memory")}>
                 <Bookmark size={18} aria-hidden="true" />
-                <span className="name">What GymBuddy knows<span className="sub">{knowsLine(thread.notes.length, coachLearned.length)}</span></span>
+                <span className="name">Coach Memory<span className="sub">{knowsLine(thread.notes.length, coachLearned.length)}</span></span>
                 <ChevronRight size={18} aria-hidden="true" className="muted" />
               </button>
             )}
             <button className="list-row" data-help="head" onClick={() => setSheet("head")}>
               <Users size={18} aria-hidden="true" />
-              <span className="name">Change head coach<span className="sub detail">The rest of the crew coach their lifts in the gym.</span></span>
+              <span className="name">Change Head Coach<span className="sub detail">Who you chat with. The others still coach their lifts.</span></span>
               <ChevronRight size={18} aria-hidden="true" className="muted" />
             </button>
             <button className="list-row" data-help="redo" onClick={() => setSheet("redo")}>
               <Sparkles size={18} aria-hidden="true" />
-              <span className="name">Redo setup<span className="sub detail">Goals, training days and the lifts each coach runs.</span></span>
+              <span className="name">Redo Goals & Training Days<span className="sub detail">Goals, training days and the lifts each coach runs.</span></span>
               <ChevronRight size={18} aria-hidden="true" className="muted" />
             </button>
           </div>
@@ -104,10 +104,10 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
             {/* Phases live on Progress; this is the side door. */}
             <a className="list-row" href={href("progress", "phase")}>
               <Scale size={18} aria-hidden="true" />
-              <span className="name">Bulk or cut phase<span className="sub">{prefs.phase ? `${prefs.phase.type === "cut" ? "Cut" : "Bulk"} to ${prefs.phase.target} lb · ends ${shortDate(prefs.phase.end)}` : "Set a short-term bodyweight goal."}</span></span>
+              <span className="name">Bulk or Cut Phase<span className="sub">{prefs.phase ? `${prefs.phase.type === "cut" ? "Cut" : "Bulk"} to ${prefs.phase.target} lb · ends ${shortDate(prefs.phase.end)}` : "Set a short-term bodyweight goal."}</span></span>
               <ChevronRight size={18} aria-hidden="true" className="muted" />
             </a>
-            <Toggle help="rir" Icon={Gauge} label="Reps in reserve (RIR)" sub="Rate how many reps you had left on each set." on={prefs.rir}
+            <Toggle help="rir" Icon={Gauge} label="Reps in Reserve (RIR)" sub="Rate how many reps you had left on each set." on={prefs.rir}
               onChange={(v) => setPref("rir", v)} />
           </div>
         </section>
@@ -122,7 +122,7 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
               <Toggle Icon={Vibrate} label="Vibration" sub="A buzz on logged sets, PRs and when rest ends." on={prefs.haptics !== false}
                 onChange={(v) => setPref("haptics", v)} />
             )}
-            {alerts.phone !== "unsupported" && <Toggle Icon={BellRing} label="Lock screen alert" sub={alerts.restSub} on={alerts.rest === "on"} onChange={alerts.toggleRest} />}
+            {alerts.phone !== "unsupported" && <Toggle Icon={BellRing} label="Lock Screen Alert" sub={alerts.restSub} on={alerts.rest === "on"} onChange={alerts.toggleRest} />}
           </div>
         </section>
 
@@ -130,17 +130,17 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
           <h2 className="lbl">Nutrition</h2>
           <div className="list">
             {/* Turning it off only hides it: the food log and targets stay saved. */}
-            <Toggle help="nutrition" Icon={Utensils} label="Track food & macros"
-              sub={prefs.nutrition?.on ? "Turning it off keeps your log." : `Log meals against daily targets ${who} sets.`}
+            <Toggle help="nutrition" Icon={Utensils} label="Food & Calorie Tracking"
+              sub={prefs.nutrition?.on ? "Turning it off hides it. Your log stays saved." : `Log meals against calorie and protein targets ${who} sets.`}
               on={!!prefs.nutrition?.on}
               onChange={(v) => { setPref("nutrition", { ...prefs.nutrition, on: v }); if (v && !prefs.nutrition?.targets) go(href("nutrition", "setup")); }} />
-            <Toggle Icon={LayoutGrid} label="Nutrition tab"
+            <Toggle Icon={LayoutGrid} label="Nutrition Tab"
               sub={prefs.nutritionTab === false ? "Hidden from the tab bar." : prefs.nutrition?.on ? "In the tab bar." : "In the tab bar, ready to turn tracking on."}
               on={prefs.nutritionTab !== false} onChange={(v) => setPref("nutritionTab", v)} />
             {prefs.nutrition?.on && prefs.nutrition.targets && (
               <a className="list-row" href={href("nutrition", "setup")}>
                 <Target size={18} aria-hidden="true" />
-                <span className="name">Daily targets<span className="sub">{prefs.nutrition.targets.kcal.toLocaleString()} kcal · {prefs.nutrition.targets.protein} g protein. Redo with {who}.</span></span>
+                <span className="name">Calorie and Protein Targets<span className="sub">{prefs.nutrition.targets.kcal.toLocaleString()} kcal · {prefs.nutrition.targets.protein} g protein. Redo with {who}.</span></span>
                 <ChevronRight size={18} aria-hidden="true" className="muted" />
               </a>
             )}
@@ -152,22 +152,22 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
         <section className="section">
           <h2 className="lbl">Week in review</h2>
           <div className="list">
-            <Toggle help="review" Icon={Sparkles} label="Weekly look back"
-              sub="Your coaches review your goals, highs and lows, and trends."
+            <Toggle help="review" Icon={Sparkles} label="Weekly Review from Your Coaches"
+              sub="Your coaches recap your week: wins, misses and trends."
               on={review.on} onChange={(v) => setReview({ on: v })} />
             {review.on && (
               <button className="list-row" onClick={() => setSheet("review-time")}>
                 <CalendarClock size={18} aria-hidden="true" />
-                <span className="name">Release day<span className="sub">{whenLabel(review)}. Covers {coversLabel(review)}.</span></span>
+                <span className="name">Change Review Day & Time<span className="sub">{whenLabel(review)}. Covers {coversLabel(review)}.</span></span>
                 <ChevronRight size={18} aria-hidden="true" className="muted" />
               </button>
             )}
             {review.on && alerts.phone !== "unsupported" && (
-              <Toggle Icon={BellRing} label="Notify me when it's ready" sub={alerts.reviewSub} on={review.notify !== false} onChange={alerts.toggleReview} />
+              <Toggle Icon={BellRing} label="Notify Me When It's Ready" sub={alerts.reviewSub} on={review.notify !== false} onChange={alerts.toggleReview} />
             )}
             <button className="list-row" onClick={() => setSheet("reviews")}>
               <History size={18} aria-hidden="true" />
-              <span className="name">Past reviews<span className="sub detail">Every week in review is saved to your account.</span></span>
+              <span className="name">See Past Reviews<span className="sub detail">Every weekly review, saved to your account.</span></span>
               <ChevronRight size={18} aria-hidden="true" className="muted" />
             </button>
           </div>
@@ -178,12 +178,12 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
           <div className="list">
             <button className="list-row" onClick={() => setSheet("google-health")}>
               <HeartPulse size={18} aria-hidden="true" />
-              <span className="name">Google Health<span className="sub">{gh.sub}</span></span>
+              <span className="name">{gh.on ? "Manage Google Health" : "Connect Google Health"}<span className="sub">{gh.sub}</span></span>
               <ChevronRight size={18} aria-hidden="true" className="muted" />
             </button>
             <a className="list-row" href="#/settings/ai">
               <Bot size={18} aria-hidden="true" />
-              <span className="name">AI assistants<span className="sub">Let Claude, ChatGPT or Muse read your log.</span></span>
+              <span className="name">Connect an AI Assistant<span className="sub">Let Claude, ChatGPT or Muse read your log.</span></span>
               <ChevronRight size={18} aria-hidden="true" className="muted" />
             </a>
           </div>
@@ -193,16 +193,16 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
           <h2 className="lbl">Appearance</h2>
           <div className="list">
             <ViewPicker value={prefs.view === "focused" ? "focused" : "detailed"} row={viewRow} onChange={(v) => setPref("view", v)} onInfo={() => setSheet("view")} />
-            <Toggle Icon={Moon} label="Dark mode" sub="Easier on the eyes between sets." on={prefs.theme === "dark"}
+            <Toggle Icon={Moon} label="Dark Mode" sub="Easier on the eyes between sets." on={prefs.theme === "dark"}
               onChange={(v) => setPref("theme", v ? "dark" : "light")} />
             <button className="list-row" onClick={() => setSheet("icon")}>
               <img className="app-icon sm" src={iconSrc(icon.id)} alt="" />
-              <span className="name">App icon<span className="sub">{icon.label}</span></span>
+              <span className="name">Change App Icon<span className="sub">{icon.label}</span></span>
               <ChevronRight size={18} aria-hidden="true" className="muted" />
             </button>
             <button className="list-row" onClick={() => setSheet("install")}>
               <Smartphone size={18} aria-hidden="true" />
-              <span className="name">Add GymBuddy to your home screen<span className="sub detail">Opens full screen, like an app.</span></span>
+              <span className="name">Add GymBuddy to Your Home Screen<span className="sub detail">Opens full screen, like an app.</span></span>
               <ChevronRight size={18} aria-hidden="true" className="muted" />
             </button>
           </div>
@@ -257,7 +257,7 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
           onPick={(id) => { setPref("headCoach", id); notify?.(`${COACHES[id].name} is your head coach`); setSheet(null); }} />
       )}
       {sheet === "memory" && thread && (
-        <Sheet title="What GymBuddy knows" sub="Your coaches read this before every answer: what you've told them, and what GymBuddy spots in your log. Delete anything you don't want used." onClose={() => setSheet(null)} labelledBy="memory-title">
+        <Sheet title="Coach Memory" sub="Your coaches read this before every answer: what you've told them, and what GymBuddy spots in your log. Delete anything you don't want used." onClose={() => setSheet(null)} labelledBy="memory-title">
           {thread.notes.length || coachLearned.length ? (
             <div className="list">
               {thread.notes.map((n) => (
@@ -350,9 +350,9 @@ function useAlerts({ review, setReview, notify, onInstall }) {
   };
 
   const banner = !reviewOn ? null : {
-    ask: { Icon: BellPlus, label: "Allow notifications on this phone", sub: "So your week in review reaches you here.", onClick: allow },
-    denied: { Icon: BellOff, label: "Notifications are blocked", sub: "Turn them on in your phone's Settings › Notifications › GymBuddy." },
-    install: { Icon: BellOff, label: "Add GymBuddy to your home screen", sub: "iPhone only shows notifications for the home screen app.", onClick: onInstall },
+    ask: { Icon: BellPlus, label: "Allow Notifications on This Phone", sub: "So your week in review reaches you here.", onClick: allow },
+    denied: { Icon: BellOff, label: "Notifications Are Blocked", sub: "Turn them on in your phone's Settings › Notifications › GymBuddy." },
+    install: { Icon: BellOff, label: "Add GymBuddy to Your Home Screen", sub: "iPhone only shows notifications for the home screen app.", onClick: onInstall },
   }[phone] || null;
   const restSub = { install: "Add GymBuddy to your home screen first.", denied: "Blocked in your phone's settings." }[rest] || "A notification when rest is over, even with your phone locked. This phone only.";
   const reviewSub = phone !== "on" && review.notify !== false ? `${whenLabel(review)}. Allow notifications on this phone to get it here.`
@@ -376,7 +376,7 @@ function ViewPicker({ row, value, onChange, onInfo }) {
   return (
     <div className="list-row view-row" ref={row}>
       <Rows3 size={18} aria-hidden="true" />
-      <span className="name">Detail level<span className="sub">{cur.sub}</span></span>
+      <span className="name">Detail Level<span className="sub">{cur.sub}</span></span>
       <button type="button" className="icon-btn view-info" onClick={onInfo} aria-label="See what each detail level changes"><Info size={20} aria-hidden="true" /></button>
       <div className="segctl view-seg" role="group" aria-label="Detail level">
         {VIEWS.map((v) => <button key={v.id} aria-pressed={v.id === value} onClick={() => v.id !== value && switchView(v.id, row.current, onChange)}>{v.label}</button>)}
@@ -486,7 +486,7 @@ function useGoogleHealth({ prefs, setPref, notify }) {
     on, status, busy,
     since,
     lastLabel,
-    sub: !on ? "Heart rate, sleep and workouts in, for how hard you worked, how recovered you are and workouts done elsewhere. Weight and food out."
+    sub: !on ? "Brings in heart rate, sleep and watch workouts. Sends weight and food."
       : status?.error ? "Some items didn't go through. They'll be tried again."
       : `On since ${since ? shortDate(since) : "today"}${lastLabel ? ` · last synced ${lastLabel}` : ""}`,
     connect: () => run(connectGoogleHealth),
@@ -613,7 +613,7 @@ function Substances({ prefs, setPref, notify, who }) {
         {t.custom.length < MAX_CUSTOM && (
           <button type="button" className="list-row" onClick={() => setAdding(true)}>
             <Plus size={18} aria-hidden="true" />
-            <span className="name">Add your own<span className="sub detail">Nicotine, caffeine pills, anything you want next to your training.</span></span>
+            <span className="name">Add Your Own<span className="sub detail">Nicotine, caffeine pills, anything you want next to your training.</span></span>
           </button>
         )}
       </div>
