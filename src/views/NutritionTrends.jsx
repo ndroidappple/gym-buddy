@@ -368,7 +368,7 @@ export function TrendsDetail({ which, ...props }) {
   const { days, pick, data } = useTrends(props);
   return (
     <>
-      <h1 className="detail-title">{TREND_DETAILS[which]}</h1>
+      <h1 className="detail-title" data-large-title>{TREND_DETAILS[which]}</h1>
       <Period data={data} days={days} pick={pick} />
       {data ? <DetailBody which={which} d={data} /> : <Empty />}
     </>

@@ -55,6 +55,7 @@
   --r-lg: 24px;
   --r-xl: 30px;
   --tap: 44px;
+  --nav-pad: 8px; /* above and below the buttons in the top bar (NavBar) */
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
   /* Where the floating bars sit. On a Face ID iPhone (34px home-indicator inset) the tab bar drops to
@@ -155,7 +156,7 @@ html:not([data-nav]) .screen { animation: screen-in 220ms ease-out; }
 @keyframes view-in { from { opacity: .3; transform: translateY(18px); } }
 /* The first blocks on a screen cascade in 30 ms apart (150 ms at most). Each starts visible and tappable. */
 html:not([data-nav]) .screen > .body > :nth-child(-n+6):not(.ex) { animation: view-in var(--enter-ms) var(--enter) both; }
-html:not([data-nav]) .screen > .top > * { animation: view-in 220ms var(--enter) both; }
+html:not([data-nav]) .screen > .top > *, html:not([data-nav]) .screen > .large-title { animation: view-in 220ms var(--enter) both; }
 html:not([data-nav]) .screen > .body > :nth-child(2):not(.ex) { animation-delay: 30ms; }
 html:not([data-nav]) .screen > .body > :nth-child(3):not(.ex) { animation-delay: 60ms; }
 html:not([data-nav]) .screen > .body > :nth-child(4):not(.ex) { animation-delay: 90ms; }
@@ -227,6 +228,31 @@ html[data-nav="back"]::view-transition-new(root) { animation: vt-fade-in var(--e
 .top-title { font-weight: 800; font-size: 26px; line-height: 1; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; min-width: 0; }
 .top-title[data-day]::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--day); flex-shrink: 0; }
 .spacer { flex: 1; }
+
+/* The iOS bar (NavBar): back on the left, actions on the right, and between them a small title that
+   only shows once the large title has scrolled up under the bar. The sides grow equally so the small
+   title stays centered, but never below their contents; a long title gives way and ends in "…".
+   No fill and no rule: the large title starts on the page itself, and what scrolls under the bar is
+   frosted out by a soft edge that fades into the page (the iOS 26 scroll edge), not cut off at a line. */
+.top.nav { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); gap: 8px;
+  min-height: calc(var(--tap) + 2 * var(--nav-pad) + var(--safe-t)); padding: calc(var(--nav-pad) + var(--safe-t)) 16px var(--nav-pad); background: none; isolation: isolate; }
+.top.nav::before { content: ""; position: absolute; inset: 0 0 -28px; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 180ms ease;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 94%, transparent), color-mix(in srgb, var(--bg) 72%, transparent) calc(100% - 28px), color-mix(in srgb, var(--bg) 0%, transparent));
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); }
+.top.nav[data-edge]::before { opacity: 1; }
+.nav-lead, .nav-trail { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.nav-trail { justify-content: flex-end; }
+.nav-title { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  opacity: 0; visibility: hidden; will-change: opacity, transform; }
+/* The large title, on the page under the bar (LargeTitle). Its opacity follows the scroll. */
+.screen > .large-title { padding: 2px 16px 14px; }
+.screen > div.large-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* Tab screens: pulled up into the bar's row, beside Info, and drawn over the bar's frosted edge so it
+   isn't frosted the moment the page moves; it fades on its own as it goes. Only as wide as it needs
+   (never over Info), so the buttons beside it still take their taps. */
+.screen > .large-title.inline { position: relative; z-index: 11; display: flex; align-items: center; min-height: var(--tap);
+  width: fit-content; max-width: calc(100% - var(--tap) - 12px); margin-top: calc(-1 * (var(--tap) + var(--nav-pad))); padding: 0 0 12px 16px; }
 
 .tabbar { position: fixed; bottom: var(--dock-b); left: var(--dock-x); right: var(--dock-x); max-width: 528px; margin: 0 auto; z-index: 20; touch-action: none; -webkit-user-select: none; user-select: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 7px; border-radius: 34px; background: var(--dock); box-shadow: inset 0 0 0 2px var(--dock-rule), 0 6px 0 var(--lip); }
 .tab { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; padding: 0 12px; min-height: 54px; font-size: 13.5px; white-space: nowrap; font-weight: 700; color: var(--dock-mute); text-decoration: none; border-radius: 27px; -webkit-touch-callout: none; transition: color 80ms; }

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronRight, LayoutGrid, Download, LogOut, Moon, Gauge, Smartphone, Share, SquarePlus, EllipsisVertical, Check, Sparkles, Scale, Vibrate, Bell, BellRing, Users, Utensils, Target, Bookmark, Trash2, Rows3, CalendarClock, History, BellOff, BellPlus, Info, Dumbbell, HeartPulse, Watch, RefreshCw, Unlink, Bot, Wine, Cannabis, CircleDot, Plus, X } from "lucide-react";
-import { Sheet, InfoButton, ConfirmSheet } from "../components/ui.jsx";
+import { Sheet, InfoButton, ConfirmSheet, NavBar, LargeTitle } from "../components/ui.jsx";
 import { tracked, tracksAny, withTracked, substanceId, MAX_CUSTOM } from "../lib/wellness.js";
 import { ICONS, iconSrc } from "../lib/icons.js";
 import { VIEWS, applyView } from "../lib/view.js";
@@ -41,7 +41,8 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
 
   return (
     <main className="screen has-tabs">
-      <header className="top"><h1 className="page-title">Settings</h1><span className="spacer" /><InfoButton screen="settings" /></header>
+      <NavBar title="Settings" trail={<InfoButton screen="settings" />} />
+      <LargeTitle inline>Settings</LargeTitle>
       <div className="body">
         <div className="list">
           <button className="list-row account-row" data-help="account" onClick={() => setSheet("account")}>

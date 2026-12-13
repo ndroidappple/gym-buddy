@@ -3,7 +3,7 @@ import { ChevronLeft, Pin } from "lucide-react";
 import { allDays, isCardio, dayName } from "../data/program.js";
 import { href } from "../lib/router.js";
 import { liftSeries, trend, repPRs, num, fmtW, fmtSet, cardioTotals, compact, shortDate, bestSet, byDateDesc, isIsolation } from "../lib/util.js";
-import { InfoButton, LineChart, Trend } from "../components/ui.jsx";
+import { InfoButton, LineChart, Trend, NavBar } from "../components/ui.jsx";
 import { adjustedSeries, loadNote } from "../lib/fatigue.js";
 import { chartLifts, toggleChartLift, MAX_CHART_LIFTS } from "../lib/chartLifts.js";
 
@@ -23,13 +23,10 @@ function CardioLog({ name, sessions, program, back }) {
   const t = cardioTotals(logs.flatMap((s) => s.sets[name]));
   return (
     <main className="screen has-tabs">
-      <header className="top">
-        <button className="icon-btn boxed" onClick={() => back("#/progress/trends")} aria-label="Back"><ChevronLeft size={20} /></button>
-        <span className="spacer" />
-        <InfoButton screen="lift" />
-      </header>
+      <NavBar title={name} lead={<button className="icon-btn boxed" onClick={() => back("#/progress/trends")} aria-label="Back"><ChevronLeft size={20} /></button>}
+        trail={<InfoButton screen="lift" />} />
       <div className="body">
-        <h1 className="detail-title">{name}</h1>
+        <h1 className="detail-title" data-large-title>{name}</h1>
         <div className="stats">
           <div className="stat"><b>{logs.length}</b><span>sessions</span></div>
           <div className="stat"><b>{num(t.min)}</b><span>minutes</span></div>
@@ -78,15 +75,14 @@ function LiftDetail({ name, sessions, program, back, prefs, setPref, notify }) {
 
   return (
     <main className="screen has-tabs" data-day={day}>
-      <header className="top">
-        <button className="icon-btn boxed" onClick={() => back("#/progress/trends")} aria-label="Back"><ChevronLeft size={20} /></button>
-        <span className="spacer" />
-        {day && <span className="chip"><span className="dot" aria-hidden="true" />{dayName(program, day)}</span>}
-        <ChartPin name={name} sessions={sessions} prefs={prefs} setPref={setPref} notify={notify} />
-        <InfoButton screen="lift" />
-      </header>
+      <NavBar title={name} lead={<button className="icon-btn boxed" onClick={() => back("#/progress/trends")} aria-label="Back"><ChevronLeft size={20} /></button>}
+        trail={<>
+          {day && <span className="chip"><span className="dot" aria-hidden="true" />{dayName(program, day)}</span>}
+          <ChartPin name={name} sessions={sessions} prefs={prefs} setPref={setPref} notify={notify} />
+          <InfoButton screen="lift" />
+        </>} />
       <div className="body">
-        <h1 className="detail-title">{name}</h1>
+        <h1 className="detail-title" data-large-title>{name}</h1>
 
         {series.length === 0 ? (
           <p className="muted">No sets logged yet. Its chart and records appear after the first session.</p>

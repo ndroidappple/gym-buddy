@@ -313,6 +313,89 @@ export function Sheet({ title, sub, lead, actions, head, onClose, children, labe
 }
 
 /**
+ * The bar at the top of a screen, the iOS way: the screen's large title sits in the page under it and
+ * scrolls away; as it slides up under the bar it fades out, and a small copy fades in at the bar's
+ * center. Content passing under the bar is frosted out by a soft edge instead of meeting a hard line.
+ *
+ * `title` is the small copy (hidden from screen readers: the large title is the heading). `lead` is
+ * what sits on the left (a back button), `trail` the right (Info, actions). The large title is whatever
+ * on the screen carries `data-large-title` (LargeTitle, or a heading in the body); with none, the small
+ * title just shows.
+ */
+export function NavBar({ title, lead, trail }) {
+  const bar = useRef(null), small = useRef(null);
+  useCollapsingTitle(bar, small);
+  return (
+    <header ref={bar} className="top nav">
+      <div className="nav-lead">{lead}</div>
+      <div ref={small} className="nav-title" aria-hidden="true">{title}</div>
+      <div className="nav-trail">{trail}</div>
+    </header>
+  );
+}
+
+/**
+ * The screen's large title, between the NavBar and the body. Tab screens: the big size, `inline`, in the
+ * same row as the bar's buttons at rest (iOS 26's tab roots), so the screen starts as tight as it was.
+ * Drill-ins: the detail size, on its own row under the back button.
+ */
+export function LargeTitle({ children, detail, inline, ...rest }) {
+  return <h1 data-large-title className={"large-title " + (detail ? "detail-title" : "page-title") + (inline ? " inline" : "")} {...rest}>{children}</h1>;
+}
+
+const smooth = (x) => x * x * (3 - 2 * x);
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+/* Ties the two titles to the scroll, frame by frame, so they move with the finger rather than on a timer.
+   Progress is how far the page has scrolled past the large title's own height: 0 at rest, 1 once it's gone.
+   The large title fades over that whole slide; the small one waits until the large one is mostly gone,
+   then fades in while rising a few pixels into place, so the two never read as two titles at once.
+   Styles go straight onto the two elements: a custom property on the screen would restyle all of it on
+   every frame. */
+function useCollapsingTitle(barRef, smallRef) {
+  useLayoutEffect(() => {
+    const bar = barRef.current, small = smallRef.current;
+    if (!bar || !small) return;
+    const screen = bar.closest(".screen") || document.body;
+    let title = null, raf = 0, lastP = -1, lastEdge = null;
+    const update = () => {
+      raf = 0;
+      // The edge only shows once something can be under it, so it never frosts the large title at rest.
+      const edge = window.scrollY > 0.5;
+      if (edge !== lastEdge) { bar.toggleAttribute("data-edge", edge); lastEdge = edge; }
+      if (!title?.isConnected) title = screen.querySelector("[data-large-title]");
+      // Counted from where the title starts going under the bar: at once for one that starts in the bar's
+      // row (inline), only once it reaches the bar for one further down the page.
+      let p = 1;
+      if (title) {
+        const r = title.getBoundingClientRect(), y = window.scrollY;
+        const start = Math.max(0, r.top + y - bar.getBoundingClientRect().bottom);
+        p = r.height ? clamp01((y - start) / r.height) : 1;
+      }
+      if (Math.abs(p - lastP) < 0.002) return;
+      lastP = p;
+      if (title) title.style.opacity = p ? String(1 - smooth(clamp01(p / 0.9))) : "";
+      const q = smooth(clamp01((p - 0.55) / 0.45));
+      small.style.opacity = String(q);
+      small.style.transform = q < 1 ? `translateY(${((1 - q) * 6).toFixed(2)}px)` : "";
+      small.style.visibility = q ? "visible" : "hidden";
+    };
+    const queue = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    // Content that loads in after the bar (a title that appears with data) moves the title without a scroll.
+    const ro = new ResizeObserver(queue);
+    ro.observe(screen);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", queue);
+      window.removeEventListener("resize", queue);
+      ro.disconnect();
+    };
+  }, [barRef, smallRef]);
+}
+
+/**
  * A tab's title that is also its view switch: "Day  Trends" in display type, the current view in ink with
  * a bar under it, the other in grey. The tab's name stays the page heading for screen readers (`title`),
  * since the tab bar already shows it on screen. `options`: [{ key, text, count? }].

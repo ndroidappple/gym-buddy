@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { InfoButton } from "../components/ui.jsx";
+import { InfoButton, NavBar, LargeTitle } from "../components/ui.jsx";
 import { ChevronLeft, Download, Copy } from "lucide-react";
 import { e1rm, num, today, byDateAsc } from "../lib/util.js";
 import { dayName } from "../data/program.js";
@@ -52,13 +52,9 @@ export default function Export({ sessions, program, weighins, back, notify, food
 
   return (
     <main className="screen">
-      <header className="top ruled">
-        <button className="icon-btn boxed" onClick={() => back("#/settings")} aria-label="Back"><ChevronLeft size={20} /></button>
-        <h1 className="top-title">Export</h1>
-        <span className="spacer" />
-        <InfoButton screen="export" />
-      </header>
-      <div className="body" style={{ paddingTop: 12 }}>
+      <NavBar title="Export" lead={<button className="icon-btn boxed" onClick={() => back("#/settings")} aria-label="Back"><ChevronLeft size={20} /></button>} trail={<InfoButton screen="export" />} />
+      <LargeTitle detail>Export</LargeTitle>
+      <div className="body">
         <p className="muted detail">Your sessions are saved to your account and sync across devices. Export a copy you control any time. CSV opens straight in Sheets or Excel.</p>
         <div className="segctl" data-help="format" role="group" aria-label="Format">
           {formats.map(([f, label]) => <button key={f} aria-pressed={fmt === f} onClick={() => setFmt(f)}>{label}</button>)}

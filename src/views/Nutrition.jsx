@@ -4,7 +4,7 @@ import { alcoholOf, drinksLabel } from "../lib/wellness.js";
 import Coach from "../components/Coach.jsx";
 import CoachChat from "../components/CoachChat.jsx";
 import { COACHES } from "../data/coaches.js";
-import { InfoButton, Sheet, EmptyState, TitleSwitch } from "../components/ui.jsx";
+import { InfoButton, Sheet, EmptyState, TitleSwitch, NavBar, LargeTitle } from "../components/ui.jsx";
 
 import AddFood, { Portion, QuickAdd, amountLabel } from "../components/AddFood.jsx";
 import { MEALS, totals, byDate, weekSummary, addDays } from "../lib/nutrition.js";
@@ -26,7 +26,8 @@ export function NutritionOff({ prefs, setPref, go, head }) {
   const hide = () => { setPref("nutritionTab", false); go(href("today"), { replace: true }); };
   return (
     <main className="screen has-tabs">
-      <header className="top"><h1 className="page-title">Nutrition</h1><span className="spacer" /></header>
+      <NavBar title="Nutrition" />
+      <LargeTitle inline>Nutrition</LargeTitle>
       <div className="body pitch">
         <section className="pitch-hero">
           <h2 className="pitch-title">Log a meal in one sentence.</h2>
@@ -90,7 +91,8 @@ export default function Nutrition({ food, prefs, notify, sessions, weighins, pro
   if (!t) {
     return (
       <main className="screen has-tabs">
-        <header className="top"><h1 className="page-title">Nutrition</h1><span className="spacer" /></header>
+        <NavBar title="Nutrition" />
+        <LargeTitle inline>Nutrition</LargeTitle>
         <div className="body">
           <EmptyState coach={head} title="Set your targets first" action={`Set up with ${COACHES[head].name}`} href={href("nutrition", "setup")}>
             {COACHES[head].name} works out your daily calories and protein, carbs and fat from your body, training and goal. About a minute.
@@ -104,11 +106,9 @@ export default function Nutrition({ food, prefs, notify, sessions, weighins, pro
   if (trends && TREND_DETAILS[detail]) {
     return (
       <main className="screen has-tabs nut-screen">
-        <header className="top">
-          <button className="icon-btn boxed" onClick={() => back(href("nutrition", "trends"))} aria-label="Back to trends"><ChevronLeft size={20} /></button>
-          <span className="spacer" />
-          <InfoButton screen="nutritionTrends" />
-        </header>
+        <NavBar title={TREND_DETAILS[detail]}
+          lead={<button className="icon-btn boxed" onClick={() => back(href("nutrition", "trends"))} aria-label="Back to trends"><ChevronLeft size={20} /></button>}
+          trail={<InfoButton screen="nutritionTrends" />} />
         <div className="body">
           <TrendsDetail which={detail} food={food} prefs={prefs} sessions={sessions} weighins={weighins} well={well} />
         </div>
@@ -149,11 +149,11 @@ export default function Nutrition({ food, prefs, notify, sessions, weighins, pro
 
   return (
     <main className="screen has-tabs nut-screen">
-      <header className="top">
+      <NavBar title="Nutrition" trail={<InfoButton screen={trends ? "nutritionTrends" : "nutrition"} />} />
+      <div className="large-title inline" data-large-title>
         <TitleSwitch title="Nutrition" label="Nutrition view" value={trends ? "trends" : "day"} onPick={show}
           options={[{ key: "day", text: "Day" }, { key: "trends", text: "Trends" }]} />
-        <InfoButton screen={trends ? "nutritionTrends" : "nutrition"} />
-      </header>
+      </div>
       <div className="body">
         {trends ? <NutritionTrends food={food} prefs={prefs} sessions={sessions} weighins={weighins} well={well} /> : <>
         <div className="day-switch" data-help="day">

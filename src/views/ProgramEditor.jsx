@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { ChevronLeft, ChevronUp, ChevronDown, Trash2, Plus, Pencil, Flame } from "lucide-react";
-import { InfoButton, ConfirmSheet, Sheet } from "../components/ui.jsx";
+import { InfoButton, ConfirmSheet, Sheet, NavBar } from "../components/ui.jsx";
 import ExercisePicker from "../components/ExercisePicker.jsx";
 import { isCardio, isWarmup, specLine, cardioLibrary, WARMUP_MIN, PROGRAM, allDays, activeDays, capRest, isTimed, MAX_TOP, dayName, dayNameProblem, DAY_NAME_MAX } from "../data/program.js";
 import { checkRange } from "../lib/repRange.js";
@@ -14,15 +14,13 @@ export default function ProgramEditor({ day, program, back, ops, head = "tank" }
 
   return (
     <main className="screen" data-day={day}>
-      <header className="top ruled">
-        <button className="icon-btn boxed" onClick={() => back("#/settings/program")} aria-label="Back"><ChevronLeft size={20} /></button>
+      <NavBar title={name} lead={<button className="icon-btn boxed" onClick={() => back("#/settings/program")} aria-label="Back"><ChevronLeft size={20} /></button>}
+        trail={<><span className="mono small muted">{p.exercises.length} lifts</span><InfoButton screen="program" /></>} />
+      <div className="large-title" data-large-title>
         <h1 className="top-title" data-day={day}>{name}</h1>
         <button className="icon-btn" onClick={() => setSheet("rename")} aria-label={`Rename ${name}`}><Pencil size={17} /></button>
-        <span className="spacer" />
-        <span className="mono small muted">{p.exercises.length} lifts</span>
-        <InfoButton screen="program" />
-      </header>
-      <div className="body" style={{ paddingTop: 12 }}>
+      </div>
+      <div className="body">
         {/* Out of the rotation: it says so first, with the way back in. */}
         {p.off ? (
           <div className="card rotation-note">
