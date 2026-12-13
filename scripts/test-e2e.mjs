@@ -183,6 +183,9 @@ test("add food: an amount your saved meal can't take puts Ask Tank first", async
 
 test("add food: an amount your food can take keeps it first", async ({ page }) => {
   await openAddFood(page);
+  // Their saved foods load after the sheet opens; until then no food of theirs can take "2", so the
+  // coach leads for a moment. Judge the order once what they have is in.
+  await page.waitForLoadState("networkidle");
   await page.getByRole("searchbox", { name: /search foods/i }).fill("2 banana berry smoothie");
   const mine = page.getByRole("button", { name: /^Banana Berry Smoothie/ });
   await mine.waitFor();
