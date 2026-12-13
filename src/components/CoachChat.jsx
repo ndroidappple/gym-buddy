@@ -380,7 +380,7 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
         )}
       </div>
       <div className="convo-who" ref={whoRef} style={{ "--c": c.color }}>
-        <span className="convo-avatar"><Coach id={coach} mood={mood} size={58} portrait /></span>
+        <span className="convo-avatar"><Coach id={coach} mood={mood} size={66} badge /></span>
         <h2 className="convo-name" id="coach-chat-title">{title}<span className="convo-sub">{sub}</span></h2>
       </div>
       <div className="convo-side end">
