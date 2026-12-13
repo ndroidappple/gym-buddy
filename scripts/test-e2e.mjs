@@ -107,26 +107,30 @@ test("nutrition: hold a food for its options", async ({ page, backend }) => {
     await page.mouse.down();
     await page.waitForTimeout(700);
     await page.mouse.up();
-    return page.getByRole("dialog", { name: "Protein Latte" });
+    return page.getByRole("menu", { name: "Protein Latte" });
   };
   let options = await hold();
   await options.waitFor();
+  const lit = await row.first().getAttribute("data-menu-open");
+  const [r, m] = [await row.first().boundingBox(), await page.locator(".pop-menu").boundingBox()];
+  check("the menu opens beside the row (above it, this low), which stays in view and lit", lit !== null && (m.y >= r.y + r.height || m.y + m.height <= r.y), `row ${JSON.stringify(r)} menu ${JSON.stringify(m)}`);
   check("a hold doesn't log anything", backend.tables.food_entries.length === 1, String(backend.tables.food_entries.length));
   check("no edit form behind it", !(await page.getByRole("dialog", { name: "Edit food" }).count()));
-  await options.getByRole("button", { name: "Duplicate" }).click();
+  await options.getByRole("menuitem", { name: "Duplicate" }).click();
   await page.locator(".toast", { hasText: "Protein Latte duplicated" }).waitFor();
   for (let i = 0; i < 20 && lattes() < 2; i++) await page.waitForTimeout(100);
   check("two lattes at breakfast", lattes() === 2, String(lattes()));
   // Move one to snacks.
   options = await hold();
-  await options.getByRole("button", { name: "Snacks" }).click();
+  await options.getByRole("menuitem", { name: "Snacks" }).click();
   await page.locator(".toast", { hasText: "Protein Latte moved to Snacks" }).waitFor();
   for (let i = 0; i < 20 && lattes("snacks") < 1; i++) await page.waitForTimeout(100);
   check("one at breakfast, one at snacks", lattes() === 1 && lattes("snacks") === 1, `${lattes()} / ${lattes("snacks")}`);
   // Edit from the options opens the edit sheet.
   options = await hold();
-  await options.getByRole("button", { name: "Edit" }).click();
+  await options.getByRole("menuitem", { name: "Edit" }).click();
   await page.getByRole("dialog", { name: "Edit food" }).waitFor();
+  check("the row isn't left lit", (await row.first().getAttribute("data-menu-open")) === null);
 }, account({ entries: [entry("Protein Latte", "breakfast", 0, { kcal: 130 })] }));
 
 /** Logs a saved food to a meal, through the add-food sheet. */
@@ -225,6 +229,18 @@ test("today: a workout from the watch counts as the day up next in one tap", asy
   check("the rating reads back", await page.getByText("Very hard").isVisible());
   check("saved to the account as Legs, with what Google recorded and the rating",
     await until(async () => (await savedSessions(backend)).some((s) => s.day === "legs" && s.ext?.gid === "yt-1" && s.ext.mins === 21 && s.effort === 9 && !Object.keys(s.sets).length)));
+}, watchWorkout);
+
+test("today: a watch workout counts as a different day from a menu on the card", async ({ page, backend }) => {
+  const card = page.getByRole("region", { name: "Strength training from Google Health" });
+  await card.waitFor();
+  await card.getByRole("button", { name: "Different day" }).click();
+  const menu = page.getByRole("menu", { name: "Count Strength training as" });
+  await menu.waitFor();
+  check("Legs is marked up next", await menu.getByRole("menuitem", { name: /^Legs · up next/ }).isVisible());
+  await menu.getByRole("menuitem", { name: /^Push/ }).click();
+  check("saved as Push", await until(async () => (await savedSessions(backend)).some((s) => s.day === "push" && s.ext?.gid === "yt-1")));
+  check("the card is gone", await until(async () => !(await card.count())));
 }, watchWorkout);
 
 test("today: skipping a watch workout leaves the rotation alone", async ({ page, backend }) => {
@@ -375,6 +391,14 @@ test("nutrition: the trends scorecard fits one screen and each tile drills in an
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   const fits = await page.evaluate(() => document.querySelector(".sc-row").getBoundingClientRect().bottom <= document.querySelector(".tabbar").getBoundingClientRect().top + 1);
   check("the whole scorecard is on screen, above the tab bar", fits);
+  // The period chip grows into a menu of the ranges, the current one checked.
+  const chip = page.getByRole("button", { name: /^Period: / });
+  await chip.click();
+  const periods = page.getByRole("menu", { name: "Period" });
+  check("the current range is checked", await periods.getByRole("menuitemradio", { name: "Last 4 weeks", checked: true }).isVisible());
+  await periods.getByRole("menuitemradio", { name: "Last 2 weeks" }).click();
+  await periods.waitFor({ state: "detached" });
+  check("the chip follows the pick", (await chip.getAttribute("aria-label")) === "Period: Last 2 weeks", await chip.getAttribute("aria-label"));
   await page.getByRole("link", { name: /^Calories:/ }).click();
   await page.waitForURL(/#\/nutrition\/trends\/calories$/);
   await page.getByRole("heading", { name: "Calories", level: 1 }).waitFor();

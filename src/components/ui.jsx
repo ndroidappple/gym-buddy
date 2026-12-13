@@ -405,12 +405,14 @@ function useCollapsingTitle(barRef, smallRef) {
  * where a sheet from the bottom would be a long trip for one tap.
  *
  * `anchor` is a ref to the button (hidden while the menu is open: the menu *is* the button, grown).
+ * With `beside`, the anchor is a row that was held instead, iOS's context menu: the row stays in view,
+ * lit, and the menu springs open from its edge just below it (above it, near the bottom of the screen).
  * The children are the options: buttons with role="menuitem" or "menuitemradio" (aria-checked) and
  * className="menu-item". `label` heads it (and names it); `caption` is a quiet line under that.
  * A tap outside, a scroll or Escape closes it; arrow keys move between options.
  */
 const MENU_CLOSE_MS = 170;
-export function PopMenu({ open, anchor, onClose, label, caption, children }) {
+export function PopMenu({ open, anchor, onClose, label, caption, beside = false, children }) {
   const [shown, leaving] = usePresence(open || null, MENU_CLOSE_MS);
   const bubble = useRef(null), inner = useRef(null), running = useRef([]);
   const close = useRef(onClose);
@@ -429,17 +431,30 @@ export function PopMenu({ open, anchor, onClose, label, caption, children }) {
     const w = Math.min(300, vw - edge * 2);
     el.style.width = `${w}px`;
     const h = el.offsetHeight;
-    const right = r.left + r.width / 2 > vw / 2;
+    const right = !beside && r.left + r.width / 2 > vw / 2;
     const left = Math.min(Math.max(edge, right ? r.right - w : r.left), vw - edge - w);
-    const up = r.top + h > vh - edge && r.bottom - h >= edge; // no room below: open upward from the button's bottom
-    const top = up ? r.bottom - h : Math.max(edge, r.top);
+    const gap = beside ? 8 : 0;
+    // Below it if it fits; otherwise upward (over the button, or above the held row); else as near as fits.
+    const below = beside ? r.bottom + gap : r.top;
+    const up = below + h > vh - edge && (beside ? r.top - gap : r.bottom) - h >= edge;
+    const top = up ? (beside ? r.top - gap : r.bottom) - h : Math.max(edge, Math.min(below, vh - edge - h));
     b.dataset.x = right ? "right" : "left";
     b.dataset.y = up ? "bottom" : "top";
     Object.assign(b.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
-    a.style.transition = "opacity 90ms ease-out";
-    a.style.opacity = "0";
+    if (beside) a.dataset.menuOpen = "";
+    else { a.style.transition = "opacity 90ms ease-out"; a.style.opacity = "0"; }
     const focusFirst = () => (el.querySelector('[aria-checked="true"]') || items()[0])?.focus({ preventScroll: true });
     if (reducedMotion()) { focusFirst(); return; }
+    if (beside) {
+      // Springs out of the row's edge nearest it, the options sharpening as it lands.
+      b.style.transformOrigin = `${Math.min(Math.max(r.left + 28 - left, 0), w)}px ${up ? "100%" : "0%"}`;
+      running.current = [
+        b.animate([{ transform: "scale(.4)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: MS.morph, easing: EASE.morph }),
+        el.animate([{ opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)" }], { duration: 200, delay: 20, easing: "cubic-bezier(.2, .8, .3, 1)", fill: "backwards" }),
+      ];
+      focusFirst();
+      return;
+    }
     // It starts as the button: its shape and its fill, which turns to glass as it grows.
     const btn = getComputedStyle(a), glass = getComputedStyle(b).backgroundColor;
     running.current = [
@@ -452,7 +467,7 @@ export function PopMenu({ open, anchor, onClose, label, caption, children }) {
         { duration: 220, delay: 30, easing: "cubic-bezier(.2, .8, .3, 1)", fill: "backwards" }),
     ];
     focusFirst();
-  }, [shown, leaving, anchor]);
+  }, [shown, leaving, anchor, beside]);
 
   // Closing: back into the button, quicker than it came, and the button fades back in as it lands.
   useLayoutEffect(() => {
@@ -461,6 +476,11 @@ export function PopMenu({ open, anchor, onClose, label, caption, children }) {
     stop();
     if (a && b.contains(document.activeElement)) a.focus({ preventScroll: true });
     if (!a || !a.isConnected) { running.current = [b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: "forwards" })]; return; }
+    if (beside) {
+      delete a.dataset.menuOpen;
+      running.current = [b.animate([{ transform: "none", opacity: 1 }, { transform: "scale(.6)", opacity: 0 }], { duration: 150, easing: "cubic-bezier(.4, 0, .6, 1)", fill: "forwards" })];
+      return;
+    }
     const r = a.getBoundingClientRect(), now = b.getBoundingClientRect();
     running.current = [
       b.animate([
@@ -471,15 +491,15 @@ export function PopMenu({ open, anchor, onClose, label, caption, children }) {
     ];
     const t = setTimeout(() => { a.style.transition = "opacity 120ms ease-out"; a.style.opacity = ""; }, MENU_CLOSE_MS - 90);
     return () => clearTimeout(t);
-  }, [leaving, anchor]);
+  }, [leaving, anchor, beside]);
 
   // Gone (or the screen changed under it): the button is back however it ended.
   useEffect(() => {
     if (shown) return;
     const a = anchor.current;
-    if (a) a.style.opacity = "";
+    if (a) { a.style.opacity = ""; delete a.dataset.menuOpen; }
   }, [shown, anchor]);
-  useEffect(() => () => { const a = anchor.current; if (a) a.style.opacity = ""; }, [anchor]);
+  useEffect(() => () => { const a = anchor.current; if (a) { a.style.opacity = ""; delete a.dataset.menuOpen; } }, [anchor]);
 
   // Scrolling the page moves the button out from under it: close, as iOS does. Only once it has really
   // moved, so a scroll still coasting when Change was tapped, or a nudge to show an option, doesn't.

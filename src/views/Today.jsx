@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
-import { InfoButton, Sheet, PopMenu } from "../components/ui.jsx";
+import { InfoButton, PopMenu } from "../components/ui.jsx";
 import { Scale, ArrowLeftRight, Check, X, Moon, Watch, Plus, Wine, Cannabis, CircleDot } from "lucide-react";
 import { outsideStats, whenRecorded, isOutside } from "../lib/outside.js";
 import Effort from "../components/Effort.jsx";
@@ -354,7 +354,7 @@ function DoneCard({ session, sessions, name, detail }) {
 function OutsideCard({ w, more, guess, program, ops }) {
   const [choosing, setChoosing] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const card = useRef(null);
+  const card = useRef(null), other = useRef(null);
   // Counted or skipped, the card folds away so what's below slides up (the next one, if any, takes its place).
   const fold = async (then) => { if (leaving) return; setLeaving(true); setChoosing(false); await collapse(card.current); then(); };
   const gName = dayName(program, guess);
@@ -368,22 +368,19 @@ function OutsideCard({ w, more, guess, program, ops }) {
       <p className="outside-ask">Not logged in GymBuddy. Count it as your {gName} day?</p>
       <button type="button" className="btn btn-day outside-count" onClick={() => fold(() => ops.count(w, guess))}>Count as {gName}</button>
       <div className="outside-quiet">
-        <button type="button" className="btn-quiet" onClick={() => setChoosing(true)} aria-haspopup="dialog">Different day</button>
+        <button ref={other} type="button" className="btn-quiet" onClick={() => setChoosing(true)} aria-haspopup="menu" aria-expanded={choosing}>Different day</button>
         <button type="button" className="btn-quiet" onClick={() => fold(() => ops.skip(w))}>Skip</button>
       </div>
-      {choosing && (
-        <Sheet title={`Count ${w.name} as`} sub="It moves your rotation on like a logged workout. Other counts it without using up a day." onClose={() => setChoosing(false)} labelledBy="outside-title">
-          <div className="list">
-            {[...activeDays(program), CUSTOM].map((d) => (
-              <button key={d} type="button" className="list-row" data-day={d} onClick={() => fold(() => ops.count(w, d))}>
-                <span className="dot" aria-hidden="true" />
-                <span className="name">{d === CUSTOM ? "Other" : dayName(program, d)}{d === guess ? " · up next" : ""}
-                  <span className="sub detail">{d === CUSTOM ? "Counts as a workout, doesn't use up a day" : program[d].detail}</span></span>
-              </button>
-            ))}
-          </div>
-        </Sheet>
-      )}
+      <PopMenu open={choosing} anchor={other} onClose={() => setChoosing(false)} label={`Count ${w.name} as`}
+        caption="It moves your rotation on like a logged workout. Other counts it without using up a day.">
+        {[...activeDays(program), CUSTOM].map((d) => (
+          <button key={d} type="button" role="menuitem" className="menu-item" data-day={d} onClick={() => fold(() => ops.count(w, d))}>
+            <span className="dot" aria-hidden="true" />
+            <span className="name">{d === CUSTOM ? "Other" : dayName(program, d)}{d === guess ? " · up next" : ""}
+              <span className="sub detail">{d === CUSTOM ? "Counts as a workout, doesn't use up a day" : program[d].detail}</span></span>
+          </button>
+        ))}
+      </PopMenu>
     </section>
   );
 }

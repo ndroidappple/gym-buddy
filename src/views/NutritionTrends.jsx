@@ -1,8 +1,8 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { href } from "../lib/router.js";
 import { shortDate, bodyweightSeries, iso, daysBetween, plural } from "../lib/util.js";
-import { EmptyState, useScrub, ChartTip, Read } from "../components/ui.jsx";
+import { EmptyState, useScrub, ChartTip, Read, PopMenu } from "../components/ui.jsx";
 import { alcoholTrend } from "../lib/wellness.js";
 import { dailyRows, summarize, weekRows, patterns, outcome, topFoods, periodRange, targetsBackfilled, wrongSide, targetsOn, KCAL_BAND, PROTEIN_HIT } from "../lib/nutritionTrends.js";
 
@@ -96,18 +96,28 @@ function Status({ tone, text }) {
   return <span className="sc-status">{tone ? <Read tone={tone}>{text}</Read> : <span className="sc-plain">{text}</span>}</span>;
 }
 
-/* The period: a chip on the date line. */
+/* The period: a chip on the date line that grows into a menu of the three ranges. */
 function Period({ data, days, pick }) {
+  const [open, setOpen] = useState(false);
+  const chip = useRef(null);
+  const label = (r) => `Last ${r.label}`;
   return (
     <div className="section-head sc-period">
       <h2 className="lbl">{data ? `${shortDate(data.from)} – ${shortDate(data.to)}` : "Period"}</h2>
-      <label className="range-pick">
-        <span className="sr-only">Period</span>
-        <select value={days} onChange={(e) => pick(+e.target.value)}>
-          {RANGES.map((r) => <option key={r.days} value={r.days}>Last {r.label}</option>)}
-        </select>
+      <button ref={chip} type="button" className="range-pick" onClick={() => setOpen(true)} aria-haspopup="menu" aria-expanded={open}
+        aria-label={`Period: ${label(RANGES.find((r) => r.days === days) || RANGES[0])}`}>
+        {label(RANGES.find((r) => r.days === days) || RANGES[0])}
         <ChevronDown size={16} strokeWidth={2.8} aria-hidden="true" />
-      </label>
+      </button>
+      <PopMenu open={open} anchor={chip} onClose={() => setOpen(false)} label="Period">
+        {RANGES.map((r) => (
+          <button key={r.days} type="button" role="menuitemradio" aria-checked={r.days === days} className="menu-item"
+            onClick={() => { setOpen(false); if (r.days !== days) pick(r.days); }}>
+            <span className="name">{label(r)}</span>
+            {r.days === days && <Check size={18} strokeWidth={2.6} aria-hidden="true" />}
+          </button>
+        ))}
+      </PopMenu>
     </div>
   );
 }
