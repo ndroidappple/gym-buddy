@@ -828,7 +828,7 @@ test("wellness: off by default; only the Settings switch turns it on", async ({ 
 
 test("substances: your own, added in Settings, logged from Today", async ({ page, backend }) => {
   await page.goto(new URL("#/settings", page.url()).href);
-  await page.getByRole("button", { name: /^Add your own/ }).click();
+  await page.getByRole("button", { name: /^Add your own/i }).click();
   const add = page.getByRole("dialog", { name: "Add your own" });
   await add.getByRole("textbox", { name: "Name" }).fill("nicotine");
   await add.getByRole("button", { name: "Track nicotine" }).click();
@@ -1407,14 +1407,14 @@ const knowsSeed = (() => {
   seed.tables.coach_memory = [{ user_id: "00000000-0000-4000-8000-0000000000e2", notes: ["Left knee hurts on deep lunges"], updated_at: "2026-11-01T15:00:00Z" }];
   return seed;
 })();
-test("settings: What GymBuddy knows lists chat notes and what it spotted in the log, and forgets one", async ({ page, backend }) => {
+test("settings: Coach Memory lists chat notes and what it spotted in the log, and forgets one", async ({ page, backend }) => {
   await page.goto(new URL("#/settings", page.url()).href);
-  const row = page.getByRole("button", { name: /^What GymBuddy knows/ });
+  const row = page.getByRole("button", { name: /^Coach Memory/ });
   await row.waitFor();
   check("the row counts both", await until(async () => /1 from your chats · 4 from your log/.test(await row.innerText())), await row.innerText());
   await row.click();
   const sheet = page.getByRole("dialog");
-  await sheet.getByRole("heading", { name: "What GymBuddy knows" }).waitFor();
+  await sheet.getByRole("heading", { name: "Coach Memory" }).waitFor();
   const text = await sheet.innerText();
   check("the chat note", text.includes("Left knee hurts on deep lunges"));
   check("the real schedule", /Usually trains Mon \(Push\), Wed \(Shoulders\), Fri \(Legs\) and Sat \(Pull\)/.test(text), text);

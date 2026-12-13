@@ -148,6 +148,15 @@ export default function App() {
     return () => { document.removeEventListener("visibilitychange", refresh); removeEventListener("focus", refresh); };
   }, [ready]);
 
+  /* A save that hasn't reached the account after a few seconds (gym wifi with one bar) is said, quietly:
+     it's safe on the phone either way. Quick saves never show anything. */
+  const [slowSync, setSlowSync] = useState(false);
+  useEffect(() => {
+    if (sync !== "pending" && food.status !== "pending") { setSlowSync(false); return; }
+    const t = setTimeout(() => setSlowSync(true), 3000);
+    return () => clearTimeout(t);
+  }, [sync, food.status]);
+
   /* Retry unsynced changes when the connection comes back, the app returns to the foreground, or every 30 s. */
   useEffect(() => {
     if (sync !== "offline") return;
@@ -192,6 +201,13 @@ export default function App() {
     return () => { document.removeEventListener("visibilitychange", tick); clearInterval(id); };
   }, []);
   const review = ready ? reviewState({ prefs, now: new Date(clock), sessions, food: foodLog }) : null;
+  /* The home screen icon carries a 1 while a week in review is waiting to be opened (the push sets it too,
+     before the app is opened), and nothing otherwise. */
+  const reviewWaiting = !!review?.glow;
+  useEffect(() => {
+    if (!ready || !("setAppBadge" in navigator)) return;
+    (reviewWaiting ? navigator.setAppBadge(1) : navigator.clearAppBadge()).catch(() => {});
+  }, [ready, reviewWaiting]);
   const latest = latestReview(rp, new Date(clock));
   /* The schedule lives on the account too, so the server writes the review at its time (and sends
      the notification) with the app closed. */
@@ -618,7 +634,7 @@ export default function App() {
     <div className="app">
       <ErrorBoundary resetKey={location.hash}>{view}</ErrorBoundary>
       {showTabs && <TabBar active={activeTab} onSelect={selectTab} nutrition={prefs.nutritionTab !== false} />}
-      <SyncNote show={sync === "offline" || food.status === "offline"} raised={showTabs} />
+      <SyncNote state={sync === "offline" || food.status === "offline" ? "offline" : slowSync ? "slow" : null} raised={showTabs} />
       <NamePrompt onName={setName} onSettled={onNameSettled} />
       {/* Meeting the week in review: once, on Today, after the welcome and a first workout or setup. */}
       {nameSettled && prefs.welcomed && !reviewPrefs(prefs).intro && route.name === "today" && (sessions.length > 0 || prefs.profile?.doneAt) && (

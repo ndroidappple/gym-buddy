@@ -4,7 +4,7 @@ import { Sheet } from "./ui.jsx";
 import Coach from "./Coach.jsx";
 import { COACHES, coachFor } from "../data/coaches.js";
 import { capRest } from "../data/program.js";
-import { liftSeries, bestSet, e1rm, fmtW, num, shortDate, trend, lifting, setChange, weightStep } from "../lib/util.js";
+import { liftSeries, bestSet, e1rm, fmtW, num, fmtMax, shortDate, trend, lifting, setChange, weightStep } from "../lib/util.js";
 
 const SHOWN = 6; // sessions in the set grid
 const MAX_COLS = 5;
@@ -63,7 +63,7 @@ export default function LiftHistory({ day, ex, sessions, today, docked, onAsk, o
         {past.length > 0 && (
           <div className="lh-stats">
             <div className="lh-stat"><span className="lbl">Best set</span><b>{fmtW(best.w)} × {best.r}</b><span className="s">{shortDate(bestDate)}</span></div>
-            <div className="lh-stat"><span className="lbl">Best est. max</span><b>{num(bestOrm)} lb</b>
+            <div className="lh-stat"><span className="lbl">Best est. max</span><b>{fmtMax(bestOrm)} lb</b>
               <span className="s">{pct == null ? `${series.length} session${series.length > 1 ? "s" : ""}`
                 : Math.abs(pct) < 0.5 ? "Steady lately"
                 : <><span className={pct > 0 ? "up" : "down"}>{pct > 0 ? "▲" : "▼"} {num(Math.abs(pct))}%</span> lately</>}</span></div>
@@ -160,7 +160,7 @@ function Chart({ series, today }) {
   const last = pts.length - 1;
   return (
     <div className="lh-chart">
-      <div className="lbl"><span>Est. max</span>{today != null && <span>Today so far: {num(today)}</span>}</div>
+      <div className="lbl"><span>Est. max</span>{today != null && <span>Today so far: {fmtMax(today)}</span>}</div>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Est. max over ${pts.length} sessions, ${num(pts[0]?.v ?? today)} to ${num(pts[last]?.v ?? today)}${today != null ? `; today so far ${num(today)}` : ""}`}>
         {ticks.map((t) => (
           <g key={t}>

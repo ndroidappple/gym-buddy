@@ -155,11 +155,13 @@ export default function Session({ day, existing, draft, preview, sessions, progr
     }
     if (prev) return prev.map((s) => ({ w: String(s.w), r: String(s.r), rir: s.rir != null ? String(s.rir) : "", done: true, saved: true, t: s.t, hr: s.hr, hrRest: s.hrRest }));
     const ref = lastFor(ex.n)?.sets[ex.n] || [];
-    // A weight the lifter took from their coach's walkthrough: every set starts there, reps start fresh.
-    if (ex.next?.w) return Array.from({ length: Math.max(1, ex.sets) }, () => ({ w: String(ex.next.w), r: "", rir: "", done: false, asked: { w: ex.next.w, r: ex.reps[0] } }));
-    // Earned a weight increase last time: every set starts at the new weight, reps start fresh.
+    // A weight the lifter took from their coach's walkthrough: every set starts there, at the bottom of the
+    // range (what the coach asks for after a jump), so hitting it is still one tap.
+    const floor = String(ex.reps[0]);
+    if (ex.next?.w) return Array.from({ length: Math.max(1, ex.sets) }, () => ({ w: String(ex.next.w), r: floor, rir: "", done: false, asked: { w: ex.next.w, r: ex.reps[0] } }));
+    // Earned a weight increase last time: every set starts at the new weight, at the bottom of the range.
     const bump = easy ? null : readyToIncrease(ex, ref);
-    if (bump) return Array.from({ length: ex.sets }, () => ({ w: String(bump.to), r: "", rir: "", done: false, asked: { w: bump.to, r: ex.reps[0] } }));
+    if (bump) return Array.from({ length: ex.sets }, () => ({ w: String(bump.to), r: floor, rir: "", done: false, asked: { w: bump.to, r: ex.reps[0] } }));
     const count = Math.max(ex.sets, ref.length);
     const lastW = ref.length ? String(ref[ref.length - 1].w) : "";
     // Last time's numbers, with the goal (see nextGoal) filled into its set: logging as-is makes progress.
@@ -925,7 +927,7 @@ function CardioSet({ i, ex, row, last, canRemove, onEdit, onLog, onRemove }) {
         <Stepper id={`mi-${i}`} label="Distance" unit="miles" value={row.mi} mode="decimal" placeholder="optional"
           onChange={(v) => onEdit({ mi: v })} onDec={() => bump("mi", -0.1, 1)} onInc={() => bump("mi", 0.1, 1)} step="a tenth of a mile" />
       </div>
-      <button className="btn btn-day" onClick={onLog} disabled={!hasVal(row.min)}>{hasVal(row.min) ? "Log cardio" : "Enter minutes"}</button>
+      <button className="btn btn-day" onClick={() => (hasVal(row.min) ? onLog() : document.getElementById(`min-${i}`)?.focus())}>Log cardio</button>
     </div>
   );
 }
@@ -947,6 +949,11 @@ function ActiveSet({ i, ex, showRir, row, last, canRemove, onEdit, onLog, onRemo
     onEdit({ [field]: String(next) });
   };
   const ready = hasVal(row.w) && hasVal(row.r);
+  // The button always says what it does. With a number missing (a lift with no history), a tap goes to it.
+  const log = (e) => {
+    if (!ready) { document.getElementById(hasVal(row.w) ? `r-${i}` : `w-${i}`)?.focus(); return; }
+    if (e.detail === 0) logFromKeys(); else onLog();
+  };
   return (
     <div className="active-set">
       <div className="set-head">
@@ -972,7 +979,7 @@ function ActiveSet({ i, ex, showRir, row, last, canRemove, onEdit, onLog, onRemo
           ))}
         </div>
       )}
-      <button ref={logBtn} className="btn btn-day" onClick={(e) => (e.detail === 0 ? logFromKeys() : onLog())} disabled={!ready}>{ready ? "Log set" : "Enter weight and reps"}</button>
+      <button ref={logBtn} className="btn btn-day" onClick={log}>Log set</button>
     </div>
   );
 }

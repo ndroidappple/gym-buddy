@@ -7,7 +7,7 @@ import { WINDOW_DAYS } from "../lib/food.js";
 import { allDays, CUSTOM, dayName } from "../data/program.js";
 import { href } from "../lib/router.js";
 import { outsideStats, effortWord } from "../lib/outside.js";
-import { fmtSet, bestSet, byDateDesc, longDate, shortDate, weekDates, compact, sessionVolume, sessionSetCount, plural, priorSessions, allTimeBest, bestE1rm, e1rm, num, today, iso, daysBetween } from "../lib/util.js";
+import { fmtSet, bestSet, byDateDesc, longDate, shortDate, weekDates, compact, sessionVolume, sessionSetCount, plural, priorSessions, allTimeBest, bestE1rm, e1rm, num, fmtMax, today, iso, daysBetween } from "../lib/util.js";
 
 /** Progress → Workouts: every logged workout as a list or a month calendar, filterable by day.
     The list/calendar switch lives in the Progress header (`calendar`). */
@@ -328,7 +328,7 @@ function HistCard({ s, program, prs, heart, defaultOpen = false, inDay = false }
             <a key={name} className={"hist-line" + (pr ? " is-pr" : "")} href={href("lift", name)} style={{ color: "inherit", textDecoration: "none" }}>
               <span className="name">
                 {pr && <span className="stamp pr-stamp">PR</span>}{name}
-                {pr && <span className="pr-note">New best est. max {num(pr.now)} lb · was {num(pr.was)}</span>}
+                {pr && <span className="pr-note">New best est. max {fmtMax(pr.now)} lb · was {fmtMax(pr.was)}</span>}
               </span>
               <span className="sets">
                 {all ? sets.map((x, i) => (

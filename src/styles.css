@@ -635,6 +635,12 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
 .summary-head { display: flex; flex-direction: column; gap: 14px; }
 .summary-meta { display: flex; align-items: center; gap: 8px; }
 .summary-title, .summary-title.past { flex: 1; min-width: 0; font-weight: 800; font-size: 28px; line-height: 1.1; letter-spacing: -0.02em; }
+/* MetalSwap (Summary.jsx): the plain headline or PR stamp holds the space until the metal one is painting
+   over it, then it's kept for screen readers only and the metal takes its place. */
+.metal-swap { position: relative; display: inline-flex; vertical-align: middle; max-width: 100%; }
+.metal-layer { position: absolute; top: 0; left: 0; }
+.metal-swap.lit .metal-layer { position: static; }
+.metal-swap.lit .metal-plain { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .summary-sub { display: flex; align-items: center; gap: 8px; margin: -6px 0 0 4px; font-size: 15px; font-weight: 700; color: var(--mute); }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .stat { padding: 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; border-radius: 22px; }
@@ -1056,6 +1062,15 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
 :is(.glass-btn, .glass-group button) { transition: transform var(--pop-ms) var(--pop), opacity 150ms ease; }
 :is(.glass-btn, .glass-group button):active { transform: scale(0.88); transition-duration: 70ms; }
 .glass-group button:disabled { opacity: 0.32; }
+/* Coach chat's Chats and New say what they are; Close (×) stays a bare icon. Under 360px the words drop
+   (aria-labels stay), as there's no room beside the coach. */
+.glass-btn.labeled { width: auto; display: flex; align-items: center; gap: 6px; padding: 0 14px 0 11px; font-size: 15px; font-weight: 700; }
+.glass-group button.labeled { width: auto; display: flex; align-items: center; gap: 5px; padding: 0 8px 0 11px; border-radius: 999px; font-size: 15px; font-weight: 700; }
+@media (max-width: 359px) {
+  .glass-label { display: none; }
+  .glass-btn.labeled { width: var(--tap); padding: 0; justify-content: center; }
+  .glass-group button.labeled { width: 42px; padding: 0; justify-content: center; }
+}
 .convo-who { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 /* The circle is a backdrop, not a frame: the coach is drawn whole and a little bigger than it, so the body
    fills the circle and the fists and hat break past its edge instead of being cut off. */
@@ -1622,21 +1637,15 @@ a.hist-open:active { opacity: 0.6; }
 /* Today, after a short or under-recovered night: one quiet line under the hero. */
 .night-note { display: flex; gap: 8px; align-items: flex-start; margin: 2px 4px 0; font-size: 13.5px; font-weight: 500; line-height: 1.4; color: var(--mute); }
 .night-note svg { flex: none; margin-top: 2px; }
-/* The summary's "Review this session": a small chip in the bubble with the Week in review's light circling
-   its rim and a soft halo, until the walkthrough's been done once; then plain text. The gradient is on the
-   layers that animate --rv-spin (see .review-chip.glow). Reduced motion (global rule) holds it still. */
+/* The summary's "Review this session": a small outlined chip in the bubble until the walkthrough's been
+   done once; then plain text. No rainbow rim: that light is kept for Week in review while it's new, so it
+   still means "new". */
 .bubble-cta { position: relative; isolation: isolate; display: flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; height: 32px; margin-top: 8px; padding: 0 8px 0 10px;
   border-radius: 12px; background: var(--surface); color: var(--ink); font-weight: 800; white-space: nowrap; }
 .bubble-cta > svg:first-child { color: var(--pr-ink); }
-.bubble-cta::before, .bubble-cta::after { content: ""; position: absolute; inset: -2px; border-radius: 14px; pointer-events: none;
-  background: conic-gradient(from var(--rv-spin), #5BD68A, #6FA8FF, #B9A6FF, #FF6F91, #FF9A4D, #FFC93D, #5BD68A); animation: rv-spin 5s linear infinite; }
-.bubble-cta::before { z-index: 1; padding: 2px;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; }
-.bubble-cta::after { z-index: -1; filter: blur(8px); opacity: .45; animation: rv-spin 5s linear infinite, rv-halo 3.2s ease-in-out infinite; }
-:root:not([data-theme="dark"]) .bubble-cta::after { opacity: .32; }
+.bubble-cta { border: 2px solid var(--day, var(--rule)); }
 .bubble-cta.done { height: auto; margin-top: 6px; padding: 0; background: none; gap: 2px; }
-.bubble-cta.done::before, .bubble-cta.done::after { display: none; }
+.bubble-cta.done { border: 0; }
 
 /* The coach's walkthrough of a workout (Walkthrough.jsx): a card pinned to the bottom, one point at a
    time, and the part of the recap it's about outlined in the day's color. Nothing dimmed or blocked. */

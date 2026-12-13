@@ -374,8 +374,10 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
     <>
       <div className="convo-side">
         {headChat && (
-          <button type="button" className="glass-btn" onClick={() => setPast(!past)} aria-pressed={past} aria-label={past ? "Back to the chat" : "Past chats"}>
-            {past ? <ChevronLeft size={22} strokeWidth={2.4} /> : <History size={20} strokeWidth={2.2} />}
+          // Labeled: a clock alone could be past chats, reminders or a timer.
+          <button type="button" className="glass-btn labeled" onClick={() => setPast(!past)} aria-pressed={past} aria-label={past ? "Back to the chat" : "Past chats"}>
+            {past ? <ChevronLeft size={20} strokeWidth={2.4} aria-hidden="true" /> : <History size={18} strokeWidth={2.2} aria-hidden="true" />}
+            <span className="glass-label">{past ? "Chat" : "Chats"}</span>
           </button>
         )}
       </div>
@@ -386,7 +388,7 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
       <div className="convo-side end">
         <div className="glass-group">
           {headChat && (
-            <button type="button" onClick={startChat} disabled={busy || (!past && empty)} aria-label="New chat"><SquarePen size={19} strokeWidth={2.2} /></button>
+            <button type="button" className="labeled" onClick={startChat} disabled={busy || (!past && empty)} aria-label="New chat"><SquarePen size={17} strokeWidth={2.2} aria-hidden="true" /><span className="glass-label">New</span></button>
           )}
           <button type="button" onClick={onClose} aria-label="Close"><X size={21} strokeWidth={2.2} /></button>
         </div>
