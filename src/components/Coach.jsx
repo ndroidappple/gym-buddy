@@ -133,21 +133,18 @@ const FORE = `M${-HE} 0 C${-HE - SW} ${F * 0.3} ${-HW - SW * 0.25} ${F * 0.72} $
 const FW = 12 + 2.4 * BULK, FH = 11 + 1.4 * BULK;
 
 /* A shape in shade, then again in the lit color nudged up-left and clipped to itself. */
-function Lit({ id, color, shade, vol, ...shape }) {
+function Lit({ id, color, shade, ...shape }) {
   const El = shape.d ? "path" : "rect";
   return (
     <>
       <defs><clipPath id={id}><El {...shape} /></clipPath></defs>
       <El {...shape} fill={shade} />
       <g clipPath={`url(#${id})`}><El {...shape} fill={color} transform="translate(-1.3 -1.6)" /></g>
-      {/* Toy look: a round light-to-shadow pass over the part, so it reads as a solid tube instead of a cutout. */}
-      {vol && <El {...shape} fill={vol} />}
     </>
   );
 }
 
-function Arm({ uid, side, pose, id, body, color, shade, toy }) {
-  const vol = toy ? `url(#${uid}vol)` : null;
+function Arm({ uid, side, pose, id, body, color, shade }) {
   const [ax, ay] = ANCHOR[body] || ANCHOR.square;
   const [shoulder, elbow] = POSE[pose] || POSE.down;
   const kit = KIT[id] || {};
@@ -158,14 +155,14 @@ function Arm({ uid, side, pose, id, body, color, shade, toy }) {
       {/* Pivots are written into the transform (not transform-origin) so they stay right inside the rotated shoulder. */}
       <g className="cz-joint" style={{ transform: `translate(${ax}px, ${ay}px) rotate(${shoulder}deg)` }}>
         <g className="cz-joint" style={{ transform: `translate(0px, ${U}px) rotate(${elbow}deg)` }}>
-          <Lit id={`${k}f`} d={FORE} color={color} shade={shade} vol={vol} />
+          <Lit id={`${k}f`} d={FORE} color={color} shade={shade} />
           <rect {...cuff} y={F - 4.2} height="4.4" rx="1.4" fill={kit.band} />
           {kit.stripe && <rect {...cuff} y={F - 3.2} height="0.9" fill={kit.stripe} />}
           {kit.stripe2 && <rect {...cuff} y={F - 1.6} height="0.9" fill={kit.stripe2} />}
-          <Lit id={`${k}h`} x={-FW / 2} y={F - 1} width={FW} height={FH} rx={kit.block ? 2.4 : FH / 2.3} color={color} shade={shade} vol={vol} />
+          <Lit id={`${k}h`} x={-FW / 2} y={F - 1} width={FW} height={FH} rx={kit.block ? 2.4 : FH / 2.3} color={color} shade={shade} />
           <path d={`M${-FW / 2 + 2.6} ${F + FH * 0.42} Q-1 ${F + FH * 0.62} ${FW / 2 - 3.4} ${F + FH * 0.4}`} stroke={shade} strokeWidth="1.4" fill="none" strokeLinecap="round" />
         </g>
-        <Lit id={`${k}u`} d={UPPER} color={color} shade={shade} vol={vol} />
+        <Lit id={`${k}u`} d={UPPER} color={color} shade={shade} />
         {/* Where the arm meets the body it sits in the body's shadow. */}
         <path d={UPPER} fill={`url(#${uid}ao)`} />
       </g>
@@ -176,19 +173,16 @@ function Arm({ uid, side, pose, id, body, color, shade, toy }) {
 /* Legs: two short ones behind the body, in chunky sneakers, white with a stripe in the coach's kit color.
    Built like the arms, a step darker than the body. Shoes are drawn in a frame at the foot, toes out. */
 const LEG_X = [37, 63], LEG_TOP = 76, LEG_W = 16, FOOT_Y = 110, SHOE = 1.35;
-function Legs({ uid, id, color, shade, toy }) {
-  const vol = toy ? `url(#${uid}vol)` : null;
+function Legs({ uid, id, color, shade }) {
   const kit = KIT[id] || {};
   const stripe = kit.band === "#F4F1EA" ? kit.stripe : kit.band; // Brick's band is near-white: his red stripe shows instead
   return LEG_X.map((x, i) => {
     const f = i ? 1 : -1;
     return (
       <g key={i}>
-        <Lit id={`${uid}g${i}`} x={x - LEG_W / 2} y={LEG_TOP} width={LEG_W} height={FOOT_Y - LEG_TOP} rx={LEG_W / 2} color={color} shade={shade} vol={vol} />
-        {/* Toy look: the body casts its shadow down onto the top of the legs. */}
-        {toy && <rect x={x - LEG_W / 2} y={LEG_TOP} width={LEG_W} height="22" fill={`url(#${uid}ao)`} />}
+        <Lit id={`${uid}g${i}`} x={x - LEG_W / 2} y={LEG_TOP} width={LEG_W} height={FOOT_Y - LEG_TOP} rx={LEG_W / 2} color={color} shade={shade} />
         <g transform={`translate(${x + f * 3} ${FOOT_Y}) scale(${SHOE})`}>
-          <Lit id={`${uid}s${i}`} d={`M${-9 * f} 0 C${-9 * f} -7 ${3 * f} -8 ${5 * f} -3 C${11 * f} -2 ${13 * f} 1 ${12 * f} 4 L${-9 * f} 4 Z`} color="#F7F4EE" shade="#CFC9BF" vol={vol} />
+          <Lit id={`${uid}s${i}`} d={`M${-9 * f} 0 C${-9 * f} -7 ${3 * f} -8 ${5 * f} -3 C${11 * f} -2 ${13 * f} 1 ${12 * f} 4 L${-9 * f} 4 Z`} color="#F7F4EE" shade="#CFC9BF" />
           <path d={`M${-9 * f} 3 H${12 * f}`} stroke={INK} strokeWidth="3" strokeLinecap="round" />
           <path d={`M${-3 * f} -4.5 L${3 * f} 1`} stroke={stripe} strokeWidth="2.2" strokeLinecap="round" />
         </g>
@@ -348,8 +342,7 @@ if (typeof window !== "undefined") {
 const BADGE_CENTER = { tank: [48.4, 52.8], wings: [50, 59.3], boulder: [50, 54], piston: [50, 51], brick: [50, 58.3], dash: [50, 60.1] };
 const BADGE_SPAN = 112;
 
-export default function Coach({ id = "tank", mood = "idle", size = 64, still = false, decorative = false, badge = false, look = "flat", className = "" }) {
-  const toy = look === "toy";
+export default function Coach({ id = "tank", mood = "idle", size = 64, still = false, decorative = false, badge = false, className = "" }) {
   const c = COACHES[id] || COACHES.tank;
   const [bx, by] = BADGE_CENTER[id] || BADGE_CENTER.tank;
   // Legs when the coach is a character; a badge (a round crop) and a tiny inline icon leave them off, where
@@ -400,27 +393,6 @@ export default function Coach({ id = "tank", mood = "idle", size = 64, still = f
       <defs>
         <linearGradient id={`${uid}ao`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={INK} stopOpacity=".32" /><stop offset=".45" stopColor={INK} stopOpacity="0" /></linearGradient>
         <clipPath id={`${uid}c`}><Shape type={c.body} stroke="none" /></clipPath>
-        {toy && (
-          <>
-            {/* Light from the top-left: a hot spot, the true color, then the body turning away into its own deep shade. */}
-            <radialGradient id={`${uid}body`} gradientUnits="userSpaceOnUse" cx="34" cy="28" r="78">
-              <stop offset="0" stopColor="#fff" stopOpacity=".42" />
-              <stop offset=".26" stopColor="#fff" stopOpacity="0" />
-              <stop offset=".46" stopColor={tone(c.color, -0.55)} stopOpacity="0" />
-              <stop offset="1" stopColor={tone(c.color, -0.55)} stopOpacity=".95" />
-            </radialGradient>
-            {/* The same idea per part (arms, legs, shoes), in each part's own box, so it holds up when an arm rotates. */}
-            <radialGradient id={`${uid}vol`} cx=".38" cy=".32" r=".8">
-              <stop offset="0" stopColor="#fff" stopOpacity=".4" />
-              <stop offset=".3" stopColor="#fff" stopOpacity="0" />
-              <stop offset=".55" stopColor={INK} stopOpacity="0" />
-              <stop offset="1" stopColor={INK} stopOpacity=".45" />
-            </radialGradient>
-            <radialGradient id={`${uid}spec`}><stop offset="0" stopColor="#fff" stopOpacity=".85" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></radialGradient>
-            <radialGradient id={`${uid}floor`}><stop offset="0" stopColor={INK} stopOpacity=".34" /><stop offset=".6" stopColor={INK} stopOpacity=".12" /><stop offset="1" stopColor={INK} stopOpacity="0" /></radialGradient>
-            <linearGradient id={`${uid}socket`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#CFC9D6" /><stop offset=".42" stopColor="#fff" /></linearGradient>
-          </>
-        )}
         {eyeX.map((x, i) => <clipPath key={i} id={`${uid}e${i}`}><ellipse cx={x} cy="54" rx="8.8" ry="9.8" /></clipPath>)}
       </defs>
 
@@ -435,35 +407,24 @@ export default function Coach({ id = "tank", mood = "idle", size = 64, still = f
         <g className="coach-whoosh" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round"><path d="M-6 26 L2 32" /><path d="M-9 40 L0 41" /><path d="M106 26 L98 32" /><path d="M109 40 L100 41" /></g>
       )}
 
-      {toy
-        ? <ellipse className="cz-ground" cx="50" cy={legs ? 117 : 101} rx={legs ? 36 : 34} ry="6" fill={`url(#${uid}floor)`} />
-        : <ellipse className="cz-ground" cx="50" cy={legs ? 117 : 101} rx={legs ? 32 : 30} ry="4.5" fill={INK} opacity=".13" />}
+      <ellipse className="cz-ground" cx="50" cy={legs ? 117 : 101} rx={legs ? 32 : 30} ry="4.5" fill={INK} opacity=".13" />
 
       <g className={`coach-body coach-${f.anim}${ONCE.has(f.anim) ? " coach-once" : ""}`}>
 
         {/* Flat shading: the body in its shadow color, then the lit body nudged up-left and clipped to the outline,
             leaving a crescent of shade along the bottom-right; a soft highlight sits top-left. */}
         {/* Arms go first so the body covers the shoulders. They're a step darker than the body: further back. */}
-        {legs && <Legs uid={uid} id={id} toy={toy} color={tone(c.color, -0.1)} shade={tone(c.color, -0.3)} />}
-        <Arm uid={uid} side={-1} pose={f.arms} id={id} body={c.body} toy={toy} color={tone(c.color, -0.1)} shade={tone(c.color, -0.3)} />
-        <Arm uid={uid} side={1} pose={f.arms} id={id} body={c.body} toy={toy} color={tone(c.color, -0.1)} shade={tone(c.color, -0.3)} />
+        {legs && <Legs uid={uid} id={id} color={tone(c.color, -0.1)} shade={tone(c.color, -0.3)} />}
+        <Arm uid={uid} side={-1} pose={f.arms} id={id} body={c.body} color={tone(c.color, -0.1)} shade={tone(c.color, -0.3)} />
+        <Arm uid={uid} side={1} pose={f.arms} id={id} body={c.body} color={tone(c.color, -0.1)} shade={tone(c.color, -0.3)} />
         <Shape type={c.body} fill={shade} stroke={shade} />
         <g clipPath={`url(#${uid}c)`}>
-          {/* Toy look: a sliver of bounce light along the shadow edge (light off the floor), the rim that makes it pop. */}
-          {toy && <Shape type={c.body} fill={tone(c.color, 0.3)} stroke={tone(c.color, 0.3)} />}
-          <Shape type={c.body} fill={c.color} stroke={c.color} transform={toy ? "translate(-2.2 -2.8)" : "translate(-4 -5)"} />
-          {!toy && <ellipse cx="30" cy="27" rx="11" ry="6" fill="#fff" opacity=".28" transform="rotate(-30 30 27)" />}
+          <Shape type={c.body} fill={c.color} stroke={c.color} transform="translate(-4 -5)" />
+          <ellipse cx="30" cy="27" rx="11" ry="6" fill="#fff" opacity=".28" transform="rotate(-30 30 27)" />
           {c.body === "rock" && <Facets shade={shade} />}
         </g>
 
         <Gear coach={c} />
-        {/* Toy look: one lighting pass over the body and its headgear together, so the band wraps the head, then a soft gloss. */}
-        {toy && (
-          <g clipPath={`url(#${uid}c)`}>
-            <rect x="-10" y="-10" width="120" height="120" fill={`url(#${uid}body)`} />
-            <ellipse cx="31" cy="30" rx="13" ry="7.5" fill={`url(#${uid}spec)`} transform="rotate(-35 31 30)" />
-          </g>
-        )}
 
         {f.blush && <g fill="#FF7A8A" opacity=".45"><ellipse cx="31" cy="62" rx="5" ry="3" /><ellipse cx="69" cy="62" rx="5" ry="3" /></g>}
 
@@ -471,12 +432,10 @@ export default function Coach({ id = "tank", mood = "idle", size = 64, still = f
         <g className="cz-fade" style={{ opacity: f.eyes === "open" ? 1 : 0 }}>
           {eyeX.map((x, i) => (
             <g key={x} clipPath={`url(#${uid}e${i})`}>
-              <ellipse cx={x} cy="54" rx="8.8" ry="9.8" fill={toy ? `url(#${uid}socket)` : "#fff"} />
+              <ellipse cx={x} cy="54" rx="8.8" ry="9.8" fill="#fff" />
               <g className={still || f.fixed ? undefined : "coach-look"} style={{ transform: lookDown }}>
                 <g ref={(el) => { pupils.current[i] = el; }} className="cz-aim">
                   <circle cx={x + 1} cy="55" r={f.big ? 6 : f.pupil || 5.2} fill={INK} className="cz-pupil" />
-                  {/* Toy look: a catchlight, so the eye reads as glossy and wet instead of a flat dot. */}
-                  {toy && <><circle cx={x - 0.9} cy="52.6" r="1.9" fill="#fff" /><circle cx={x + 2.8} cy="57.4" r=".85" fill="#fff" opacity=".8" /></>}
                 </g>
               </g>
               <g className="coach-blink-lid">
