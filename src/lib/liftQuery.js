@@ -12,7 +12,7 @@ const EQUIP = [
   ["machine", /machine|hack|leg press|leg curl|leg extension|pec dec|smith|abduction|adduction|calf raise \(seated\)|seated calf|chest press|lateral raise \(machine\)/i],
   ["cable", /cable|pulldown|pushdown|crossover|face pull|straight-arm|y-raise|rope/i],
   ["barbell", /barbell|bench press|back squat|front squat|deadlift|good morning|ez-bar|t-bar|close-grip|overhead press|hip thrust|shrugs/i],
-  ["dumbbell", /\bdb\b|dumbbell|goblet|arnold|concentration|lateral raise \(db\)|front raise|hammer|single-arm db|step-up|walking lunge/i],
+  ["dumbbell", /\bdb\b|dumbbell|goblet|arnold|concentration|lateral raise \(db\)|front raise|(?<!rope )hammer|single-arm db|step-up|walking lunge/i],
   ["bodyweight", /push-?up|pull-?up|chin-?up|dips|nordic|plank|crunch|sit-?up|leg raise/i],
 ];
 const BENCH = /bench|incline|decline|preacher|chest-supported|arnold|seated db|skull|concentration|hip thrust|single-arm db row/i;

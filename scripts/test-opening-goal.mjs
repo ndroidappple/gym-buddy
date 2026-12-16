@@ -38,5 +38,34 @@ for (const [name, o] of [["fresh", fresh], ["plain", plain], ["easy", easy],
   eq(`${name}: goal agrees`, [o.goal?.w, o.goal?.set > 1 ? o.r : o.goal?.r], [o.w, o.r]);
 }
 
+/* Set 1 never opens under last session's first work set. Nick's Pull day, 2026-12-15. */
+const straight = { n: "Straight-Arm Pulldown", sets: 3, reps: [12, 15] };
+// 70 × 16 last time is past the top of 12-15: set 1 used to be capped to 70 × 15.
+const sa = openingAdvice({ ex: straight, history: [S([70, 16], [70, 12], [70, 10], [65, 12])], firstLift: true, fatigue: { k: 0, now: 0, past: [8] } });
+eq("over the top last time: set 1 repeats it", [sa.w, sa.r], [70, 16]);
+eq("over the top: goal stays on set 2", sa.goal, { w: 70, r: 13, sets: 1, set: 2 });
+
+const row = { n: "Seated Cable Row (Close Grip)", sets: 3, reps: [8, 12] };
+const rowHist = [S([115, 10], [115, 8], [115, 9], [115, 8]), S([115, 13], [115, 10], [115, 11], [115, 9]), S([115, 8], [105, 10], [105, 11], [105, 9])];
+// Today after 8 back sets. The session at the same point (3rd back, 115 × 8) would ask 115 × 9, and
+// scaling last week's goal for fatigue would ask 115 × 8. Both are under last week's 115 × 10.
+const rw = openingAdvice({ ex: row, history: rowHist, firstLift: false, fatigue: { k: 0.0206, now: 8, past: [4, 4, 8] } });
+eq("later than last time: set 1 holds last week's first set", [rw.w, rw.r], [115, 10]);
+eq("later: goal agrees", rw.goal, { w: 115, r: 10, sets: 1 });
+eq("later: line says match, not 'same effort'", rw.line.endsWith("matching 115 × 10 is a win."), true);
+
+// A short night still matches, but never under last week's first set.
+const pd = { n: "Lat Pulldown (Wide Grip)", sets: 4, reps: [8, 12] };
+const ez = openingAdvice({ ex: pd, history: [S([130, 9], [120, 14], [120, 10])], firstLift: false, easy: "Short night." });
+eq("easy: match at least last week's set 1", [ez.w, ez.r], [130, 9]);
+
+// A first set under the bottom of the range last time sets no floor: 130 × 6 isn't worth repeating.
+const low = openingAdvice({ ex: pd, history: [S([130, 6], [120, 10], [120, 9])], firstLift: false });
+eq("under-range first set: no floor", [low.w, low.r], [120, 11]);
+
+// A long layoff still eases back in under last time.
+const lay = openingAdvice({ ex: pd, history: [S([130, 9], [130, 8])], firstLift: false, daysSince: 50 });
+eq("long layoff: lighter is fine", lay.w < 130, true);
+
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log("opening goal: all checks passed");

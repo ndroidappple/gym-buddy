@@ -231,6 +231,8 @@ const BASE_LIBRARY = [
   { n: "Preacher Curl", g: "Arms", sets: 3, reps: [10,12], rest: 60 },
   { n: "Cable Curl", g: "Arms", sets: 3, reps: [10,15], rest: 60 },
   { n: "Concentration Curl", g: "Arms", sets: 3, reps: [10,12], rest: 60 },
+  { n: "Hammer Curl", g: "Arms", sets: 3, reps: [10,12], rest: 60 },
+  { n: "Rope Hammer Curl", g: "Arms", sets: 3, reps: [10,15], rest: 60 },
   { n: "Reverse Curl", g: "Arms", sets: 3, reps: [12,15], rest: 60 },
   { n: "Close-Grip Bench Press", g: "Arms", sets: 3, reps: [8,10], rest: 90 },
   { n: "Tricep Pushdown (Bar)", g: "Arms", sets: 3, reps: [10,15], rest: 60 },
