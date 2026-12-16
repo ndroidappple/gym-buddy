@@ -88,7 +88,20 @@ export function openingAdvice({ ex, history, firstLift, daysSince = null, fatigu
   const now = fatigue?.now ?? 0;
   const past = fatigue?.past || [];
   const alike = fatigue ? past.slice(0, 6).findIndex((l) => Math.abs(l - now) <= 3) : 0;
-  const idx = alike > 0 && history[alike]?.length ? alike : 0;
+  // Set 1 never starts under last session's first work set (a set in the rep range): not to match an
+  // older session, not to scale for fatigue, not to cap reps at the top of the range. A layoff, or a
+  // weight from the walkthrough, is the exception.
+  const lastFirst = workSets(history[0])[0];
+  const floor = lastFirst && +lastFirst.r >= ex.reps[0] ? { w: +lastFirst.w, r: +lastFirst.r } : null;
+  const below = (x) => !!floor && (!x || x.w < floor.w || (x.w === floor.w && x.r < floor.r));
+  const firstOf = (work, goal) => (goal?.set > 1 ? { w: goal.w, r: Math.min(+work[0].r, ex.reps[1]) } : goal);
+  const planFrom = (sets) => {
+    const work = workSets(sets);
+    const bump = readyToIncrease(ex, work);
+    return bump ? { w: bump.to, r: ex.reps[0] } : firstOf(work, nextGoal(ex, work));
+  };
+  // The older session done at the same point is the fair comparison, unless it sets the bar under last time.
+  const idx = alike > 0 && history[alike]?.length && !below(planFrom(history[alike])) ? alike : 0;
   const last = history[idx];
   const work = workSets(last);
   const step = weightStep(ex.n);
@@ -106,7 +119,8 @@ export function openingAdvice({ ex, history, firstLift, daysSince = null, fatigu
   }
   // A short or under-recovered night (`easy` says which): match last time's best, PRs on a better day.
   if (easy) {
-    const best = work.reduce((b, x) => (!b || e1rm(x.w, x.r) > e1rm(b.w, b.r) ? x : b), null);
+    const top = work.reduce((b, x) => (!b || e1rm(x.w, x.r) > e1rm(b.w, b.r) ? x : b), null);
+    const best = top && below({ w: +top.w, r: +top.r }) ? floor : top;
     if (best) return { w: best.w, r: best.r, goal: { w: best.w, r: best.r, sets: 1, match: true }, line: `Last time ${listSets(work)}. ${easy} Match ${fmtW(best.w)} × ${best.r} today and save the PR for a better night.` };
   }
   const bump = readyToIncrease(ex, work);
@@ -114,7 +128,7 @@ export function openingAdvice({ ex, history, firstLift, daysSince = null, fatigu
   if (!goal) return null;
   // A goal on a later set (the one that fell short last time): set 1 repeats last time's first set.
   const later = goal.set > 1 ? goal.set : 0;
-  const first = later ? { w: goal.w, r: Math.min(+work[0].r, ex.reps[1]) } : goal;
+  const first = below(firstOf(work, goal)) && floor.w === goal.w ? floor : firstOf(work, goal);
   const where = later ? ` on set ${later}` : goal.sets > 1 ? ` on ${goal.sets} sets` : "";
   const badge = { w: goal.w, r: goal.r, sets: goal.sets || 1, ...(later ? { set: later } : {}) };
   const note = loadNote(now, ex.n, fatigue?.nowSets);
@@ -126,10 +140,13 @@ export function openingAdvice({ ex, history, firstLift, daysSince = null, fatigu
   const then = past[0] ?? 0;
   if (fatigue && Math.abs(now - then) >= 3 && goal.w > 0 && !bump && !later) {
     // Done at a different point than last time: scale the goal to the same effort.
-    const adj = Math.max(ex.reps[0], Math.min(ex.reps[1], Math.floor(30 * ((e1rm(goal.w, goal.r) * freshness(now, k)) / freshness(then, k) / goal.w - 1) + 1e-9)));
+    const scaled = Math.max(ex.reps[0], Math.min(ex.reps[1], Math.floor(30 * ((e1rm(goal.w, goal.r) * freshness(now, k)) / freshness(then, k) / goal.w - 1) + 1e-9)));
+    const held = below({ w: goal.w, r: scaled }) && floor.w === goal.w; // scaled under last time's first set
+    const adj = held ? floor.r : scaled;
     if (adj !== goal.r) {
       const when = now > then ? `${note} today` : "fresher today";
-      return { w: goal.w, r: adj, goal: { w: goal.w, r: adj, sets: 1 }, line: `Last time ${listSets(work)}${then >= 3 ? ` (${loadNote(then, ex.n, fatigue.pastSets?.[0])})` : " (done fresh)"}. ${when[0].toUpperCase()}${when.slice(1)}, ${fmtW(goal.w)} × ${adj} is the same effort as beating it.` };
+      const call = held ? `matching ${fmtW(goal.w)} × ${adj} is a win` : `${fmtW(goal.w)} × ${adj} is the same effort as beating it`;
+      return { w: goal.w, r: adj, goal: { w: goal.w, r: adj, sets: 1 }, line: `Last time ${listSets(work)}${then >= 3 ? ` (${loadNote(then, ex.n, fatigue.pastSets?.[0])})` : " (done fresh)"}. ${when[0].toUpperCase()}${when.slice(1)}, ${call}.` };
     }
   }
   const aim = bump
