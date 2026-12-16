@@ -57,6 +57,7 @@ export const CUES = {
   "Cable Curl": "Feel constant tension in your biceps from bottom to top.",
   "Concentration Curl": "Curl slowly and feel your biceps peak at the top.",
   "Reverse Curl": "Palms down and feel your forearms and brachialis lift the bar.",
+  "Rope Hammer Curl": "Thumbs up on the rope and feel the outside of your forearm and upper arm work.",
   "Close-Grip Bench Press": "Keep elbows tucked and feel your triceps lock the bar out.",
   "Tricep Pushdown (Bar)": "Pin your elbows and feel your triceps squeeze at the bottom.",
   "Single-Arm Cable Extension": "Keep your elbow fixed and feel one tricep do all the work.",
