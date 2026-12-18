@@ -63,6 +63,21 @@ eq("easy: match at least last week's set 1", [ez.w, ez.r], [130, 9]);
 const low = openingAdvice({ ex: pd, history: [S([130, 6], [120, 10], [120, 9])], firstLift: false });
 eq("under-range first set: no floor", [low.w, low.r], [120, 11]);
 
+/* An older session can't pull the weight more than a step over last time. Nick's Push A, 2026-12-18:
+   Cable Fly 25 × 10, 9, 8, 8 in September (done late), then 12.5 and 10 lb since. Opened at 25 × 11. */
+const fly = { n: "Cable Fly (Low to High)", sets: 3, reps: [12, 15] };
+const flyHist = [S([10, 10], [10, 7], [10, 6]), S([12.5, 10], [12.5, 10], [12.5, 7]), S([25, 10], [25, 9], [25, 8], [25, 8])];
+const cf = openingAdvice({ ex: fly, history: flyHist, firstLift: false, daysSince: 18, fatigue: { k: 0.0206, now: 11, past: [4, 3, 11], nowSets: { chest: 7, triceps: 4 } } });
+eq("dropped since: builds on last time's weight", cf.w, 10);
+eq("dropped since: goal agrees", cf.goal.w, 10);
+eq("dropped since: line quotes last time, not September", cf.line.startsWith("Last time 10 × 10, 7, 6"), true);
+// More tired than last time (11 sets vs 4): the 12-rep range floor isn't sold as "the same effort" as 11.
+eq("more tired: plain goal, not the range floor", [cf.w, cf.r], [10, 11]);
+eq("more tired: no 'same effort' claim", cf.line, "Last time 10 × 10, 7, 6. Beat it by one: 10 × 11.");
+// A step over is still fine: the older session at the same point stays the comparison.
+const near = openingAdvice({ ex: fly, history: [S([20, 12], [20, 10]), S([25, 12], [25, 11], [25, 10])], firstLift: false, fatigue: { k: 0.0206, now: 11, past: [3, 11] } });
+eq("a step over: older session still used", near.line.startsWith("Last time you did it"), true);
+
 // A long layoff still eases back in under last time.
 const lay = openingAdvice({ ex: pd, history: [S([130, 9], [130, 8])], firstLift: false, daysSince: 50 });
 eq("long layoff: lighter is fine", lay.w < 130, true);

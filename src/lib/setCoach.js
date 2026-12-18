@@ -100,11 +100,17 @@ export function openingAdvice({ ex, history, firstLift, daysSince = null, fatigu
     const bump = readyToIncrease(ex, work);
     return bump ? { w: bump.to, r: ex.reps[0] } : firstOf(work, nextGoal(ex, work));
   };
-  // The older session done at the same point is the fair comparison, unless it sets the bar under last time.
-  const idx = alike > 0 && history[alike]?.length && !below(planFrom(history[alike])) ? alike : 0;
+  const step = weightStep(ex.n);
+  // Nor over it by more than one plate step, the most an earned increase gives: a lifter who dropped the
+  // weight since (a reset, another machine) gets a target built on what they lift now, not on 25 lb
+  // from three months ago when last time was 10.
+  const above = (x) => !!lastFirst && !!x && x.w > +lastFirst.w + step;
+  // The older session done at the same point is the fair comparison, unless it sets the bar under last
+  // time or more than a step over it.
+  const plan = alike > 0 && history[alike]?.length ? planFrom(history[alike]) : null;
+  const idx = plan && !below(plan) && !above(plan) ? alike : 0;
   const last = history[idx];
   const work = workSets(last);
-  const step = weightStep(ex.n);
   // A weight the lifter took from their coach's walkthrough: that's today's call.
   if (ex.next?.w && !isCardio(ex.n)) {
     return { w: ex.next.w, r: ex.reps[0], line: `Last time ${listSets(work)}. From your walkthrough: ${fmtW(ex.next.w)} lb today. Aim for ${ex.reps[0]}+ on every set.` };
@@ -140,7 +146,10 @@ export function openingAdvice({ ex, history, firstLift, daysSince = null, fatigu
   const then = past[0] ?? 0;
   if (fatigue && Math.abs(now - then) >= 3 && goal.w > 0 && !bump && !later) {
     // Done at a different point than last time: scale the goal to the same effort.
-    const scaled = Math.max(ex.reps[0], Math.min(ex.reps[1], Math.floor(30 * ((e1rm(goal.w, goal.r) * freshness(now, k)) / freshness(then, k) / goal.w - 1) + 1e-9)));
+    const raw = Math.max(ex.reps[0], Math.min(ex.reps[1], Math.floor(30 * ((e1rm(goal.w, goal.r) * freshness(now, k)) / freshness(then, k) / goal.w - 1) + 1e-9)));
+    // More tired than last time never asks for more than the plain goal: the range floor (12 of 12-15)
+    // isn't "the same effort" as 11 after more sets.
+    const scaled = now > then ? Math.min(raw, goal.r) : raw;
     const held = below({ w: goal.w, r: scaled }) && floor.w === goal.w; // scaled under last time's first set
     const adj = held ? floor.r : scaled;
     if (adj !== goal.r) {
