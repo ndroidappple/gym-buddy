@@ -1430,6 +1430,45 @@ test("settings: Coach Memory lists chat notes and what it spotted in the log, an
   check("kept out on the account", await until(() => !!savedState(backend).prefs?.knows?.hidden?.schedule), JSON.stringify(savedState(backend).prefs?.knows));
 }, knowsSeed);
 
+/* The head coach's look: the lifter's words go to /api/avatar as they typed them, a drawing comes back
+   as a draft, Keep saves it to its own row, and the portrait takes the coach's place on Today. A second
+   ask changes that drawing (it goes along as the reference); an ask that can't be drawn says why. */
+const DOT = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+test("settings: describe the head coach's look, keep the drawing, see it on Today", async ({ page, backend }) => {
+  await page.goto(new URL("#/settings", page.url()).href);
+  await page.getByRole("button", { name: /Tank's Look/ }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByText("Tank's original look.").waitFor();
+  const box = sheet.getByRole("textbox", { name: "Describe a look for Tank" });
+  await box.fill("a grizzly bear in a red headband");
+  await sheet.getByRole("button", { name: "Draw it" }).click();
+  await sheet.getByRole("button", { name: "Keep this look" }).waitFor();
+  const first = backend.requests.find((r) => r.path === "/api/avatar");
+  check("the words go as typed, with no current look", first?.body?.ask === "a grizzly bear in a red headband" && !first.body.image && first.body.coach === "tank", JSON.stringify(first?.body));
+
+  // A change builds on the draft.
+  await sheet.getByRole("textbox", { name: "Describe a change to Tank" }).fill("add aviator sunglasses");
+  await sheet.getByRole("button", { name: "Change it" }).click();
+  await until(() => backend.requests.filter((r) => r.path === "/api/avatar").length === 2);
+  const second = backend.requests.filter((r) => r.path === "/api/avatar")[1];
+  check("a change sends the draft and its look", /^data:image\//.test(second.body.image || "") && second.body.look === "grizzly, red headband", JSON.stringify({ ...second.body, image: second.body.image?.slice(0, 30) }));
+
+  // Something it won't draw: the reason shows, the draft stays.
+  await sheet.getByRole("textbox", { name: "Describe a change to Tank" }).fill("make him look like a famous actor");
+  await sheet.getByRole("button", { name: "Change it" }).click();
+  await sheet.getByText("I can't draw real people.").waitFor();
+  check("the draft is still there to keep", await sheet.getByRole("button", { name: "Keep this look" }).isVisible());
+
+  await sheet.getByRole("button", { name: "Keep this look" }).click();
+  await page.getByText("Tank's new look is saved").waitFor();
+  const row = () => backend.tables.storage_kv.find((r) => r.key === "portrait:tank");
+  check("saved to its own row", await until(() => !!row()) && JSON.parse(row().value).look === "grizzly, red headband, sunglasses");
+
+  await page.goto(new URL("#/", page.url()).href);
+  await page.locator(".coach-link img.portrait").waitFor();
+}, { ...account(), api: { "/api/avatar": (url, body) => (/actor/.test(body.ask) ? { refused: "I can't draw real people. Pick an animal or a character instead." }
+  : { image: DOT, look: body.image ? "grizzly, red headband, sunglasses" : "grizzly, red headband" }) } });
+
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();
 const browser = await launch();

@@ -2364,3 +2364,22 @@ button.rest-open:active { opacity: 0.75; }
 .lh-full { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 0 14px; border-radius: 18px; background: var(--surface-2); font-weight: 800; font-size: 15px; text-align: left; width: 100%; }
 .lh-full span { font-weight: 600; color: var(--mute); font-size: 13.5px; display: inline-flex; align-items: center; gap: 2px; }
 .lh-empty { font-size: 15px; color: var(--mute); padding: 4px 2px; }
+
+/* The head coach's drawn portrait (components/Face.jsx): a round crop that fills whatever frame it sits in. */
+.portrait { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #1C1A22; }
+.coach-link > .portrait { width: 42px; height: 42px; }
+.convo-avatar > .portrait { width: 58px; height: 58px; }
+.row-coach > .portrait { width: 24px; height: 24px; flex: none; }
+
+/* Settings → the head coach's look (components/PortraitSheet.jsx). */
+.portrait-stage { align-self: center; width: 176px; height: 176px; margin: 4px auto 0; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 18%, var(--surface-2)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 45%, transparent); transition: box-shadow 300ms ease; }
+.portrait-stage.busy { animation: portrait-wait 1.4s ease-in-out infinite alternate; }
+@keyframes portrait-wait { to { box-shadow: 0 0 0 10px color-mix(in srgb, var(--c) 18%, transparent); } }
+.portrait-status { margin: 0; text-align: center; font-size: 15px; font-weight: 600; color: var(--mute); }
+.portrait-status.note { color: var(--ink); }
+.portrait-ask { display: flex; flex-direction: column; gap: 10px; }
+.portrait-ask .textarea { min-height: 0; resize: none; }
+.portrait-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.portrait-foot { margin: 0; text-align: center; font-size: 13.5px; color: var(--mute); }
+.portrait-foot .btn-quiet { min-height: 0; padding: 0; font-size: 13.5px; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .portrait-stage.busy { animation: none; } }

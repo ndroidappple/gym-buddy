@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { ArrowDown, ArrowUp, Bookmark, Check, ChevronLeft, ChevronRight, History, ListChecks, Square, SquarePen, Utensils, X } from "lucide-react";
 import { Sheet } from "./ui.jsx";
 import Coach from "./Coach.jsx";
+import Face from "./Face.jsx";
 import { COACHES, coachFor } from "../data/coaches.js";
 import { activeDays } from "../data/program.js";
 import { askCoach, buildContext, workoutFocus } from "../lib/coachChat.js";
@@ -382,7 +383,7 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
         )}
       </div>
       <div className="convo-who" ref={whoRef} style={{ "--c": c.color }}>
-        <span className="convo-avatar"><Coach id={coach} mood={mood} size={66} badge /></span>
+        <span className="convo-avatar"><Face id={coach} mood={mood} size={66} badge /></span>
         <h2 className="convo-name" id="coach-chat-title">{title}<span className="convo-sub">{sub}</span></h2>
       </div>
       <div className="convo-side end">

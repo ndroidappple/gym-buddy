@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronRight, LayoutGrid, Download, LogOut, Moon, Gauge, Smartphone, Share, SquarePlus, EllipsisVertical, Check, Sparkles, Scale, Vibrate, Bell, BellRing, Users, Utensils, Target, Bookmark, Trash2, Rows3, CalendarClock, History, BellOff, BellPlus, Info, Dumbbell, HeartPulse, Watch, RefreshCw, Unlink, Bot, Wine, Cannabis, CircleDot, Plus, X } from "lucide-react";
+import { ChevronRight, LayoutGrid, Download, LogOut, Moon, Gauge, Smartphone, Share, SquarePlus, EllipsisVertical, Check, Sparkles, Scale, Vibrate, Bell, BellRing, Users, Utensils, Target, Bookmark, Trash2, Rows3, CalendarClock, History, BellOff, BellPlus, Info, Dumbbell, HeartPulse, Watch, RefreshCw, Unlink, Bot, Wine, Cannabis, CircleDot, Plus, X, Palette } from "lucide-react";
 import { Sheet, InfoButton, ConfirmSheet, NavBar, LargeTitle } from "../components/ui.jsx";
 import { tracked, tracksAny, withTracked, substanceId, MAX_CUSTOM } from "../lib/wellness.js";
 import { ICONS, iconSrc } from "../lib/icons.js";
@@ -14,6 +14,8 @@ import { reviewPrefs, whenLabel, coversLabel } from "../lib/weekReview.js";
 import { DayPicker, HourPicker, PastReviewsSheet } from "../components/WeekReviewIntro.jsx";
 import { HeadPicker } from "../components/Welcome.jsx";
 import Coach from "../components/Coach.jsx";
+import Face from "../components/Face.jsx";
+import PortraitSheet from "../components/PortraitSheet.jsx";
 import { COACHES } from "../data/coaches.js";
 import { connectGoogleHealth, googleHealthStatus, disconnectGoogleHealth, syncGoogleHealth, connecting, doneConnecting } from "../lib/googleHealth.js";
 
@@ -70,7 +72,7 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
           <h2 className="lbl">Coach</h2>
           <div className="list">
             <a className="list-row" data-help="coaches" href={href("coaches")}>
-              <span className="row-coach" aria-hidden="true"><Coach id={head} size={22} still decorative /></span>
+              <span className="row-coach" aria-hidden="true"><Face id={head} size={22} still decorative /></span>
               <span className="name">Talk to {who}<span className="sub detail">Ask about training or food, or change your plan.</span></span>
               <ChevronRight size={18} aria-hidden="true" className="muted" />
             </a>
@@ -84,6 +86,11 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
             <button className="list-row" data-help="head" onClick={() => setSheet("head")}>
               <Users size={18} aria-hidden="true" />
               <span className="name">Change Head Coach<span className="sub detail">Who you chat with. The others still coach their lifts.</span></span>
+              <ChevronRight size={18} aria-hidden="true" className="muted" />
+            </button>
+            <button className="list-row" onClick={() => setSheet("portrait")}>
+              <Palette size={18} aria-hidden="true" />
+              <span className="name">{COACHES[head].name}'s Look<span className="sub detail">Describe any look in your own words and it's drawn for you.</span></span>
               <ChevronRight size={18} aria-hidden="true" className="muted" />
             </button>
             <button className="list-row" data-help="redo" onClick={() => setSheet("redo")}>
@@ -257,6 +264,7 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
         <HeadSheet head={head} onClose={() => setSheet(null)}
           onPick={(id) => { setPref("headCoach", id); notify?.(`${COACHES[id].name} is your head coach`); setSheet(null); }} />
       )}
+      {sheet === "portrait" && <PortraitSheet coach={head} notify={notify} onClose={() => setSheet(null)} />}
       {sheet === "memory" && thread && (
         <Sheet title="Coach Memory" sub="Your coaches read this before every answer: what you've told them, and what GymBuddy spots in your log. Delete anything you don't want used." onClose={() => setSheet(null)} labelledBy="memory-title">
           {thread.notes.length || coachLearned.length ? (

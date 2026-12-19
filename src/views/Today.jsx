@@ -11,6 +11,7 @@ import SetupCard from "../components/SetupCard.jsx";
 import { nextCoachToMeet } from "../lib/setup.js";
 import { weighInEvery, phaseStatus, statusLine, PHASE_TYPES } from "../lib/phase.js";
 import Coach from "../components/Coach.jsx";
+import Face from "../components/Face.jsx";
 import AddFood from "../components/AddFood.jsx";
 import { WellnessLine } from "../components/WellnessSheet.jsx";
 import { dayLine } from "../lib/wellness.js";
@@ -135,7 +136,7 @@ export default function Today({ name, sessions, program, drafts, weighins, prefs
               : <a className="coach-hello" href="#/coaches" aria-hidden="true" tabIndex={-1}>{greeting(nameInTitle ? null : name, daysOff)}</a>}
             <a className="coach-link" href="#/coaches" aria-label={nextCoachToMeet(prefs) ? "Meet your coaches" : "Talk to your head coach"}>
               {/* 5+ days away and the lead coach misses you. */}
-              <Coach id={lead} mood={daysOff != null && daysOff >= 5 ? "sleepy" : "idle"} size={34} badge decorative />
+              <Face id={lead} mood={daysOff != null && daysOff >= 5 ? "sleepy" : "idle"} size={34} badge decorative />
             </a>
           </div>
           <InfoButton screen="today" />
