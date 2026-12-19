@@ -11,16 +11,21 @@ import { createClient } from "@supabase/supabase-js";
    2. An image model draws it. When there's a current portrait and the ask is a change, it goes in as
       a reference image, so the same character comes back with the change.
 
-   Image models: Muse Image 2 ($0.01 an image) isn't on the gateway's free tier, so until gateway
-   credits are bought it fails and FLUX.1 Kontext Pro ($0.04, free tier, built for edits from a
-   reference) draws instead. AVATAR_MODEL puts one model first. */
+   Everything here runs on the gateway's free monthly credit: GPT-5.2 (Gemini 2.5 Flash as its
+   fallback) writes the prompt, and FLUX.1 Kontext Pro ($0.04 an image, built for edits from a
+   reference) draws, with FLUX.2 Pro behind it for an outage or a free-tier rate limit (429). A
+   drawing is about 4 cents, so the free credit covers about a hundred a month next to the coaches.
+   Muse Image 2 ($0.01, Meta's own avatar look) isn't on the free tier: once gateway credits are
+   bought, set AVATAR_MODEL=meta/muse-image-2.0 in Vercel to put it first. Off the free tier it would
+   only fail before every drawing, so it isn't tried unless asked for. */
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 const supabase = SUPABASE_URL && SUPABASE_KEY ? createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } }) : null;
 
 const WRITER = "openai/gpt-5.2"; // on the free tier, like the coaches
-export const IMAGE_MODELS = [...new Set([process.env.AVATAR_MODEL, "meta/muse-image-2.0", "bfl/flux-kontext-pro"].filter(Boolean))];
+// Free-tier models only, unless AVATAR_MODEL names another to try first.
+export const IMAGE_MODELS = [...new Set([process.env.AVATAR_MODEL, "bfl/flux-kontext-pro", "bfl/flux-2-pro"].filter(Boolean))];
 
 // Mirrors src/data/coaches.js (COACHES, VIBES): who's being drawn, if the lifter doesn't say otherwise.
 const COACHES = {
@@ -107,7 +112,7 @@ export async function POST(request) {
       console.log("avatar drawn", { by: model, coach, edit: !!edit });
       return Response.json({ image: `data:${image.mediaType || "image/png"};base64,${image.base64}`, look: plan.look, by: model });
     } catch (e) {
-      // Not on the free tier, an outage, or a model that won't take a reference image: try the next.
+      // An outage, a free-tier rate limit, spent credit, or a model that won't take the reference: try the next.
       console.warn("avatar model failed", { model, status: e?.statusCode, message: e?.message?.slice(0, 200) });
     }
   }
