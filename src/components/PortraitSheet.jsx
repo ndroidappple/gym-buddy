@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Sheet } from "./ui.jsx";
 import Coach from "./Coach.jsx";
+import { Portrait } from "./Face.jsx";
 import { COACHES } from "../data/coaches.js";
 import { usePortrait, savePortrait, clearPortrait, drawPortrait } from "../lib/portrait.js";
 
@@ -50,7 +51,7 @@ export default function PortraitSheet({ coach, onClose, notify }) {
   return (
     <Sheet title={`${c.name}'s look`} sub="Describe any look in your own words and it's drawn for you." onClose={onClose} labelledBy="portrait-title" focusField={false}>
       <div className={`portrait-stage${busy ? " busy" : ""}`} style={{ "--c": c.color }}>
-        {shown?.img ? <img className="portrait" src={shown.img} alt={`${c.name}${draft ? ", new look" : ""}`} /> : <Coach id={coach} mood={busy ? "focused" : "idle"} size={120} badge />}
+        {shown?.img ? <Portrait src={shown.img} mood={busy ? "focused" : draft ? "hyped" : "idle"} label={`${c.name}${draft ? ", new look" : ""}`} /> : <Coach id={coach} mood={busy ? "focused" : "idle"} size={120} badge />}
       </div>
       <p className={`portrait-status${note ? " note" : ""}`} role="status" aria-live="polite">{note || status}</p>
       {/* A draft's answer comes first; describing another change is the quieter way on. */}

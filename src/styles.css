@@ -2366,7 +2366,38 @@ button.rest-open:active { opacity: 0.75; }
 .lh-empty { font-size: 15px; color: var(--mute); padding: 4px 2px; }
 
 /* The head coach's drawn portrait (components/Face.jsx): a round crop that fills whatever frame it sits in. */
-.portrait { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #1C1A22; }
+.portrait { display: block; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background: #1C1A22; isolation: isolate; }
+.portrait > img { display: block; width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 88%; transform: scale(1.1); }
+.portrait-stage > .portrait { width: 100%; height: 100%; }
+/* The moods as motion (components/Face.jsx). Scaled up a touch so a lean or hop never shows a corner. */
+.pf-idle > img { animation: pf-breathe 3.4s ease-in-out var(--d) infinite alternate; }
+.pf-resting > img { animation: pf-breathe 5.4s ease-in-out var(--d) infinite alternate; }
+.pf-focused > img { animation: pf-focus 2.2s ease-in-out var(--d) infinite alternate; }
+.pf-encourage > img { animation: pf-nod 3.2s ease-in-out var(--d) infinite; }
+.pf-proud > img { animation: pf-proud 4s ease-in-out var(--d) infinite alternate; }
+.pf-hyped > img { animation: pf-hop 2.6s ease-in-out infinite; }
+.pf-pr > img { animation: pf-cheer 1.7s ease-in-out infinite; }
+.pf-sleepy > img { animation: pf-doze 6s ease-in-out var(--d) infinite alternate; filter: brightness(0.78) saturate(0.75); }
+.pf-poked > img { animation: pf-poke 0.6s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes pf-breathe { to { transform: translateY(-1.5%) scale(1.13); } }
+@keyframes pf-focus { to { transform: translateY(-0.6%) scale(1.115); } }
+@keyframes pf-nod { 0%, 100% { transform: scale(1.12) rotate(0); } 30% { transform: scale(1.12) rotate(-3deg); } 70% { transform: scale(1.12) rotate(3deg); } }
+@keyframes pf-proud { to { transform: translateY(-2.5%) scale(1.15) rotate(-1.5deg); } }
+@keyframes pf-hop {
+  0%, 58%, 100% { transform: scale(1.1); }
+  66% { transform: scale(1.17, 1.03); }
+  78% { transform: translateY(-8%) scale(1.07, 1.15); }
+  89% { transform: scale(1.16, 1.05); }
+}
+@keyframes pf-cheer {
+  0%, 100% { transform: scale(1.12) rotate(0); }
+  20% { transform: scale(1.18, 1.05) rotate(0); }
+  40% { transform: translateY(-9%) scale(1.08, 1.16) rotate(-4deg); }
+  60% { transform: translateY(-4%) scale(1.12) rotate(4deg); }
+  80% { transform: scale(1.16, 1.07) rotate(0); }
+}
+@keyframes pf-doze { from { transform: translateY(3%) scale(1.12) rotate(-5deg); } to { transform: translateY(5%) scale(1.12) rotate(-9deg); } }
+@keyframes pf-poke { 0% { transform: scale(1.1); } 30% { transform: scale(1.2, 0.98); } 60% { transform: translateY(-5%) scale(1.06, 1.16); } 100% { transform: scale(1.1); } }
 .coach-link > .portrait { width: 42px; height: 42px; }
 .convo-avatar > .portrait { width: 58px; height: 58px; }
 .row-coach > .portrait { width: 24px; height: 24px; flex: none; }

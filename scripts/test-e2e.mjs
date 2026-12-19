@@ -1465,7 +1465,7 @@ test("settings: describe the head coach's look, keep the drawing, see it on Toda
   check("saved to its own row", await until(() => !!row()) && JSON.parse(row().value).look === "grizzly, red headband, sunglasses");
 
   await page.goto(new URL("#/", page.url()).href);
-  await page.locator(".coach-link img.portrait").waitFor();
+  await page.locator(".coach-link .portrait img").waitFor();
 }, { ...account(), api: { "/api/avatar": (url, body) => (/actor/.test(body.ask) ? { refused: "I can't draw real people. Pick an animal or a character instead." }
   : { image: DOT, look: body.image ? "grizzly, red headband, sunglasses" : "grizzly, red headband" }) } });
 
