@@ -2,6 +2,7 @@ import { streamText, tool, jsonSchema, stepCountIs } from "ai";
 import { lookUpFood } from "./food.js";
 import { searchFoodWeb } from "./_webFood.js";
 import { createClient } from "@supabase/supabase-js";
+import { isAiAppToken, AI_APP_REFUSED } from "./_appOnly.js";
 
 /* The coach can propose program edits but never make them: this tool has no execute, so a call
    just travels to the app, which shows a confirm card and applies the change only if the lifter
@@ -504,6 +505,7 @@ export async function POST(request) {
   const token = (request.headers.get("authorization") || "").replace(/^Bearer /, "");
   const { data } = token ? await supabase.auth.getUser(token) : { data: null };
   if (!data?.user) return new Response("Sign in to talk to your coach.", { status: 401 });
+  if (isAiAppToken(token)) return new Response(AI_APP_REFUSED, { status: 403 });
 
   let body;
   try { body = await request.json(); } catch { return new Response("Bad request", { status: 400 }); }

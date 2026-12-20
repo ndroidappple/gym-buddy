@@ -202,4 +202,14 @@ assert.equal(redirectTarget("http://claude.ai/cb").kind, "unknown", "plain http"
 assert.equal(redirectTarget("not a url").kind, "unknown");
 assert.equal(redirectTarget(undefined).kind, "unknown");
 
+// App-only routes (coach, food, review, google-health) refuse a connected AI app's token
+const { isAiAppToken, claimsOf } = await import("../api/_appOnly.js");
+const jwt = (claims) => ["e30", Buffer.from(JSON.stringify(claims)).toString("base64url"), "sig"].join(".");
+assert.equal(isAiAppToken(jwt({ sub: "u1", role: "authenticated", client_id: "c-123" })), true, "AI app token");
+assert.equal(isAiAppToken(jwt({ sub: "u1", role: "authenticated", session_id: "s1" })), false, "GymBuddy's own sign-in");
+assert.equal(isAiAppToken(jwt({ sub: "u1", client_id: "" })), false, "empty client_id");
+assert.equal(isAiAppToken("not-a-jwt"), false);
+assert.equal(isAiAppToken(""), false);
+assert.deepEqual(claimsOf("a.!!!.c"), {}, "garbage payload");
+
 console.log("mcp: all checks passed");

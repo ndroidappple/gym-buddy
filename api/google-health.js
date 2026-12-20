@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { isAiAppToken, AI_APP_REFUSED } from "./_appOnly.js";
 import {
   ghReady, signState, authUrl, openToken, accessToken, revoke, plan, carryOut, localToday, validTz,
   links, redirectUri, grantedKinds, canReadHeart, canReadSleep, canReadWorkouts, heartRate, heartZones, sleepNights, dailyValues, workouts, SUPABASE_URL, SUPABASE_KEY, LINK_SECRET,
@@ -47,6 +48,7 @@ export async function POST(request) {
   const { data: auth } = token ? await sb.auth.getUser(token) : { data: null };
   const user = auth?.user;
   if (!user) return json({ error: "Sign in first." }, 401);
+  if (isAiAppToken(token)) return json({ error: AI_APP_REFUSED }, 403);
   const tz = validTz(body.tz) ? body.tz : "UTC";
   const db = links();
 
