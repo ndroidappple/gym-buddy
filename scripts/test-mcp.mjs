@@ -163,4 +163,43 @@ assert.equal(await lifterSource(withKey("gbk_" + "a1".repeat(24)), fakeDb([])), 
 assert.equal(await lifterSource(withKey("gbk_short"), fakeDb([])), null, "malformed key is tried as a token, and fails");
 assert.equal(await lifterSource(new Request("https://gym.example/api/mcp"), fakeDb([])), null, "no credential");
 
+// OAuth-token sign-in: the account record and reviews come from ai_kv (no substance data, and the
+// database refuses AI apps on storage_kv itself); food is a plain table read
+const tcalls = [];
+const tokenDb = () => ({
+  rpc(fn, args) {
+    tcalls.push([fn, args]);
+    const out = fn === "ai_kv" ? (args.p_kv_key === "ironlog-v2" ? JSON.stringify({ sessions: a.sessions.slice(0, 3) }) : JSON.stringify(review))
+      : fn === "ai_latest_review_key" ? `week-review:${WEEK_END}` : null;
+    return Promise.resolve({ data: out, error: null });
+  },
+  from(table) {
+    tcalls.push(["from", table]);
+    const rows = [{ date: WEEK_END, meal: "dinner", name: "Steak", amount: "1", unit: "serving", kcal: "500", protein: "45", carbs: "0", fat: "30" }];
+    const q = { select: () => q, eq: () => q, gte: () => q, lte: () => q, order: () => q, range: () => Promise.resolve({ data: rows, error: null }) };
+    return q;
+  },
+  auth: { getUser: async (t) => ({ data: { user: t === "tok" ? { id: "u1", user_metadata: { first_name: "Alex" } } : null } }) },
+});
+const ts = await lifterSource(withKey("tok"), tokenDb);
+assert.equal(ts.user.name, "Alex");
+assert.equal((await ts.account()).sessions.length, 3);
+assert.equal((await ts.review(WEEK_END)).story.headline, "Three for four.");
+assert.equal(await ts.latestReviewKey(), `week-review:${WEEK_END}`);
+assert.equal((await ts.food(WEEK_END, WEEK_END))[0].kcal, 500);
+assert.deepEqual(tcalls.filter(([fn]) => fn === "from").map(([, t]) => t), ["food_entries"], "storage_kv is never read directly");
+assert.equal(await lifterSource(withKey("bad"), tokenDb), null, "bad token");
+
+// Consent screen: where an app's access goes
+const { redirectTarget } = await import("../src/lib/oauthClient.js");
+assert.deepEqual(redirectTarget("https://claude.ai/api/mcp/auth_callback"), { host: "claude.ai", kind: "known" });
+assert.equal(redirectTarget("https://chatgpt.com/connector_platform_oauth_redirect").kind, "known");
+assert.equal(redirectTarget("http://localhost:6274/oauth/callback").kind, "local");
+assert.equal(redirectTarget("http://127.0.0.1:33418/callback").kind, "local");
+assert.deepEqual(redirectTarget("https://claude.ai.evil.example/cb"), { host: "claude.ai.evil.example", kind: "unknown" }, "lookalike");
+assert.equal(redirectTarget("https://notclaude.ai/cb").kind, "unknown", "suffix without a dot");
+assert.equal(redirectTarget("http://claude.ai/cb").kind, "unknown", "plain http");
+assert.equal(redirectTarget("not a url").kind, "unknown");
+assert.equal(redirectTarget(undefined).kind, "unknown");
+
 console.log("mcp: all checks passed");
