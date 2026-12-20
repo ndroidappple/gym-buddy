@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { isAiAppToken, AI_APP_REFUSED } from "./_appOnly.js";
 
 /* Food search for the Nutrition tab. Runs as a Vercel Function so the USDA key stays on the server.
    GET /api/food?q=chicken breast  -> everyday foods (USDA FoodData Central) then packaged ones (Open Food Facts)
@@ -188,6 +189,7 @@ export async function GET(request) {
   const token = (request.headers.get("authorization") || "").replace(/^Bearer /, "");
   const { data } = token ? await supabase.auth.getUser(token) : { data: null };
   if (!data?.user) return Response.json({ error: "Sign in to search foods." }, { status: 401 });
+  if (isAiAppToken(token)) return Response.json({ error: AI_APP_REFUSED }, { status: 403 });
 
   const url = new URL(request.url);
   const q = clean(url.searchParams.get("q")).slice(0, 80);

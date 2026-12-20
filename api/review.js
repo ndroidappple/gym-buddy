@@ -1,5 +1,6 @@
 import { generateText, tool, jsonSchema, stepCountIs, hasToolCall } from "ai";
 import { createClient } from "@supabase/supabase-js";
+import { isAiAppToken, AI_APP_REFUSED } from "./_appOnly.js";
 import { PROGRAM, normalizeProgram } from "../src/data/program.js";
 import { addDays } from "../src/lib/nutrition.js";
 import { sendPushes, sameSecret } from "./_push.js";
@@ -297,6 +298,7 @@ export async function POST(request) {
   const { data: auth } = token ? await sb.auth.getUser(token) : { data: null };
   const user = auth?.user;
   if (!user) return json({ error: "Sign in to see your week in review." }, 401);
+  if (isAiAppToken(token)) return json({ error: AI_APP_REFUSED }, 403);
 
   const weekEnd = String(body.weekEnd || "");
   const tz = typeof body.tz === "string" && body.tz.length < 64 ? body.tz : undefined;
