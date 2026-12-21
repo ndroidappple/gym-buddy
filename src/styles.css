@@ -795,7 +795,7 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
 .lift-card-empty { margin: auto 0; padding: 12px 0; font-size: 15px; font-weight: 600; }
 .list-row:disabled { opacity: 0.4; }
 .pager-dots button { width: 22px; height: 22px; display: grid; place-items: center; }
-.pager-dots button::before { content: ""; width: 7px; height: 7px; border-radius: 4px; background: var(--mute); opacity: 0.45; transition: width 0.2s, opacity 0.2s; }
+.pager-dots button::before { content: ""; width: 7px; height: 7px; border-radius: 4px; background: var(--mute); opacity: 0.45; transition: width var(--slide-ms) var(--slide), opacity 160ms ease, background 160ms ease; }
 .pager-dots button[aria-current="true"]::before { width: 18px; background: var(--ink); opacity: 1; }
 .table-row { display: grid; grid-template-columns: 84px 1fr auto; gap: 8px; align-items: baseline; font-size: 13.5px; padding: 10px 4px; border-bottom: 2px solid var(--rule); }
 .table-row b { font-size: 18px; font-weight: 800; }
