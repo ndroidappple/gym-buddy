@@ -527,9 +527,11 @@ a.hero-text { color: inherit; text-decoration: none; }
 .meta-chip { display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 0 16px; font-size: 13.5px; color: var(--mute); width: 100%; text-align: left; font-weight: 500; }
 .meta-chip b { color: var(--ink); font-weight: 800; }
 
-.ex { padding: 12px; display: flex; flex-direction: column; gap: 8px; border-radius: 28px; animation: ex-open var(--glide-ms) var(--glide), fade 160ms ease-out; }
+/* The card opens and closes on the sheet spring, not glide: glide (~490 ms) is for whole screens and
+   felt slow here, the most frequent motion in a workout. Same both ways: one reversible motion. */
+.ex { padding: 12px; display: flex; flex-direction: column; gap: 8px; border-radius: 28px; animation: ex-open var(--sheet-ms) var(--sheet), fade 160ms ease-out; }
 @keyframes ex-open { from { transform: translateY(16px) scale(.97); } }
-.ex-collapsed.just-closed { animation: ex-close var(--glide-ms) var(--glide); }
+.ex-collapsed.just-closed { animation: ex-close var(--sheet-ms) var(--sheet); }
 @keyframes ex-close { from { transform: scale(1.04); opacity: .35; } }
 .ex-coach { display: flex; align-items: flex-end; gap: 10px; }
 .ex-coach > .coach { flex: none; margin: 0 -2px -4px 0; }
