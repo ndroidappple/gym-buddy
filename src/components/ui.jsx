@@ -450,7 +450,7 @@ export function PopMenu({ open, anchor, onClose, label, caption, beside = false,
       b.style.transformOrigin = `${Math.min(Math.max(r.left + 28 - left, 0), w)}px ${up ? "100%" : "0%"}`;
       running.current = [
         b.animate([{ transform: "scale(.4)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: MS.morph, easing: EASE.morph }),
-        el.animate([{ opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)" }], { duration: 200, delay: 20, easing: "cubic-bezier(.2, .8, .3, 1)", fill: "backwards" }),
+        el.animate([{ opacity: 0, filter: "blur(3px)" }, { opacity: 1, filter: "blur(0px)" }], { duration: 200, delay: 20, easing: "cubic-bezier(.2, .8, .3, 1)", fill: "backwards" }),
       ];
       focusFirst();
       return;
@@ -463,7 +463,9 @@ export function PopMenu({ open, anchor, onClose, label, caption, beside = false,
         { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px`, borderRadius: "24px" },
       ], { duration: MS.morph, easing: EASE.morph }),
       b.animate([{ backgroundColor: btn.backgroundColor }, { backgroundColor: glass }], { duration: 160, easing: "ease-out" }),
-      el.animate([{ opacity: 0, filter: "blur(8px)", transform: "scale(.94)" }, { opacity: 1, filter: "blur(0px)", transform: "none" }],
+      // A light blur and scale: enough to read as sharpening, not so much the options are a smear
+      // for the first frames (and a heavy filter over the glass costs frames on iPhone).
+      el.animate([{ opacity: 0, filter: "blur(3px)", transform: "scale(.97)" }, { opacity: 1, filter: "blur(0px)", transform: "none" }],
         { duration: 220, delay: 30, easing: "cubic-bezier(.2, .8, .3, 1)", fill: "backwards" }),
     ];
     focusFirst();
@@ -487,7 +489,7 @@ export function PopMenu({ open, anchor, onClose, label, caption, beside = false,
         { left: `${now.left}px`, top: `${now.top}px`, width: `${now.width}px`, height: `${now.height}px`, borderRadius: "24px", opacity: 1 },
         { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: getComputedStyle(a).borderTopLeftRadius, opacity: 0.6 },
       ], { duration: MENU_CLOSE_MS, easing: "cubic-bezier(.4, 0, .3, 1)", fill: "forwards" }),
-      el.animate([{ opacity: 1, filter: "blur(0px)" }, { opacity: 0, filter: "blur(6px)" }], { duration: 110, easing: "ease-in", fill: "forwards" }),
+      el.animate([{ opacity: 1, filter: "blur(0px)" }, { opacity: 0, filter: "blur(3px)" }], { duration: 110, easing: "ease-in", fill: "forwards" }),
     ];
     const t = setTimeout(() => { a.style.transition = "opacity 120ms ease-out"; a.style.opacity = ""; }, MENU_CLOSE_MS - 90);
     return () => clearTimeout(t);
