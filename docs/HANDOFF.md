@@ -310,7 +310,7 @@ production domain changes, update Vault too**, or alerts and scheduled reviews s
   Changing that secret forces everyone to reconnect.
 - **AI apps are read-only.** Their OAuth tokens carry a `client_id` claim. Restrictive policies and
   `api/_appOnly.js` refuse them everywhere except the read paths. They never receive the substance log
-  itself, though alcoholic drinks logged as food do appear in food results.
+  itself, though drinks logged as food and a review's text can reveal some of it (see section 11).
 
 **Checklist for a new table or endpoint**
 
@@ -384,30 +384,32 @@ rules in `src/styles.css` use sizes off the scale (`.nav-title`, `.pop-menu-titl
 
 **Fix or decide first**
 
-1. **The privacy policy is out of date.** `public/privacy.html` names only Google Gemini as the AI
-   recipient. The code sends coach context to OpenAI and requests Anthropic models too. It also doesn't
-   mention substance logs, which the coaches receive when tracking is on.
+1. **AI apps can reach more than the consent screen lists.** Their token or key can read the whole account
+   record through `ai_kv` / `api_kv`, including heart rate and sleep summaries, and a review's written text can
+   mention substances. The privacy policy says so; the consent screen (`src/OAuthConsent.jsx`) doesn't. Better
+   to strip those fields in `ai_safe_kv`.
 2. **No per-user AI limit.** `/api/coach` has size caps but no request quota. A gateway budget is the
    only spending cap; confirm one is set before inviting more people.
 3. **No continuous integration (CI).** Nothing runs the tests on a pull request, so they only run when
    someone remembers.
 4. **Export is incomplete.** JSON has workouts, weigh-ins and the last 120 days of food. It leaves out the
-   program, settings, recovery, cardio, substances, chat and older food, although the privacy policy says
-   it "downloads everything".
+   program, settings, recovery, cardio, substances, chat and older food.
 5. **Account deletion is manual**, by emailing the developer.
 
 **Will surprise you**
 
-6. **`supabase db push` isn't safe against production as is.** Most migration files have different version
+6. **Weekly reviews never get sleep data.** `buildWeekFacts` accepts `recovery`, but `produce()` in
+   `api/review.js` doesn't pass it, so the Sleep card can't appear.
+7. **`supabase db push` isn't safe against production as is.** Most migration files have different version
    numbers from the ones production recorded, so the CLI would treat them as new. Reconcile the history
    first (`supabase migration repair`).
-7. **The migrations don't build a database from zero.** `storage_kv` was created before the folder
+8. **The migrations don't build a database from zero.** `storage_kv` was created before the folder
    existed; its SQL is only in SETUP.md.
-8. **Old names remain:** "ironlog" in storage keys and the database, "wellness" for Substances. Renaming
+9. **Old names remain:** "ironlog" in storage keys and the database, "wellness" for Substances. Renaming
    `ironlog-v2` would orphan every account.
-9. **iPhone limits:** push works only from the home screen app (iOS 16.4+), with no live countdown.
-10. **Google Health is limited to 100 people** until Google reviews the app, according to SETUP.md.
-11. **ARCHITECTURE.md is wrong about the review model** in one passage: it says Gemini 2.5 Flash; the
+10. **iPhone limits:** push works only from the home screen app (iOS 16.4+), with no live countdown.
+11. **Google Health is limited to 100 people** until Google reviews the app, according to SETUP.md.
+12. **ARCHITECTURE.md is wrong about the review model** in one passage: it says Gemini 2.5 Flash; the
     code uses GPT-5.2.
 
 **Technical debt**

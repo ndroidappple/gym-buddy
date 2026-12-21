@@ -11,45 +11,67 @@
     <main>
       <a class="home" href="/">GymBuddy</a>
       <h1>Privacy Policy</h1>
-      <p class="date">Last updated October 23, 2026</p>
+      <p class="date">Last updated December 21, 2026</p>
 
       <p>GymBuddy is a training and nutrition log. This page explains what it keeps, where it goes, and how
         to remove it. GymBuddy never sells your data, never shows ads, and never uses your data for advertising.</p>
 
       <h2>What GymBuddy keeps</h2>
       <ul>
-        <li><strong>Your account:</strong> the email address you sign in with.</li>
-        <li><strong>Training:</strong> workouts, sets, reps, weights, notes, your program and settings, and
-          the coach's walkthrough of a workout when you ask for one.</li>
+        <li><strong>Your account:</strong> the email address you sign in with, and your first name if you give it.</li>
+        <li><strong>Training:</strong> workouts, sets, reps, weights, notes, your goals, program and settings, the
+          coach's walkthrough of a workout when you ask for one, and your weeks in review.</li>
         <li><strong>Body measurements:</strong> bodyweight you log.</li>
-        <li><strong>Nutrition</strong> (if you turn it on): the foods you log and your targets.</li>
+        <li><strong>Nutrition</strong> (if you turn it on): the foods you log, your targets, and the
+          details used to work them out (sex, age, height, weight and activity).</li>
+        <li><strong>Substances</strong> (if you turn any on): the alcohol, cannabis or other substances you choose to
+          track, and the days you log them.</li>
         <li><strong>Coach chat:</strong> your messages with the in-app coaches, and short notes the coach keeps
           about you (for example an injury or your equipment). You can see and delete these in Settings.</li>
-        <li><strong>Rest alerts</strong> (if you turn them on): a push subscription for your phone.</li>
+        <li><strong>Notifications</strong> (if you turn them on): a push subscription for your phone, and for your week
+          in review, its day, hour and your time zone.</li>
+        <li><strong>Coach reply records:</strong> which AI model answered and whether it worked, never what was said.
+          Deleted after 90 days.</li>
         <li><strong>Workout heart rate</strong> (if you connect Google Health): for each workout, the average,
           peak, lowest, your heart rate zones and time in each, and each set's peak and how far your heart rate came
           down after it. The individual readings are not saved to your account (see below).</li>
         <li><strong>Sleep and recovery</strong> (if you connect Google Health): for each night, when you slept,
           minutes asleep, in bed and awake, minutes in each sleep stage, and that day's resting heart rate and heart
           rate variability (the last 120 days).</li>
-        <li><strong>Workouts you count from Google Health</strong> (if you connect it): for each one you choose to
-          count, when it started and ended, its type and name, active minutes, calories and average heart rate as
-          Google Health recorded them, and the effort rating you give it.</li>
+        <li><strong>Workouts from Google Health</strong> (if you connect it): cardio recorded on your watch, which is
+          added on its own (you can remove it), and any other workout you choose to count. For each one, when it started and ended, its type and name, active minutes, calories and average heart rate as
+          Google Health recorded them, and any effort rating you give it.</li>
       </ul>
 
       <h2>Where it's stored</h2>
-      <p>Your data is stored in a Supabase database, readable only by your own signed-in account, and the app is
-        served by Vercel. A copy is kept on your phone so the app works offline. Data is sent over HTTPS and is
+      <p>Your data is stored in a Supabase database, and the app is served by Vercel. Other GymBuddy users can't
+        read it. The developer runs the database and can access it when needed to operate or fix GymBuddy. A copy is kept on your phone so the app works offline. Data is sent over HTTPS and is
         encrypted at rest by those providers.</p>
 
       <h2>Who else receives data</h2>
       <ul>
-        <li><strong>Google Gemini</strong> (through Vercel's AI Gateway): when you use a coach, your recent
-          training (including each workout's heart rate summary and your recent sleep and recovery, if you
-          connected Google Health), bodyweight and food are sent to generate the answer.</li>
+        <li><strong>AI providers: OpenAI, Anthropic and Google</strong> (through Vercel's AI Gateway). Which one
+          answers can change from one reply to the next. When you use a coach, GymBuddy sends what's needed for the
+          answer: your message and recent chat, your first name, and, depending on what you ask, your goals and
+          program, training history, notes, bodyweight, food, what the coach remembers about you, any substances you
+          track, and, if you connected Google Health, your heart rate, sleep and recovery summaries. Your email address
+          isn't added.</li>
+        <li><strong>The same AI providers, for your week in review.</strong> It's on by default and written once a week
+          without you opening the app, from that week and your recent history. You can turn it off in Settings.</li>
+        <li><strong>Google Search</strong>: when you describe a packaged food the label databases don't have, the
+          product's name is searched on the web.</li>
         <li><strong>USDA FoodData Central and Open Food Facts</strong>: food searches and scanned barcodes, to
           look up nutrition. Nothing that identifies you is sent.</li>
-        <li><strong>Apple or Google push services</strong>: rest alerts, if you turn them on.</li>
+        <li><strong>Apple or Google push services</strong>: rest alerts and the "week in review is ready"
+          notification, if you turn them on.</li>
+        <li><strong>Google Fonts</strong>: supplies the app's typeface, so Google receives your device's IP address
+          when it loads.</li>
+        <li><strong>AI apps you connect</strong> (such as Claude or ChatGPT, in Settings → AI assistants): only if you
+          connect one or give it an API key. It can read your workouts, program, goals, food, bodyweight and weeks in
+          review, and can't change anything. Its access also covers the rest of your account record, including heart rate
+          and sleep summaries if you connected Google Health. Your substance log is left out, but drinks in your food
+          log, and anything your week in review says about substances, can be read. What the app does with your data is
+          up to its own privacy policy. To stop it, disconnect GymBuddy in that app or delete its API key in Settings.</li>
         <li><strong>Google Health</strong>: only if you connect it (see below).</li>
       </ul>
 
@@ -70,8 +92,8 @@
         <li><strong>Reads your workouts</strong> recorded in Google Health from the day you connect (and the last two
           weeks at most, never before November 27, 2026): type, name, start and end, active minutes, calories, average
           heart rate, to offer any you didn't log in GymBuddy, such as a
-          video workout tracked on your watch, to count as a workout. Only the ones you count are saved, to your
-          account. It reads no other data.</li>
+          video workout tracked on your watch, to count as a workout. Cardio is saved to your account automatically;
+          other workouts are saved only if you count them. It reads no other data.</li>
         <li><strong>Sends</strong> your bodyweight and logged food (calories, protein, carbohydrate and fat) to your
           Google Health account, from the day you connect.</li>
       </ul>
@@ -80,17 +102,19 @@
         <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>, stops it and
         deletes the token. Disconnecting also deletes every
         heart rate summary from your workouts in GymBuddy, every sleep and recovery summary, any coach walkthrough
-        of a workout written with them, and the readings kept on your phone. Workouts you counted stay in your
-        log, like any logged workout, until you remove them. Data already sent
+        of a workout written with them, and the readings kept on your phone. Workouts you counted and cardio that was
+        added stay in your log, like any logged workout, until you remove them. Data already sent
         stays in Google Health until you delete it there.</p>
       <p>The use of information received from Google Health API will adhere to the
         <a href="https://developers.google.com/health/policies/health-api-developer-user-data-policy">Google Health
-        API Developer and User Data Policy</a>, including the Limited Use requirements. Health data is not sold or
-        transferred to anyone, is not used for advertising, credit or lending decisions, and is not read by people
+        API Developer and User Data Policy</a>, including the Limited Use requirements. Health data is not sold.
+        It goes only to the AI providers above, to write the coaching you see in GymBuddy, and to any AI app you connect
+        yourself. It is not used for advertising, credit or lending decisions, and is not read by people
         except with your permission, for security, or where the law requires it.</p>
 
       <h2>Keeping or deleting your data</h2>
-      <p>Settings → Export downloads everything as CSV or JSON. Coach chats are deleted after 30 days, and you can
+      <p>Settings → Export downloads your workouts, weigh-ins, saved foods and the last 120 days of your food
+        log. It doesn't include everything: for a copy of the rest, ask the developer. Coach chats are deleted after 30 days, and you can
         clear them sooner in Settings. To delete your account and all of its data, ask the developer by email; it
         is deleted from GymBuddy's database, including any Google Health token.</p>
 
