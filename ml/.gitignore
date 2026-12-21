@@ -1,0 +1,4 @@
+# Your real training data stays on your machine (or in Colab), never in git.
+*.csv
+.ipynb_checkpoints/
+__pycache__/
