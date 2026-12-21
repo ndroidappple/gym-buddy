@@ -1973,11 +1973,14 @@ button.rest-open:active { opacity: 0.75; }
 /* Text buttons and text rows: dim. */
 :is(.btn-quiet, .proposal-undo, .phase-end, .setup-add, .hist-line, .prog-row .main, .setup-lift, .check-row):active { opacity: 0.55; }
 
-/* Hold to edit (a finished set): the row presses in for the whole hold, so it's clear holding is
-   doing something, then lets go when the editor opens. */
-.done-row.holding { background-color: var(--surface-2); transform: scale(0.97); transition: transform 450ms var(--pop), background-color 200ms ease; }
-/* Hold to log again (a food on Nutrition): the same press-in. */
-.food-row.holding { background-color: var(--surface-2); transform: scale(0.97); transition: transform 450ms var(--pop), background-color 200ms ease; }
+/* Hold to edit (a finished set): the row presses in for the whole hold (HOLD_MS, 450 ms), so it's clear
+   holding is doing something, then lets go when the editor opens. An even ease, not the pop spring: pop
+   is 90% in by ~140 ms and dips past 0.97, so the press looked done long before the hold was. The bounce
+   is for letting go, which rides the row's own spring. */
+.done-row.holding { background-color: var(--surface-2); transform: scale(0.97); transition: transform 450ms cubic-bezier(.3, 0, .4, 1), background-color 200ms ease; }
+/* Hold to log again (a food on Nutrition): the same press-in, and the same spring back on letting go. */
+.food-row { transition: transform var(--pop-ms) var(--pop); }
+.food-row.holding { background-color: var(--surface-2); transform: scale(0.97); transition: transform 450ms cubic-bezier(.3, 0, .4, 1), background-color 200ms ease; }
 /* The set number's circle is surface-2 too: lift it so it doesn't vanish into the shade. */
 :is(.done-row:active, .done-row.holding) .n { background-color: var(--rule-2); color: var(--ink); }
 
