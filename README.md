@@ -193,6 +193,7 @@ scripts/                  test scripts, e2e harness, icon renderer
 public/                   service worker, manifest, home screen icons, privacy and terms
 ```
 
+New to the code? Start with [docs/HANDOFF.md](docs/HANDOFF.md).
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) goes feature by feature through how each part works and
 which files hold it.
 
