@@ -978,8 +978,13 @@ html[data-edge-drag] :is(.dock, .walk-card), .screen.edge-moving::after { opacit
 .auth form { display: flex; flex-direction: column; gap: 12px; }
 .auth .err { color: var(--danger); font-size: 15px; }
 
+/* Reduce Motion takes the movement out, not the fades, the way iOS does: nothing slides, scales,
+   springs or loops, but opacity changes still ease, and what appears over the page (sheets, menus,
+   toasts) dissolves in instead of popping. Exits already go at once (usePresence). Opacity only:
+   colors would borrow a transform's duration from the same list and slow the tap highlight. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
+  *, *::before, *::after { animation: none !important; transition-property: opacity !important; transition-timing-function: ease !important; }
+  :is(.sheet, .sheet-scrim, .pop-menu, .toast, .sync-note) { animation: fade 200ms ease-out !important; }
 }
 
 /* ═══════════════ COACH CHAT ═══════════════ */
