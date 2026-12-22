@@ -10,6 +10,7 @@ import PhaseSheet from "../components/PhaseSheet.jsx";
 import Workouts from "./Workouts.jsx";
 import { ReviewList, PastReviewsSheet, useReviews } from "../components/WeekReviewIntro.jsx";
 import MuscleVolume from "../components/MuscleVolume.jsx";
+import ProgressPhotos from "../components/ProgressPhotos.jsx";
 import { reducedMotion } from "../lib/motion.js";
 import { chartLifts, toggleChartLift, MAX_CHART_LIFTS } from "../lib/chartLifts.js";
 
@@ -141,6 +142,7 @@ function Trends({ sessions, program, weighins, prefs, setPref, notify, onWeighin
         pages={bw.length >= 2 || phase || !featured.length ? [bwPage, ...liftPages] : [...liftPages, bwPage]} />
       {editing && <ChartLiftsSheet groups={groups} picked={picked} onChange={(v) => setPref("chartLifts", v)} onClose={() => setEditing(false)} />}
       <RecentReviews />
+      <ProgressPhotos bwSeries={bw} notify={notify} />
       {weighing && <WeighSheet last={bw[bw.length - 1]} onClose={() => setWeighing(false)} onSave={(v) => { onWeighin(today(), v); setWeighing(false); }} />}
       {starting && (
         <PhaseSheet lastWeight={bw[bw.length - 1]?.bw} onClose={() => setStarting(false)}

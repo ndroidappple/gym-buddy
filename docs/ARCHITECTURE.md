@@ -26,11 +26,31 @@ another device saved in between, `src/lib/merge.js` does a three-way merge: list
 (sessions, foods) merge item by item, so a workout logged on the phone and a setting changed on a laptop
 both survive.
 
-**Opens with no signal.** `public/sw.js` keeps a copy of the app itself: the page network-first (online,
-every launch loads fresh and refreshes the copy; offline, the last copy opens), the hashed build files under
-`/assets/` cache-first (files no current page references are dropped after each fresh load), and Lexend
-from Google Fonts. Supabase and `/api` requests are never touched, so data still goes through the
-phone-first store above.
+**Opens on the phone's copy.** A launch never waits for the network when this phone has a copy: `Auth.jsx`
+opens on the saved sign-in (`storedSession()`), even one whose hourly token has run out, and `App.jsx` on the
+saved record (`loadLocal()`). Then supabase-js renews the sign-in in the background and the saver's `refresh()`
+asks only when the account was last written, downloading the record if another device saved since. Until that
+check is done (`live` in `App.jsx`), nothing is sent to Google Health, the review schedule or push. Edits made
+meanwhile keep the version they were made to (`base`), so they merge even if the app is closed first. Only a
+sign-in the server turns down goes to the sign-in screen; no signal doesn't. Without a working sign-in,
+supabase-js would send requests with the public key and get "no rows" back as a success, so
+`src/supabase-client.js` fails those instead. A phone with no copy yet still waits for the account.
+
+**Opens with no signal, or a slow one.** `public/sw.js` keeps a copy of the app itself. The page comes from
+the network if it answers within 0.8 s, so a launch is normally the newest version; past that, or offline, the
+saved copy opens and the newer one is saved for the next launch. The hashed build files under `/assets/`
+(Lexend among them, `src/fonts.css`) are cache-first, and kept until neither the saved page nor the one before
+it needs them; `vercel.json` lets browsers reuse them for an hour, so
+saving the copy doesn't download them again (not for good: Vercel puts the same header on a 404, and a phone
+that asked mid-deployment would remember "not found"). The copy is first saved a couple of seconds
+after the app has loaded, so it doesn't compete with it. Supabase and `/api` requests are never touched, so data
+still goes through the phone-first store above. `npm run test:launch` checks all this on the real build.
+
+**Two files of code.** The launch loads only what Today needs. Every other screen is listed in `src/screens.js`
+and comes in a second file about 0.1 s after Today is up (`src/lib/later.jsx`); `src/lib/router.js` gives it a
+moment if a tap beats it. `App.jsx` uses those screens through `later("Name")`: importing one straight from its
+own file there would put it back into the launch. The service worker finds the second file by its name
+(`/assets/screens-…`) and saves a version only once it has both, so every screen opens offline.
 
 Weekly reviews are saved in the same table (`week-review:<last day>`). Everything that grows fast
 (food, coach chat, heart rate links) has its own tables, below. **Settings → Export** gives a CSV or

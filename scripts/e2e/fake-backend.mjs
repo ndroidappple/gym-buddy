@@ -19,11 +19,14 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const user = (meta) => ({ id: USER.id, aud: "authenticated", role: "authenticated", email: USER.email, app_metadata: { provider: "email" }, user_metadata: meta, created_at: "2026-01-01T00:00:00Z" });
 
 /** A session the app reads as signed in (its token is never checked: every request it signs is answered here). */
-function session(meta) {
-  const exp = Math.floor(Date.now() / 1000) + 365 * 86400;
+function session(meta, ttl = 365 * 86400) {
+  const exp = Math.floor(Date.now() / 1000) + ttl;
   const access_token = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: USER.id, email: USER.email, role: "authenticated", aud: "authenticated", exp })}.e2e`;
-  return { access_token, refresh_token: "e2e-refresh", token_type: "bearer", expires_in: 365 * 86400, expires_at: exp, user: user(meta) };
+  return { access_token, refresh_token: "e2e-refresh", token_type: "bearer", expires_in: ttl, expires_at: exp, user: user(meta) };
 }
+
+/** A saved sign-in, for tests that set up the phone themselves. */
+export const savedSignIn = () => session({ name_asked: true, first_name: "Nick" });
 
 /* An /api handler answers JSON by returning it. For anything else it returns one of these: text()
    for a body sent as is (the coach's text/plain answer, records and all), or streaming() for one that
@@ -118,9 +121,10 @@ function query(rows, params) {
  * Answers the page's Supabase and /api requests. Call before page.goto.
  * seed: { tables: { name: rows[] }, userMeta, localStorage: { key: value } }; api: { "/api/food": (url, body) => json, or text() / streaming().answer };
  * rpc: { schedule_rest_alert: (body) => json } for database functions; init: a script run before the app's own.
+ * expired: the saved sign-in's hour is up, so it's renewed first; token: async () => status answers that ("abort" for no signal, 200 by default).
  * Returns { tables, requests }: the live tables (what the app saved) and every request seen, to assert on.
  */
-export async function installFakeBackend(context, { tables: seed = {}, userMeta = { name_asked: true }, localStorage: local = {}, api = {}, rpc: rpcs = {}, init = null } = {}) {
+export async function installFakeBackend(context, { tables: seed = {}, userMeta = { name_asked: true }, localStorage: local = {}, api = {}, rpc: rpcs = {}, init = null, expired = false, token = null } = {}) {
   const tables = Object.fromEntries(Object.entries(seed).map(([k, rows]) => [k, rows.map((r) => ({ ...r }))]));
   const requests = [];
   let meta = { ...userMeta };
@@ -132,7 +136,7 @@ export async function installFakeBackend(context, { tables: seed = {}, userMeta 
     sessionStorage.setItem("e2e-seeded", "1");
     localStorage.setItem(key, JSON.stringify(s));
     for (const [k, v] of Object.entries(extra)) localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v));
-  }, [`sb-${ref}-auth-token`, session(meta), local]);
+  }, [`sb-${ref}-auth-token`, session(meta, expired ? -60 : undefined), local]);
 
   if (init) await context.addInitScript(init);
 
@@ -144,6 +148,49 @@ export async function installFakeBackend(context, { tables: seed = {}, userMeta 
       return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     }
     const url = new URL(req.url());
+
+    // Storage: private buckets (upload, batch signed URLs, private object fetch, delete).
+    if (url.pathname.startsWith("/storage/v1/")) {
+      const storage = (tables.__storage ||= {});
+      // Batch createSignedUrls: POST /storage/v1/object/sign/:bucket
+      const signMatch = url.pathname.match(/^\/storage\/v1\/object\/sign\/([^/]+)$/);
+      if (signMatch && req.method() === "POST") {
+        const b = req.postData() ? JSON.parse(req.postData()) : {};
+        const paths = Array.isArray(b.paths) ? b.paths : [];
+        requests.push({ method: req.method(), path: url.pathname, search: url.search, body: b });
+        return json(route, 200, paths.map((p) => ({
+          error: null,
+          path: p,
+          signedURL: `/object/sign/${signMatch[1]}/${p}?token=e2e-signed`,
+        })));
+      }
+      // Signed download: GET /storage/v1/object/sign/:bucket/:path...
+      const dlMatch = url.pathname.match(/^\/storage\/v1\/object\/sign\/([^/]+)\/(.+)$/);
+      if (dlMatch && req.method() === "GET") {
+        const key = `${dlMatch[1]}/${dlMatch[2]}`;
+        const buf = storage[key] || Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+        return route.fulfill({ status: 200, contentType: "image/jpeg", headers: { "access-control-allow-origin": "*" }, body: buf });
+      }
+      // Delete objects: DELETE /storage/v1/object/:bucket
+      const delMatch = url.pathname.match(/^\/storage\/v1\/object\/([^/]+)$/);
+      if (delMatch && req.method() === "DELETE") {
+        const b = req.postData() ? JSON.parse(req.postData()) : {};
+        requests.push({ method: req.method(), path: url.pathname, search: url.search, body: b });
+        for (const p of (b.prefixes || [])) delete storage[`${delMatch[1]}/${p}`];
+        return json(route, 200, []);
+      }
+      // Upload object: POST/PUT /storage/v1/object/:bucket/:path...
+      const upMatch = url.pathname.match(/^\/storage\/v1\/object\/([^/]+)\/(.+)$/);
+      if (upMatch && (req.method() === "POST" || req.method() === "PUT")) {
+        const key = `${upMatch[1]}/${upMatch[2]}`;
+        const raw = req.postDataBuffer() || Buffer.alloc(0);
+        storage[key] = raw;
+        requests.push({ method: req.method(), path: url.pathname, search: url.search, bytes: raw.length });
+        return json(route, 200, { Key: key, Id: upMatch[2] });
+      }
+      return json(route, 404, { message: `e2e: no storage fake for ${url.pathname}` });
+    }
+
     const body = req.postData() ? JSON.parse(req.postData()) : null;
     requests.push({ method: req.method(), path: url.pathname, search: url.search, body });
 
@@ -152,7 +199,12 @@ export async function installFakeBackend(context, { tables: seed = {}, userMeta 
       if (req.method() === "PUT") meta = { ...meta, ...(body?.data || {}) };
       return json(route, 200, user(meta));
     }
-    if (url.pathname === "/auth/v1/token") return json(route, 200, session(meta));
+    if (url.pathname === "/auth/v1/token") {
+      const status = (await token?.()) ?? 200;
+      if (status === "abort") return route.abort().catch(() => {});
+      if (status !== 200) return json(route, status, { code: "refresh_token_not_found", error_code: "refresh_token_not_found", msg: "Invalid Refresh Token" });
+      return json(route, 200, session(meta));
+    }
     if (url.pathname === "/auth/v1/logout") return json(route, 204);
 
     // Database functions: nothing to report (no history, no push subscriptions).

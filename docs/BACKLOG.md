@@ -27,7 +27,7 @@ Priority order reflects what adds the most daily value first. Native Apple / App
   - Show hard working sets per muscle group right on Progress (mid-week, not only in Sunday's Week in Review), alongside recent balance/recovery context.
 - [ ] **Body measurements**
   - Log waist, chest, arms, thighs, etc. with trend charts next to bodyweight—especially useful when scale weight stalls during a cut or recomposition.
-- [ ] **Side-by-side progress photos**
+- [x] **Side-by-side progress photos**
   - Take or attach dated progress photos and compare any two dates side by side to see visual changes over time.
 - [ ] **Shareable milestone cards & Year in Review**
   - Clean, tap-to-share summary cards for PRs, finished phases, and monthly/yearly training recaps.

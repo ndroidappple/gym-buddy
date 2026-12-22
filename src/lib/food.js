@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { supabase } from "../supabase-client.js";
+import { supabase, storedUserId } from "../supabase-client.js";
 import { today } from "./util.js";
 import { addDays } from "./nutrition.js";
 
@@ -119,9 +119,8 @@ export function useFood(enabled) {
     if (!enabled) return;
     let alive = true;
     (async () => {
-      const { data } = await supabase.auth.getSession();
-      const id = data.session?.user?.id;
-      if (!id || !alive) return;
+      const id = storedUserId();
+      if (!id) return;
       setUid(id);
       const local = readLocal(id) || EMPTY;
       stateRef.current = local;
