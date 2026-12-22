@@ -1591,7 +1591,7 @@ test("launch: a sign-in the server turns down goes to the sign-in screen", async
 const reviewSeed = (on) => {
   const weekEnd = day(-1);
   const sessions = [-24, -17, -10, -3].map((d, i) => workout(`rv${i}`, "push", day(d), { "Flat DB Press": [[60 + i * 5, 10], [60 + i * 5, 9]] }));
-  const recovery = Object.fromEntries(Array.from({ length: 35 }, (_, i) => [day(-1 - i), { sleep: { asleep: i < 7 ? 400 : 450 }, rhr: i < 7 ? 58 : 55, hrv: i < 7 ? 52 : 60 }]));
+  const recovery = Object.fromEntries(Array.from({ length: 35 }, (_, i) => [day(-1 - i), { sleep: { asleep: i < 7 ? [410, 455, 290, 425, 380, 440, 400][i] : 450 }, rhr: i < 7 ? 58 : 55, hrv: i < 7 ? 52 : 60 }]));
   const facts = buildWeekFacts({ sessions, program: PROGRAM, prefs: { googleHealth: { on: true } }, recovery, weekEnd });
   const story = { ...fallbackStory(facts), summary: "You slept 6h40 a night, and it showed." };
   const review = { v: 1, weekEnd, start: facts.start, generatedAt: Date.now(), gens: 1, source: "ai", model: "m", fingerprint: facts.fingerprint, facts, story };
@@ -1609,8 +1609,9 @@ test("week in review: the Sleep card shows the week against their usual", async 
   for (let i = 0; i < 9 && !(await card.count()); i++) { await page.keyboard.press("ArrowRight"); await page.waitForTimeout(150); }
   check("there's a Sleep card", await card.count() === 1);
   const said = await review.innerText();
-  check("average a night and their usual", /6h40\s*a night · usually 7h30/.test(said), said);
-  check("the coach's words", said.includes("Down from your usual 7h30."), said);
+  check("average a night against their usual", /6h40\s*a night\s*50 min under your usual 7h30/.test(said), said);
+  check("every night is on the chart", await review.getByRole("img", { name: /^Sleep each night: .*4h50, short/ }).count() === 1);
+  check("the coach adds the shortest night", /2 short nights\s*\w+day was the shortest at 4h50\./.test(said), said);
 }, reviewSeed(true));
 
 test("week in review: disconnecting Google Health takes sleep out of saved reviews", async ({ page, backend }) => {

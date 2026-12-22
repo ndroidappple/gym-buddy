@@ -80,7 +80,7 @@ const REVIEW_SCHEMA = jsonSchema({
     training: NOTE("Two or three sentences on the training: training days against their goal, where the sets went, records, what stood out."),
     nutrition: NOTE("Only when the facts have nutrition. Two or three sentences on food against their targets and goal."),
     body: NOTE("Only when the facts have body. Bodyweight and phase pace in two sentences."),
-    sleep: NOTE("Only when the facts have sleep. The week's sleep against their usual in two sentences, and what it meant for their training if anything."),
+    sleep: NOTE("Only when the facts have sleep. The card already shows the average, their usual and every night, so don't repeat those in the title or body: in two sentences, what stands out and what it meant for their training, if anything."),
     high: NOTE("The single best moment of the week, and why it matters."),
     low: NOTE("The single toughest moment of the week, honestly, and what to take from it."),
     trends: { type: "array", maxItems: 3, items: NOTE("A multi-week trend (three or more weeks of data only), with its numbers."), description: "Empty when there isn't enough history." },

@@ -10,7 +10,7 @@ import { reducedMotion } from "../lib/motion.js";
 import { cachedReview, loadReview, requestReview } from "../lib/reviews.js";
 import { rangeLabel, MAX_GENERATIONS, WEEKDAYS, wholeSentences } from "../lib/weekReview.js";
 import { hm } from "../lib/recovery.js";
-import { num, fmtW, shortDate } from "../lib/util.js";
+import { num, fmtW, shortDate, plural } from "../lib/util.js";
 
 /* The week in review, as full-screen story cards. Tap the right of the screen (or swipe left) for
    the next card, the left for the previous one; ✕, Escape or a swipe down closes it at any card.
@@ -380,26 +380,85 @@ function Body({ review }) {
   );
 }
 
-/** The week's sleep from the lifter's watch: average a night against their usual, short nights,
-    resting heart rate and HRV, and (once there's enough) how their lifts go after short nights. */
+/** "6h40" as a headline number, its unit small so the digits read as two numbers. */
+function Hours({ min }) {
+  return <>{Math.floor(min / 60)}<span className="rv-unit">h</span>{String(Math.round(min % 60)).padStart(2, "0")}</>;
+}
+
+/** The week's sleep from the lifter's watch: average a night against their usual, every night (short
+    ones hollow), resting heart rate and HRV, and (once there's enough) how their lifts go after short nights. */
 function Sleep({ review }) {
   const { facts: f, story: s } = review;
   const sl = f.sleep;
+  const gap = sl.usualAsleep ? sl.avgAsleep - sl.usualAsleep : null;
+  const vs = gap == null ? null : Math.abs(gap) < 10 ? `Right around your usual ${hm(sl.usualAsleep)}` : `${hm(Math.abs(gap))} ${gap > 0 ? "over" : "under"} your usual ${hm(sl.usualAsleep)}`;
+  const body = [
+    sl.avgRhr != null && { label: "Resting heart rate", value: sl.avgRhr, unit: "bpm", sub: sl.usualRhr && `usually ${sl.usualRhr}` },
+    sl.avgHrv != null && { label: "HRV", value: sl.avgHrv, unit: "ms", sub: sl.usualHrv && `usually ${sl.usualHrv}` },
+  ].filter(Boolean);
   const p = sl.pattern;
+  const lifts = (x) => ({ value: signed(x.pct), unit: "%", sub: plural(x.n, "workout") });
   return (
-    <div className="rv-body">
-      <p className="rv-kicker">Sleep</p>
-      <p className="rv-big">{hm(sl.avgAsleep)}<small> a night{sl.usualAsleep ? ` · usually ${hm(sl.usualAsleep)}` : ""}</small></p>
-      <div className="rv-stats">
-        <Stat label="nights tracked" value={sl.nights} />
-        <Stat label="short nights" value={sl.short} />
-        {sl.avgRhr != null && <Stat label="resting bpm" value={sl.avgRhr} sub={sl.usualRhr ? `usually ${sl.usualRhr}` : null} />}
-        {sl.avgHrv != null && <Stat label="HRV ms" value={sl.avgHrv} sub={sl.usualHrv ? `usually ${sl.usualHrv}` : null} />}
+    <div className="rv-body rv-sleep">
+      <div>
+        <p className="rv-kicker">Sleep</p>
+        <p className="rv-big"><Hours min={sl.avgAsleep} /><small> a night</small></p>
+        {vs && <p className="rv-vs">{vs}</p>}
+        {sl.nights < 7 && <p className="rv-tracked">{sl.nights} of 7 nights tracked</p>}
       </div>
-      {p && (
-        <p className="rv-phase">After short nights your lifts ran {p.short.pct >= 0 ? "+" : "−"}{num(Math.abs(p.short.pct))}% against your recent level ({p.short.n} workouts); after the rest, {p.rest.pct >= 0 ? "+" : "−"}{num(Math.abs(p.rest.pct))}% ({p.rest.n}).</p>
-      )}
+      {sl.days && <Nights days={sl.days} usual={sl.usualAsleep} />}
       <Says note={s.sleep} />
+      {body.length > 0 && <Pair items={body} />}
+      {p && <Pair title="Your lifts, against your recent level" items={[{ label: "After short nights", ...lifts(p.short) }, { label: "After other nights", ...lifts(p.rest) }]} />}
+    </div>
+  );
+}
+
+/** Each night as a column from zero, its hours at the foot, and a dashed line at their usual. */
+function Nights({ days, usual }) {
+  const W = 300, H = 138, B = 20, top = 6, bw = 38, gap = (W - bw * 7) / 6;
+  const max = Math.max(usual || 0, ...days.map((d) => d.asleep || 0)) * 1.04;
+  const y = (v) => top + (1 - v / max) * (H - B - top);
+  const dayName = (d) => WEEKDAYS[new Date(d + "T12:00:00").getDay()];
+  return (
+    <div className="rv-nights">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img"
+        aria-label={`Sleep each night: ${days.map((d) => `${dayName(d.date)} ${d.asleep ? hm(d.asleep) + (d.short ? ", short" : "") : "not tracked"}`).join("; ")}`}>
+        {days.map((d, i) => {
+          const x = i * (bw + gap), h = d.asleep ? H - B - y(d.asleep) : 0;
+          return (
+            <g key={d.date}>
+              {!d.asleep ? <rect x={x} y={H - B - 4} width={bw} height={4} rx={2} className="rv-kcal-none" />
+                // The outline is drawn inside the column, so a short night is as wide as the rest.
+                : d.short ? <rect x={x + 1} y={y(d.asleep) + 1} width={bw - 2} height={h - 2} rx={7} className="rv-night short" />
+                : <rect x={x} y={y(d.asleep)} width={bw} height={h} rx={8} className="rv-night" />}
+              {d.asleep && <text x={x + bw / 2} y={h < 24 ? y(d.asleep) - 5 : H - B - 9} textAnchor="middle" className={"rv-night-v" + (d.short || h < 24 ? " out" : "")}>{hm(d.asleep).replace(" min", "m")}</text>}
+              <text x={x + bw / 2} y={H - 4} textAnchor="middle" className="rv-axis">{dayLetter(d.date)}</text>
+            </g>
+          );
+        })}
+        {usual && <line x1={0} x2={W} y1={y(usual)} y2={y(usual)} className="rv-target" />}
+      </svg>
+      <p className="rv-legend">
+        {usual && <span><span className="rv-line-key" aria-hidden="true" />your usual</span>}
+        {days.some((d) => d.short) && <span><span className="rv-short-key" aria-hidden="true" />short night</span>}
+      </p>
+    </div>
+  );
+}
+
+/** Two numbers side by side on one surface: { label, value, unit, sub }. */
+function Pair({ title, items }) {
+  return (
+    <div className="rv-pair">
+      {title && <p className="rv-pair-title">{title}</p>}
+      {items.map((x) => (
+        <div key={x.label}>
+          <span className="rv-pair-l">{x.label}</span>
+          <span className="rv-pair-v">{x.value}<small>{x.unit}</small></span>
+          {x.sub && <span className="rv-pair-s">{x.sub}</span>}
+        </div>
+      ))}
     </div>
   );
 }

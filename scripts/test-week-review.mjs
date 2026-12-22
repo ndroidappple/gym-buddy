@@ -127,9 +127,15 @@ if (isMain) {
   // Sleep: its card's words, and taking it out of a saved review once Google Health is disconnected.
   const nights = (week) => Object.fromEntries(Array.from({ length: 35 }, (_, i) => [addDays(WEEK_END, -i), { sleep: { asleep: i < 7 ? week : 450 } }]));
   const slept = (week) => buildWeekFacts({ ...a, prefs: { ...a.prefs, googleHealth: { on: true } }, recovery: nights(week), weekEnd: WEEK_END });
-  assert.match(fallbackStory(slept(400)).sleep.body, /^Down from your usual 7h30\./);
-  assert.match(fallbackStory(slept(480)).sleep.body, /^Up from your usual 7h30\./);
-  assert.match(fallbackStory(slept(450)).sleep.body, /^Right around your usual 7h30\./);
+  assert.deepEqual([slept(400).sleep.days.length, slept(400).sleep.days[6]], [7, { date: WEEK_END, asleep: 400, short: false }], "every night, for the chart");
+  assert.equal(fallbackStory(slept(400)).sleep.title, "No short nights");
+  const rough = nights(440);
+  rough[addDays(WEEK_END, -3)] = { sleep: { asleep: 285 } }; // Thursday
+  delete rough[addDays(WEEK_END, -5)];
+  const fr = buildWeekFacts({ ...a, prefs: { ...a.prefs, googleHealth: { on: true } }, recovery: rough, weekEnd: WEEK_END });
+  assert.deepEqual([fr.sleep.nights, fr.sleep.days[1].asleep, fr.sleep.days[3].short], [6, null, true], "a missed night and a short one");
+  assert.equal(fallbackStory(fr).sleep.title, "1 short night");
+  assert.match(fallbackStory(fr).sleep.body, /^Thursday was the shortest at 4h45\./);
   const saved = { v: 1, weekEnd: WEEK_END, gens: 2, source: "ai", model: "m", facts: slept(400), story: { ...fallbackStory(slept(400)), summary: "You slept 6h40 a night." } };
   const clean = withoutSleep(saved);
   assert.ok(!/slept|sleep":{|6h40/i.test(JSON.stringify(clean)), "no sleep left, in the facts or a coach's words");

@@ -119,7 +119,7 @@ console.log("review agent: all checks passed");
     assert.ok(r.story.headline && r.facts.weekEnd === saturday && r.gens === 1);
     assert.ok(kv[`week-review:${saturday}`], "saved to the account");
     assert.deepEqual([r.facts.sleep?.nights, r.facts.sleep?.avgAsleep, r.facts.sleep?.usualAsleep], [7, 400, 450], "the account's sleep reaches the review");
-    assert.equal(r.story.sleep?.title, "6h40 a night", "so its Sleep card has words");
+    assert.equal(r.story.sleep?.title, "No short nights", "so its Sleep card has words");
     assert.equal(kv[`week-review-pending:${saturday}`], undefined, "the being-written marker is cleared");
     const again = await (await post({ weekEnd: saturday })).json();
     assert.equal(again.generatedAt, r.generatedAt, "saved review comes back without a new run");

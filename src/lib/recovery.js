@@ -150,7 +150,8 @@ export function recoveryLines(rec = {}, today, days = 14) {
 
 /**
  * Sleep across a week (dates start..end) against the 4 weeks before: nights tracked, average asleep,
- * short nights, and average resting heart rate and HRV. Null with no nights.
+ * short nights, each day's night (`days`; asleep null when not tracked), and average resting heart rate
+ * and HRV. Null with no nights.
  */
 export function weekSleep(rec = {}, start, end) {
   const inWeek = Object.entries(rec).filter(([d]) => d >= start && d <= end);
@@ -158,8 +159,11 @@ export function weekSleep(rec = {}, start, end) {
   if (!asleep.length) return null;
   const before = Object.entries(rec).filter(([d]) => d >= addDays(start, -28) && d < start).map(([, e]) => e);
   const mean = (xs) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
+  const days = [];
+  for (let d = start; d <= end; d = addDays(d, 1)) days.push({ date: d, asleep: rec[d]?.sleep?.asleep || null, short: !!readiness(rec, d)?.short });
   return {
     nights: asleep.length,
+    days,
     avgAsleep: mean(asleep),
     usualAsleep: mean(before.map((e) => e.sleep?.asleep).filter((x) => x > 0)),
     short: inWeek.filter(([d]) => readiness(rec, d)?.short).length,

@@ -535,13 +535,14 @@ export function fallbackStory(f) {
     coach: head,
   };
   const sl = f.sleep;
+  // The card shows the average, the usual and every night, so the coach adds what stands out.
+  const least = sl && sl.days?.filter((d) => d.asleep).sort((a, c) => a.asleep - c.asleep)[0];
   const sleep = sl && {
-    title: `${hm(sl.avgAsleep)} a night`,
+    title: sl.short ? plural(sl.short, "short night") : "No short nights",
     body: [
-      !sl.usualAsleep ? "" : Math.abs(sl.avgAsleep - sl.usualAsleep) < 10 ? `Right around your usual ${hm(sl.usualAsleep)}.`
-        : `${sl.avgAsleep > sl.usualAsleep ? "Up" : "Down"} from your usual ${hm(sl.usualAsleep)}.`,
-      sl.short ? `${plural(sl.short, "short night")} for you.` : "No short nights.",
-      sl.pattern ? (sl.pattern.diff > 0 ? `Your lifts run ${num(sl.pattern.diff)}% stronger after your normal nights than after short ones.` : "Short nights haven't dented your lifts so far.") : "",
+      least && sl.nights > 1 ? `${WEEKDAYS[weekday(least.date)]} was the shortest at ${hm(least.asleep)}.` : "",
+      sl.pattern ? (sl.pattern.diff > 0 ? `Your lifts run ${num(sl.pattern.diff)}% stronger after your normal nights than after short ones.` : "Short nights haven't dented your lifts so far.")
+        : sl.short ? "On a day like that, match last time instead of chasing a record." : "Keep that up and your lifts get a fair shot.",
     ].filter(Boolean).join(" "),
     coach: head,
   };
