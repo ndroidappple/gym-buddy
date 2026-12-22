@@ -1,4 +1,4 @@
-import { supabase } from "../supabase-client.js";
+import { supabase, storedUserId } from "../supabase-client.js";
 import { REVIEW_PREFIX, reviewKey } from "./weekReview.js";
 
 /* Week in review storage on the phone side. Reviews are written by api/review.js and saved to the
@@ -6,10 +6,6 @@ import { REVIEW_PREFIX, reviewKey } from "./weekReview.js";
    opens instantly (and offline), and asks the server to write one. */
 
 const CACHE = (uid) => `gymbuddy-reviews:${uid}`;
-async function uid() {
-  const { data } = await supabase.auth.getSession();
-  return data.session?.user?.id || null;
-}
 function readCache(id) {
   try { return (id && JSON.parse(localStorage.getItem(CACHE(id)))) || {}; } catch { return {}; }
 }
@@ -24,24 +20,19 @@ function remember(id, review) {
 const summaries = (reviews) => Object.values(reviews).sort((a, b) => b.weekEnd.localeCompare(a.weekEnd))
   .map((r) => ({ weekEnd: r.weekEnd, headline: r.story?.headline || "" }));
 
-/* Who's signed in, known without waiting, so a list can draw from this phone's copies on its first
-   frame instead of popping in once the account answers. */
-let signedIn = null;
-supabase.auth.onAuthStateChange((_e, s) => { signedIn = s?.user?.id || null; });
-
 /** The reviews this phone already has, newest first, right now: what a list shows while listReviews asks the account. */
 export function cachedReviews(limit = 26) {
-  return summaries(readCache(signedIn)).slice(0, limit);
+  return summaries(readCache(storedUserId())).slice(0, limit);
 }
 
 /** This phone's copy of a week's review, if it has one. */
 export async function cachedReview(weekEnd) {
-  return readCache(await uid())[weekEnd] || null;
+  return readCache(storedUserId())[weekEnd] || null;
 }
 
 /** A week's review from the account (null if it hasn't been written). */
 export async function loadReview(weekEnd) {
-  const id = await uid();
+  const id = storedUserId();
   const r = await window.storage.get(reviewKey(weekEnd));
   const review = r?.value ? JSON.parse(r.value) : null;
   remember(id, review);
@@ -50,7 +41,7 @@ export async function loadReview(weekEnd) {
 
 /** Past reviews, newest first: [{ weekEnd, headline }]. Falls back to the phone's copies offline. */
 export async function listReviews(limit = 26) {
-  const id = await uid();
+  const id = storedUserId();
   try {
     const { data, error } = await supabase.from("storage_kv").select("key, value").eq("user_id", id)
       .like("key", `${REVIEW_PREFIX}%`).order("key", { ascending: false }).limit(limit);
@@ -76,7 +67,7 @@ export function requestReview(weekEnd, { refresh = false } = {}) {
 const inflight = new Map();
 
 async function send(weekEnd, refresh) {
-  const id = await uid();
+  const id = storedUserId();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   let res;
@@ -104,7 +95,7 @@ async function send(weekEnd, refresh) {
  * since the last save from this phone, including the phone's time zone (travel).
  */
 export async function syncSchedule(r) {
-  const id = await uid();
+  const id = storedUserId();
   if (!id) return;
   const row = { user_id: id, enabled: !!r.on, notify: r.notify !== false, day: r.day, hour: r.hour, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" };
   const key = `gymbuddy-review-schedule:${id}`, sig = JSON.stringify(row);

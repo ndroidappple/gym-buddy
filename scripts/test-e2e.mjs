@@ -891,7 +891,7 @@ test("keyboard: a sheet that opens typing hands the keyboard over without the pa
   // the measure below was already stale. The button is there once the transition has swapped screens.
   await add.waitFor();
   await page.waitForFunction(() => !document.activeViewTransition);
-  // Lexend (Google Fonts, display=swap) lands 50 to 75 ms after the screen: a line under the open card
+  // Lexend (font-display: swap) can land just after the screen: a line under the open card
   // rewraps and moves the button 19px down, so a click aimed before it hit the row above, and Playwright
   // scrolled the page to retry (about 1 run in 8). Measure and tap once it's in.
   await page.evaluate(() => Promise.all([400, 500, 600, 700, 800].map((w) => document.fonts.load(`${w} 16px Lexend`))).then(() => document.fonts.ready));
@@ -1100,6 +1100,8 @@ async function openCoachChat(page) {
   const chat = page.getByRole("dialog");
   await chat.getByRole("textbox", { name: "Your message for Tank" }).waitFor();
   await chat.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished))); // slid all the way in
+  // The screen change under it done too: until then the whole page is a picture, and a point on it hits nothing.
+  await page.waitForFunction(() => !document.getAnimations().some((a) => a.effect?.pseudoElement?.startsWith("::view-transition")));
   return chat;
 }
 const starter = (chat, q) => chat.getByRole("group", { name: "Suggested questions" }).getByRole("button", { name: q });
@@ -1475,6 +1477,159 @@ coachTest("add food: a meal photo is prepped, sent to the coach with its note, r
   check("photo meal saved to lunch", logged && logged.meal === "lunch" && logged.name === "Chicken Rice Bowl" && logged.source === "ai", JSON.stringify(logged));
 });
 
+/* Progress: live weekly sets per muscle, tap-to-expand lift breakdown, and stepping back a week. */
+test("progress: Sets per muscle shows this week's working sets, expands to lifts, and steps to last week", async ({ page }) => {
+  await page.goto(new URL("#/progress", page.url()).href);
+  const card = page.getByRole("region", { name: "Sets per muscle this week" });
+  await card.waitFor();
+  check("starts on This week", (await card.innerText()).includes("This week"));
+
+  const chestBtn = card.getByRole("button", { name: /^Chest:/ });
+  await chestBtn.waitFor();
+  check("shows this week's chest sets", /Chest: 7 sets/.test(await chestBtn.getAttribute("aria-label") || ""));
+  await chestBtn.click();
+  await card.getByRole("link", { name: /Incline Smith Press/ }).waitFor();
+  check("shows 4-week avg when expanded", (await card.innerText()).includes("4-wk avg 6"));
+
+  await card.getByRole("button", { name: "Previous week" }).click();
+  await card.getByText("Last week").waitFor();
+  check("last week chest sets shown", /Chest: 6 sets/.test(await card.getByRole("button", { name: /^Chest:/ }).getAttribute("aria-label") || ""));
+}, account({
+  sessions: [
+    workout("w-prev", "push", day(-7), {
+      "Incline Smith Press": [[150, 8], [150, 8], [150, 7]],
+      "Flat DB Press": [[65, 10], [65, 9], [65, 9]],
+    }),
+    workout("w-now", "push", day(0), {
+      "Incline Smith Press": [[155, 8], [155, 8], [155, 8], [155, 7]],
+      "Flat DB Press": [[70, 10], [70, 10], [70, 9]],
+      "Tricep Pushdown (Rope)": [[55, 12], [55, 12], [55, 11]],
+    }),
+  ],
+}));
+
+/* Progress photos: private cloud upload, auto-stamped weight, Side-by-Side + Slider compare, and two-tap delete. */
+test("progress: private cloud progress photos upload, compare side-by-side & slider, and delete cleanly", async ({ page, backend }) => {
+  await page.goto(new URL("#/progress", page.url()).href);
+  const section = page.getByRole("region", { name: "Progress photos" });
+  await section.waitFor();
+
+  // Seeded with one earlier Front photo (8 weeks ago at 188.4 lb); upload today's Front photo.
+  await section.getByRole("button", { name: "Add photo" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("heading", { name: "Progress photos" }).waitFor();
+
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "front.png", mimeType: "image/png", buffer: png });
+  await dialog.getByText("New progress photo").waitFor();
+  // Auto-filled from today's weigh-in (182.2 lb).
+  const weightInput = dialog.getByLabel("Weight (lb)");
+  check("weight auto-filled from closest weigh-in", await weightInput.inputValue() === "182.2", await weightInput.inputValue());
+  await dialog.getByLabel("Note (optional)").fill("Morning, fasted");
+  await dialog.getByRole("button", { name: "Save privately" }).click();
+
+  await dialog.getByRole("tab", { name: "Gallery (2)" }).waitFor();
+  check("uploaded binary to user-scoped private bucket", Object.keys(backend.tables.__storage || {}).some((k) => k.startsWith(`progress-photos/${USER.id}/`) && k.endsWith(".jpg")));
+  check("saved metadata row with note and weight", backend.tables.progress_photos.some((r) => r.note === "Morning, fasted" && r.weight_lb === 182.2));
+
+  // Switch to Compare: shows 8 weeks apart · −6.2 lb in Side-by-Side and Slider modes.
+  await dialog.getByRole("tab", { name: "Compare" }).click();
+  await dialog.getByLabel("Side by side comparison").waitFor();
+  check("compare banner shows span and weight delta", (await dialog.locator(".compare-delta").innerText()).includes("8 weeks apart · −6.2 lb"), await dialog.locator(".compare-delta").innerText());
+
+  await dialog.getByRole("button", { name: "Slider" }).click();
+  await dialog.getByLabel("Interactive comparison slider").waitFor();
+  await dialog.getByRole("slider", { name: "Slide between before and after photos" }).fill("72");
+
+  // Go back to Gallery, open detail on newest photo, and delete with two-tap confirm.
+  await dialog.getByRole("tab", { name: "Gallery (2)" }).click();
+  await dialog.locator(".photos-tile").first().click();
+  await dialog.getByText("Morning, fasted").waitFor();
+  await dialog.getByRole("button", { name: "Delete photo" }).click();
+  await dialog.getByRole("button", { name: "Tap again to delete permanently" }).click();
+  await dialog.getByRole("tab", { name: "Gallery (1)" }).waitFor();
+  check("deleted photo row from database", backend.tables.progress_photos.length === 1);
+}, (() => {
+  const seed = account({ weighins: [{ date: day(-56), bw: 188.4 }, { date: day(0), bw: 182.2 }] });
+  seed.tables.progress_photos = [{
+    id: "00000000-0000-4000-8000-0000000000a1",
+    user_id: USER.id,
+    date: day(-56),
+    pose: "front",
+    storage_path: `${USER.id}/earlier.jpg`,
+    weight_lb: 188.4,
+    note: "Cut start",
+    created_at: `${day(-56)}T08:00:00Z`,
+  }];
+  return seed;
+})());
+
+/* Opening on the phone's saved copy (lib/store.js loadLocal): the sign-in's hour is up and the signal is bad. */
+const saved = (seed) => JSON.parse(seed.tables.storage_kv[0].value);
+/** `seed` on a phone that has its copy (as `local`: { data, dirty, base }) while renewing the sign-in answers `token`. */
+const phoneCopy = (seed, local, token, extra = {}) => ({ ...seed, expired: true, token, localStorage: { [`ironlog-v2:${USER.id}`]: { savedAt: 1, dirty: false, stamp: "2026-10-01T15:00:00Z", ...local }, ...extra } });
+const lateToken = () => { let go; const held = new Promise((ok) => { go = ok; }); return { answer: () => held, go }; };
+const OPEN_BASE = account({ sessions: [workout("w1", "push", day(-3), { "Bench Press": [[135, 8]] })] });
+const moved = () => { // another device has since logged a workout and changed a setting
+  const s = account({ sessions: [workout("w2", "pull", day(-1), { "Barbell Row": [[115, 8]] }), workout("w1", "push", day(-3), { "Bench Press": [[135, 8]] })], prefs: { headCoach: "brick" } });
+  s.tables.storage_kv[0].updated_at = "2026-10-02T15:00:00Z";
+  return s;
+};
+
+const stall = lateToken();
+test("launch: opens on the phone's copy while the sign-in is still being renewed, then catches up", async ({ page, backend }) => {
+  await page.locator(".tabbar, nav").first().waitFor();
+  check("open before the account answered", !backend.requests.some((r) => r.path.startsWith("/rest/")));
+  // An edit made before anything has synced.
+  await page.goto(new URL("#/settings", page.url()).href);
+  await page.getByRole("switch", { name: /Dark Mode/ }).click();
+  stall.go(200);
+  check("the edit reaches the account", await until(() => savedState(backend).prefs?.theme === "light"), JSON.stringify(savedState(backend).prefs));
+  const s = savedState(backend);
+  check("the other device's workout is kept", s.sessions.map((x) => x.id).sort().join() === "w1,w2", JSON.stringify(s.sessions.map((x) => x.id)));
+  check("the other device's setting is kept", s.prefs.headCoach === "brick", s.prefs.headCoach);
+}, phoneCopy(moved(), { data: saved(OPEN_BASE) }, stall.answer));
+
+test("launch: nothing changed since, so the record isn't downloaded or saved again", async ({ page, backend }) => {
+  await page.locator(".tabbar, nav").first().waitFor();
+  const kv = () => backend.requests.filter((r) => r.path.endsWith("/storage_kv") && /ironlog-v2/.test(r.search + JSON.stringify(r.body || "")));
+  check("asks when it was last written", await until(() => kv().length > 0));
+  await page.waitForTimeout(500);
+  check("and that's all", kv().every((r) => r.method === "GET" && !/select=value/.test(r.search)), kv().map((r) => r.method + r.search).join("\n"));
+}, phoneCopy(OPEN_BASE, { data: saved(OPEN_BASE) }, null));
+
+test("launch: edits left unsent when the app was closed don't undo what another device did", async ({ page, backend }) => {
+  const s = () => savedState(backend);
+  check("the edit reaches the account", await until(() => s().prefs?.sound === false), JSON.stringify(s().prefs));
+  check("the other device's workout and setting are kept", s().sessions.length === 2 && s().prefs.headCoach === "brick", JSON.stringify(s().prefs));
+}, phoneCopy(moved(), { data: { ...saved(OPEN_BASE), prefs: { ...saved(OPEN_BASE).prefs, headCoach: "tank", sound: false } }, base: { ...saved(OPEN_BASE), prefs: { ...saved(OPEN_BASE).prefs, headCoach: "tank" } }, dirty: true }, null));
+
+let signal = "abort";
+const kept = entry("Turkey Chili", "lunch", 0);
+test("launch: no signal and an expired sign-in still open the app, with the food log and queued deletes intact", async ({ page, backend }) => {
+  await page.locator(".tabbar, nav").first().waitFor();
+  await page.goto(new URL("#/nutrition", page.url()).href);
+  await page.getByText("Turkey Chili").first().waitFor();
+  await page.clock.runFor(45_000); // past supabase-js's own retries
+  await page.waitForTimeout(300);
+  check("still in the app, not sent to sign in", !(await page.locator("#auth-email").count()));
+  check("the food is still there", await page.getByText("Turkey Chili").first().isVisible());
+  check("no data was asked for without a sign-in", !backend.requests.some((r) => r.path.startsWith("/rest/")), JSON.stringify(backend.requests));
+  const food = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), `ironlog-food:${USER.id}`);
+  check("the queued delete is still queued", food.outbox.length === 1, JSON.stringify(food.outbox));
+  signal = 200;
+  await page.clock.runFor(120_000);
+  check("sent once the signal is back", await until(() => !backend.tables.food_entries.some((e) => e.name === "Old Snack")), JSON.stringify(backend.tables.food_entries.map((e) => e.name)));
+}, (() => {
+  const gone = entry("Old Snack", "snacks", 0);
+  const seed = account({ entries: [kept, gone] });
+  return { ...phoneCopy(seed, { data: saved(seed) }, async () => signal, { [`ironlog-food:${USER.id}`]: { entries: { [kept.id]: kept }, foods: {}, outbox: [{ table: "food_entries", op: "delete", id: gone.id }], history: null } }), ticking: true, errorsOk: /Failed to load resource/ };
+})());
+
+test("launch: a sign-in the server turns down goes to the sign-in screen", async ({ page }) => {
+  await page.locator("#auth-email").waitFor();
+}, { ...phoneCopy(OPEN_BASE, { data: saved(OPEN_BASE) }, async () => 400), errorsOk: /Failed to load resource|Invalid Refresh Token/ });
+
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();
 const browser = await launch();
@@ -1485,7 +1640,8 @@ for (const t of run) {
   page.setDefaultTimeout(5000);
   try {
     await t.fn({ page, backend, context }, seen);
-    check("no errors on the page", !errors.length, [...errors, ...backend.requests.filter((r) => r.path.startsWith("/api/") && !(r.path in apis()) && !(r.path in (t.seed.api || {}))).map((r) => `unfaked: ${r.method} ${r.path}${r.search}`)].join("\n    "));
+    const bad = errors.filter((e) => !t.seed.errorsOk?.test(e)); // errorsOk: what a test without signal logs anyway
+    check("no errors on the page", !bad.length, [...bad, ...backend.requests.filter((r) => r.path.startsWith("/api/") && !(r.path in apis()) && !(r.path in (t.seed.api || {}))).map((r) => `unfaked: ${r.method} ${r.path}${r.search}`)].join("\n    "));
     console.log(`✓ ${t.name}`);
   } catch (e) {
     failed++;
