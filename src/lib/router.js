@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useRef, startTransition } from "react";
 import { flushSync } from "react-dom";
 import { reducedMotion, MS, EXIT_MS } from "./motion.js";
+import { loadScreens } from "./later.jsx";
 
 const TABS = ["today", "nutrition", "progress", "settings"];
 
@@ -64,11 +65,22 @@ function navKind(from, to, dir) {
 let skipOnce = false;
 export const skipNextTransition = () => { skipOnce = true; };
 
+const LOAD_WAIT_MS = 400; // a tap before the other screens have loaded: how long the current one stays before the splash shows
+
 /** Hash routing so the phone's back gesture and browser back stay inside the app. */
 export function useRoute() {
   const [route, setRoute] = useState(() => { upgrade(); return parse(location.hash); });
   const shown = useRef(route);
-  const show = useCallback((next, dir, uaAnimated = false) => {
+  const asked = useRef(0);
+  const show = useCallback(async (next, dir, uaAnimated = false) => {
+    // Tapped in the moment after launch, before the other screens have loaded (lib/later.jsx): give them a
+    // beat, so the change animates to the screen itself. Another tap meanwhile replaces this one.
+    const ask = ++asked.current;
+    const wait = next.name === "today" ? null : loadScreens();
+    if (wait) {
+      await Promise.race([wait, new Promise((ok) => setTimeout(ok, LOAD_WAIT_MS))]);
+      if (ask !== asked.current) return;
+    }
     if (skipOnce) { skipOnce = false; uaAnimated = true; }
     const nav = navKind(shown.current, next, dir);
     shown.current = next;

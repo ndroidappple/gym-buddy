@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
+import React, { Suspense, useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
 import { PROGRAM, allDays, activeDays, listedDays, CUSTOM, normalizeProgram, warmupOf, baseOf, renameLifts, cleanDayName, dayName, freeSlot, newDay } from "./data/program.js";
 import { detailFor } from "./lib/importProgram.js";
 import { useRoute, href } from "./lib/router.js";
@@ -14,18 +14,7 @@ import { applyView } from "./lib/view.js";
 import { setHaptics } from "./lib/util.js";
 import { setSound } from "./lib/sound.js";
 import Today from "./views/Today.jsx";
-import Session from "./views/Session.jsx";
-import Summary, { OutsideSummary } from "./views/Summary.jsx";
-import Progress from "./views/Progress.jsx";
-import Lift from "./views/Lift.jsx";
-import Settings from "./views/Settings.jsx";
-import ProgramEditor from "./views/ProgramEditor.jsx";
-import ProgramList from "./views/ProgramList.jsx";
-import Export from "./views/Export.jsx";
-import AiAssistants from "./views/AiAssistants.jsx";
-import Coaches from "./views/Coaches.jsx";
-import Nutrition, { NutritionOff } from "./views/Nutrition.jsx";
-import NutritionSetup from "./components/NutritionSetup.jsx";
+import { later, loadScreens } from "./lib/later.jsx";
 import { useFood } from "./lib/food.js";
 import { useCoachThread } from "./lib/coachThread.js";
 import { withTargetHistory } from "./lib/nutritionTrends.js";
@@ -37,7 +26,6 @@ import { coachFoodContext, totals, nutritionFor } from "./lib/nutrition.js";
 import NamePrompt from "./components/NamePrompt.jsx";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import Welcome from "./components/Welcome.jsx";
-import WeekReview from "./components/WeekReview.jsx";
 import WeekReviewIntro from "./components/WeekReviewIntro.jsx";
 import { reviewState, reviewPrefs, fingerprint, latestReview } from "./lib/weekReview.js";
 import { cachedReview, loadReview, requestReview, syncSchedule } from "./lib/reviews.js";
@@ -46,6 +34,10 @@ import { useGoogleHealthSync, useHeartRate, useRecovery, useRecordedWorkouts } f
 import { mergeRecovery } from "./lib/recovery.js";
 import { summarize, withHeart, maxHrFor, estimatedBounds, hasHeart, withoutHeart, clearCurves, cachedCurve } from "./lib/heart.js";
 import { useTabFade } from "./lib/tabFade.js";
+
+// Every screen but Today comes in a second file, just after the launch (src/screens.js).
+const [Session, Summary, OutsideSummary, Progress, Lift, Settings, ProgramEditor, ProgramList, Export, AiAssistants, Coaches, Nutrition, NutritionOff, NutritionSetup, WeekReview] =
+  ["Session", "Summary", "OutsideSummary", "Progress", "Lift", "Settings", "ProgramEditor", "ProgramList", "Export", "AiAssistants", "Coaches", "Nutrition", "NutritionOff", "NutritionSetup", "WeekReview"].map(later);
 
 const TAB_VIEWS = ["today", "nutrition", "progress", "settings", "lift"];
 const TOAST_GRACE = 600; // ms a new toast survives a screen change or sheet opening that came with it
@@ -123,6 +115,13 @@ export default function App() {
     }
   }, []);
   useLayoutEffect(() => { load(); }, [load]); // before the first paint, so opening on the saved copy never flashes the splash
+
+  // The other screens, once this one is on screen: ready before the first tap.
+  useEffect(() => {
+    if (!ready) return;
+    const t = setTimeout(loadScreens, 100);
+    return () => clearTimeout(t);
+  }, [ready]);
 
   /* Another device saved since this one loaded. Take its changes, keeping anything changed here
      since `basis` (the state the merge was made against). */
@@ -598,10 +597,12 @@ export default function App() {
       view = (
         <>
           <Today {...common} review={review} />
-          <WeekReview key={route.id} weekEnd={route.id} current={current}
-            fingerprint={fingerprint({ sessions, weighins, food: foodLog }, route.id)}
-            head={head}
-            onClose={() => back(href("today"))} />
+          <Suspense fallback={null}>
+            <WeekReview key={route.id} weekEnd={route.id} current={current}
+              fingerprint={fingerprint({ sessions, weighins, food: foodLog }, route.id)}
+              head={head}
+              onClose={() => back(href("today"))} />
+          </Suspense>
         </>
       );
       break;
@@ -644,7 +645,7 @@ export default function App() {
   const activeTab = route.name === "lift" ? "progress" : route.name;
   return (
     <div className="app">
-      <ErrorBoundary resetKey={location.hash}>{view}</ErrorBoundary>
+      <ErrorBoundary resetKey={location.hash}><Suspense fallback={<Boot />}>{view}</Suspense></ErrorBoundary>
       {showTabs && <TabBar active={activeTab} onSelect={selectTab} nutrition={prefs.nutritionTab !== false} />}
       <SyncNote state={sync === "offline" || food.status === "offline" ? "offline" : slowSync ? "slow" : null} raised={showTabs} />
       <NamePrompt onName={setName} onSettled={onNameSettled} />

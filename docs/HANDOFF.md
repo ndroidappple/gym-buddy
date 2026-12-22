@@ -141,7 +141,7 @@ Tank (chest, triceps), Wings (back, biceps), Boulder (shoulders), Piston (legs),
 `src/main.jsx` applies the saved theme, registers the service worker, then renders
 `AuthGate → ErrorBoundary → App`. The path `/oauth/consent` renders the AI-app approval screen instead.
 
-`src/App.jsx` is the hub. It owns the account state, saving, program operations, health syncing and the
+`src/App.jsx` is the hub (a new screen goes in `src/screens.js` and its `later` list, not a direct import). It owns the account state, saving, program operations, health syncing and the
 route switch. Views get data and callbacks as props.
 
 | Route | Screen |

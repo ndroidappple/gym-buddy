@@ -25,6 +25,9 @@ function session(meta, ttl = 365 * 86400) {
   return { access_token, refresh_token: "e2e-refresh", token_type: "bearer", expires_in: ttl, expires_at: exp, user: user(meta) };
 }
 
+/** A saved sign-in, for tests that set up the phone themselves. */
+export const savedSignIn = () => session({ name_asked: true, first_name: "Nick" });
+
 /* An /api handler answers JSON by returning it. For anything else it returns one of these: text()
    for a body sent as is (the coach's text/plain answer, records and all), or streaming() for one that
    arrives in parts, the way the coach's answer comes in while the model writes. */

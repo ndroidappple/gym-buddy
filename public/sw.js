@@ -60,12 +60,15 @@ async function saveShell(res) {
   const shell = await caches.open(SHELL), assets = await caches.open(ASSETS);
   const html = await res.clone().text();
   const before = await (await shell.match("/", ANY))?.text() || "";
-  for (const path of named(html)) {
-    if (await assets.match(path, ANY)) continue;
+  const save = async (path) => {
+    if (await assets.match(path, ANY)) return;
     const file = await fetch(path);
     if (!file.ok) throw new Error(`${path}: ${file.status}`);
     await assets.put(path, file);
-  }
+  };
+  for (const path of named(html)) await save(path);
+  // And the screens that load after the launch (src/screens.js), so every one of them opens with no signal.
+  for (const path of await filesOf(html, assets)) if (path.startsWith("/assets/screens-")) await save(path);
   await shell.put("/", res);
   const want = new Set([...await filesOf(html, assets), ...await filesOf(before, assets)]);
   for (const req of await assets.keys()) if (!want.has(new URL(req.url).pathname)) await assets.delete(req);
@@ -74,7 +77,7 @@ async function saveShell(res) {
 const named = (text) => [...text.matchAll(/\/assets\/[\w.-]+/g)].map((m) => m[0]);
 
 /* Every build file a page can need: the ones its HTML names, and the ones those name in turn (lazy chunks,
-   "./ponyfill-….js"; fonts, "/assets/lexend-….woff2"). Those are cached when first used, not downloaded here:
+   "./ponyfill-….js"; fonts, "/assets/lexend-….woff2"). Beyond the screens, those are cached when first used, not downloaded here:
    the barcode scanner alone is 1 MB of WASM. */
 async function filesOf(html, assets) {
   const want = new Set(named(html));

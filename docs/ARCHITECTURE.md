@@ -46,6 +46,12 @@ that asked mid-deployment would remember "not found"). The copy is first saved a
 after the app has loaded, so it doesn't compete with it. Supabase and `/api` requests are never touched, so data
 still goes through the phone-first store above. `npm run test:launch` checks all this on the real build.
 
+**Two files of code.** The launch loads only what Today needs. Every other screen is listed in `src/screens.js`
+and comes in a second file about 0.1 s after Today is up (`src/lib/later.jsx`); `src/lib/router.js` gives it a
+moment if a tap beats it. `App.jsx` uses those screens through `later("Name")`: importing one straight from its
+own file there would put it back into the launch. The service worker finds the second file by its name
+(`/assets/screens-…`) and saves a version only once it has both, so every screen opens offline.
+
 Weekly reviews are saved in the same table (`week-review:<last day>`). Everything that grows fast
 (food, coach chat, heart rate links) has its own tables, below. **Settings → Export** gives a CSV or
 JSON copy any time.
