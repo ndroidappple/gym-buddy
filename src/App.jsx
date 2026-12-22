@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
 import { PROGRAM, allDays, activeDays, listedDays, CUSTOM, normalizeProgram, warmupOf, baseOf, renameLifts, cleanDayName, dayName, freeSlot, newDay } from "./data/program.js";
 import { detailFor } from "./lib/importProgram.js";
 import { useRoute, href } from "./lib/router.js";
 import { Toast, TabBar, Boot, LoadError, SyncNote, SHEET_OPEN } from "./components/ui.jsx";
-import { loadState, createSaver } from "./lib/store.js";
+import { loadLocal, loadState, createSaver } from "./lib/store.js";
 import { merge3 } from "./lib/merge.js";
 import { DEFAULT_PREFS } from "./lib/prefs.js";
 import { today, uid } from "./lib/util.js";
@@ -68,6 +68,7 @@ const fromData = (saved) => { const data = renameLifts(saved); return {
 export default function App() {
   const [ready, setReady] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [live, setLive] = useState(false); // checked against the account since opening; until then it's this phone's copy
   const [sync, setSync] = useState("synced"); // synced | pending | offline
   const [sessions, setSessions] = useState([]);
   const [program, setProgram] = useState(PROGRAM);
@@ -90,9 +91,7 @@ export default function App() {
 
   const load = useCallback(async () => {
     setLoadFailed(false);
-    try {
-      const { data, offline, base } = await loadState();
-      // A confirmed-empty account is a new user: start with no history.
+    const open = ({ data, base }) => {
       const s = fromData(data);
       setSessions(s.sessions);
       setProgram(s.program);
@@ -104,13 +103,26 @@ export default function App() {
       setCardio(s.cardio);
       // In the same shape as app state, so a merge only sees real edits (not filled-in defaults).
       saver.current.start({ ...base, data: base.data && fromData(base.data) });
-      if (offline) setSync("offline");
       setReady(true);
+    };
+    // This phone's copy opens at once, whatever the signal. Then the account is asked if anything changed.
+    try {
+      const local = loadLocal();
+      if (local) {
+        open(local);
+        saver.current.refresh(); // steps aside for the save below when there are unsent changes
+        return;
+      }
+    } catch (e) { console.error("this phone's copy wouldn't open", e); }
+    try {
+      // A confirmed-empty account is a new user: start with no history.
+      open(await loadState());
+      setLive(true);
     } catch {
       setLoadFailed(true);
     }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useLayoutEffect(() => { load(); }, [load]); // before the first paint, so opening on the saved copy never flashes the splash
 
   /* Another device saved since this one loaded. Take its changes, keeping anything changed here
      since `basis` (the state the merge was made against). */
@@ -126,7 +138,7 @@ export default function App() {
     setCardio((cur) => merge3(was.cardio, cur, next.cardio));
   };
   const saver = useRef(null);
-  if (!saver.current) saver.current = createSaver(setSync, onRemote, fromData);
+  if (!saver.current) saver.current = createSaver(setSync, onRemote, fromData, () => setLive(true));
 
   useEffect(() => {
     if (ready) saver.current.save({ sessions, program, drafts, weighins, prefs, recovery, wellness, cardio });
@@ -211,14 +223,14 @@ export default function App() {
   const latest = latestReview(rp, new Date(clock));
   /* The schedule lives on the account too, so the server writes the review at its time (and sends
      the notification) with the app closed. */
-  useEffect(() => { if (ready) syncSchedule(rp).catch(() => {}); }, [ready, rp.on, rp.day, rp.hour, rp.notify]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (live) syncSchedule(rp).catch(() => {}); }, [live, rp.on, rp.day, rp.hour, rp.notify]); // eslint-disable-line react-hooks/exhaustive-deps
   // A phone that already allowed notifications gets the review's too, without asking again.
-  useEffect(() => { if (ready && rp.on && rp.notify && phoneState() === "on") ensureSubscribed().catch(() => {}); }, [ready, rp.on, rp.notify]);
+  useEffect(() => { if (live && rp.on && rp.notify && phoneState() === "on") ensureSubscribed().catch(() => {}); }, [live, rp.on, rp.notify]);
   /* Backup for the scheduled run: if 20 minutes after it's out there's still no review saved (the
      run failed, or it was turned on just now), the app asks for it, once everything has synced. */
   const prefetched = useRef(null);
   const reviewWeek = review?.weekEnd;
-  const synced = sync === "synced" && (!nutritionOn || food.status === "synced");
+  const synced = live && sync === "synced" && (!nutritionOn || food.status === "synced");
   useEffect(() => {
     if (!reviewWeek || !synced || prefetched.current === reviewWeek) return;
     if (reviewWeek === latest.weekEnd && clock < latest.at + 20 * 60_000) return;
@@ -245,14 +257,14 @@ export default function App() {
   const staleSleep = ready && !ghOn && Object.keys(recovery).length > 0;
   useEffect(() => { if (staleSleep) setRecovery({}); }, [staleSleep]);
   // Each morning's sleep, resting heart rate and HRV, for the coaches and Today's quiet note.
-  useRecovery({ on: ready && ghOn && prefs.googleHealth.recovery !== false, sleep: !!prefs.googleHealth?.sleep, since: prefs.googleHealth?.since, recovery, onGone: ghGone,
+  useRecovery({ on: live && ghOn && prefs.googleHealth.recovery !== false, sleep: !!prefs.googleHealth?.sleep, since: prefs.googleHealth?.since, recovery, onGone: ghGone,
     onAllowed: () => setPrefs((p) => (p.googleHealth ? { ...p, googleHealth: { ...p.googleHealth, recovery: false } } : p)),
     onNights: (r, to) => setRecovery((cur) => mergeRecovery(cur, r, to)) });
   // Heart rate from their watch: each recent workout's intensity, worked out against their age's max.
   const maxHr = maxHrFor(prefs.nutrition?.age);
   const cardioRef = useRef(cardio);
   cardioRef.current = cardio;
-  useHeartRate({ on: ready && !!prefs.googleHealth?.on && prefs.googleHealth.heart !== false, sessions, onGone: ghGone,
+  useHeartRate({ on: live && !!prefs.googleHealth?.on && prefs.googleHealth.heart !== false, sessions, onGone: ghGone,
     onAllowed: () => setPrefs((p) => (p.googleHealth ? { ...p, googleHealth: { ...p.googleHealth, heart: false } } : p)),
     // Google's own zones for the lifter when it has them, else estimated from their age.
     // Never allowed to break the app: a workout it can't work out stays as it was (and is tried again).
@@ -269,7 +281,7 @@ export default function App() {
   // Today offers to count each one as a day (lib/outside.js).
   // Going forward only: nothing from before this shipped, or before they connected (lib/outside.js).
   const since = outsideSince(prefs.googleHealth?.since);
-  const recorded = useRecordedWorkouts({ on: ready && ghOn && prefs.googleHealth.workouts !== false, since, onGone: ghGone,
+  const recorded = useRecordedWorkouts({ on: live && ghOn && prefs.googleHealth.workouts !== false, since, onGone: ghGone,
     onAllowed: () => setPrefs((p) => (p.googleHealth ? { ...p, googleHealth: { ...p.googleHealth, workouts: false } } : p)) });
   const outsideSkip = prefs.outside?.skip;
   const outside = useMemo(() => pendingOutside(recorded, sessions, outsideSkip, since), [recorded, sessions, outsideSkip, since]);

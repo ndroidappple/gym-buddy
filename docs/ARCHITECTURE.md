@@ -26,6 +26,16 @@ another device saved in between, `src/lib/merge.js` does a three-way merge: list
 (sessions, foods) merge item by item, so a workout logged on the phone and a setting changed on a laptop
 both survive.
 
+**Opens on the phone's copy.** A launch never waits for the network when this phone has a copy: `Auth.jsx`
+opens on the saved sign-in (`storedSession()`), even one whose hourly token has run out, and `App.jsx` on the
+saved record (`loadLocal()`). Then supabase-js renews the sign-in in the background and the saver's `refresh()`
+asks only when the account was last written, downloading the record if another device saved since. Until that
+check is done (`live` in `App.jsx`), nothing is sent to Google Health, the review schedule or push. Edits made
+meanwhile keep the version they were made to (`base`), so they merge even if the app is closed first. Only a
+sign-in the server turns down goes to the sign-in screen; no signal doesn't. Without a working sign-in,
+supabase-js would send requests with the public key and get "no rows" back as a success, so
+`src/supabase-client.js` fails those instead. A phone with no copy yet still waits for the account.
+
 **Opens with no signal.** `public/sw.js` keeps a copy of the app itself: the page network-first (online,
 every launch loads fresh and refreshes the copy; offline, the last copy opens), the hashed build files under
 `/assets/` cache-first (files no current page references are dropped after each fresh load), and Lexend

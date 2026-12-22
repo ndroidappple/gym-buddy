@@ -1,4 +1,4 @@
-import { supabase } from "../supabase-client.js";
+import { storedUserId } from "../supabase-client.js";
 import { merge3 } from "./merge.js";
 
 export const STORE_KEY = "ironlog-v2";
@@ -13,9 +13,8 @@ export const STORE_KEY = "ironlog-v2";
    it builds on. A save checks the stamp first; if another device wrote in between, the two are
    merged rather than one replacing the other. */
 
-async function localKey() {
-  const { data } = await supabase.auth.getSession();
-  const id = data.session?.user?.id;
+function localKey() {
+  const id = storedUserId();
   return id ? `${STORE_KEY}:${id}` : null;
 }
 
@@ -38,46 +37,46 @@ async function readRemote() {
 }
 
 /**
- * Loads { sessions, program, drafts, weighins, prefs }.
- * Resolves { data, offline, base } — data is null only when the account is confirmed empty;
- * base ({ data, stamp }) is the account copy this state builds on, for createSaver().start().
- * Throws when the account can't be reached and this phone has no copy, so the caller
- * never mistakes a network error for a new account.
+ * This phone's copy, right now: { data, base } like loadState, or null when it has none (a
+ * new phone or account). The app opens on it, and the saver's refresh() then catches up with the account.
+ */
+export function loadLocal() {
+  const local = readLocal(localKey()); // { data, savedAt, dirty, stamp, base }
+  if (!local?.data) return null;
+  // Changes that never reached the account differ from their base, so the saver sends them (merged if the account moved on).
+  return { data: local.data, base: { data: local.dirty ? local.base ?? null : local.data, stamp: local.stamp ?? null } };
+}
+
+/**
+ * The account's { sessions, program, drafts, weighins, prefs }, for a phone with no copy of its own yet.
+ * Resolves { data, base }: data is null only when the account is confirmed empty; base ({ data, stamp })
+ * is the account copy this state builds on, for createSaver().start(). Throws when the account can't be
+ * reached, so the caller never mistakes a network error for a new account.
  */
 export async function loadState() {
-  const key = await localKey();
-  const local = readLocal(key); // { data, savedAt, dirty, stamp }
-  let remote;
-  try {
-    remote = await readRemote();
-  } catch (e) {
-    if (local) return { data: local.data, offline: true, base: { data: local.dirty ? null : local.data, stamp: local.stamp ?? null } };
-    throw e;
-  }
-  if (!remote) return { data: local?.data ?? null, offline: false, base: { data: null, stamp: null } };
-  // Changes on this phone that never reached the account are kept. If the account moved on
-  // since (another device saved), the two are merged.
-  if (local?.dirty) {
-    const data = local.stamp && local.stamp === remote.stamp ? local.data : merge3(undefined, local.data, remote.data);
-    return { data, offline: false, base: { data: remote.data, stamp: remote.stamp } };
-  }
-  writeLocal(key, { data: remote.data, savedAt: remote.savedAt, dirty: false, stamp: remote.stamp });
-  return { data: remote.data, offline: false, base: { data: remote.data, stamp: remote.stamp } };
+  const remote = await readRemote();
+  if (!remote) return { data: null, base: { data: null, stamp: null } };
+  const key = localKey();
+  if (!readLocal(key)?.dirty) writeLocal(key, { data: remote.data, savedAt: remote.savedAt, dirty: false, stamp: remote.stamp });
+  return { data: remote.data, base: { data: remote.data, stamp: remote.stamp } };
 }
 
 /**
  * Returns { start(base), save(data), retry(), refresh() }. onStatus receives "pending" | "synced" | "offline".
+ * onLive() runs whenever this device is known to be up to date with the account (checked, or saved to it).
  * onRemote(data, basis) hands over newer account data (merged with this device's edits where both
  * changed); `basis` is the state it was merged against, so the caller can keep edits made since.
  * shape(data) turns account data into app state (defaults filled in), so merges compare like with like.
  * Writes are serialized; only the newest state is sent after an in-flight write.
  */
-export function createSaver(onStatus, onRemote, shape = (d) => d) {
-  const keyP = localKey();
+export function createSaver(onStatus, onRemote, shape = (d) => d, onLive) {
+  const key = localKey();
   let base = { data: null, stamp: null };
   let latest = null;
   let running = false;
   let refreshing = false;
+  let live = false; // checked against the account since the app opened
+  const nowLive = () => { live = true; onLive?.(); };
 
   async function flush() {
     if (running || !latest) return;
@@ -99,7 +98,8 @@ export function createSaver(onStatus, onRemote, shape = (d) => d) {
         if (latest) latest = { ...latest, data: merge3(rec.data, latest.data, data) };
         onRemote?.(data, rec.data);
       }
-      if (!latest) { writeLocal(await keyP, { data, savedAt: rec.savedAt, dirty: false, stamp: base.stamp }); onStatus("synced"); }
+      nowLive();
+      if (!latest) { writeLocal(key, { data, savedAt: rec.savedAt, dirty: false, stamp: base.stamp }); onStatus("synced"); }
     } catch {
       if (!latest) latest = rec;
       running = false;
@@ -112,29 +112,33 @@ export function createSaver(onStatus, onRemote, shape = (d) => d) {
 
   return {
     start(b) { base = b || { data: null, stamp: null }; },
-    async save(data) {
+    save(data) {
       if (!latest && !running && same(data, base.data)) return; // nothing new, e.g. just loaded
-      const rec = { data, savedAt: Date.now(), dirty: true, stamp: base.stamp };
-      writeLocal(await keyP, rec);
+      const rec = { data, savedAt: Date.now(), dirty: true, stamp: base.stamp, base: base.data }; // base: what these edits were made to, so an app closed before they're sent still merges only them
+      writeLocal(key, rec);
       latest = rec;
       onStatus("pending");
       flush();
     },
-    retry: flush,
-    /** Picks up another device's saves, e.g. when the app comes back to the foreground. */
+    retry() { return latest ? flush() : this.refresh(); },
+    /** Picks up another device's saves: just after opening on this phone's copy, and when the app comes back to the foreground. */
     async refresh() {
       if (refreshing || running || latest || !window.storage.stamp) return;
       refreshing = true; // waking fires both visibilitychange and focus
       try {
         const stamp = await window.storage.stamp(STORE_KEY);
-        if (!stamp || stamp === base.stamp || running || latest) return;
+        if (running || latest) return; // a save is on its way, and does the same check
+        if (!stamp || stamp === base.stamp) { nowLive(); onStatus("synced"); return; }
         const remote = await readRemote();
         if (!remote || running || latest) return;
         const was = base.data;
         base = { data: shape(remote.data), stamp: remote.stamp };
-        writeLocal(await keyP, { data: remote.data, savedAt: remote.savedAt, dirty: false, stamp: remote.stamp });
+        writeLocal(key, { data: remote.data, savedAt: remote.savedAt, dirty: false, stamp: remote.stamp });
         onRemote?.(base.data, was);
-      } catch { // offline: the next save or resume tries again
+        nowLive();
+        onStatus("synced");
+      } catch { // no signal: said when the app has just opened on its saved copy; the next save, resume or retry tries again
+        if (!live && !running && !latest) onStatus("offline");
       } finally { refreshing = false; }
     },
   };
