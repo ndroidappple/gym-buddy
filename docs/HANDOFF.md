@@ -141,7 +141,7 @@ Tank (chest, triceps), Wings (back, biceps), Boulder (shoulders), Piston (legs),
 `src/main.jsx` applies the saved theme, registers the service worker, then renders
 `AuthGate → ErrorBoundary → App`. The path `/oauth/consent` renders the AI-app approval screen instead.
 
-`src/App.jsx` is the hub. It owns the account state, saving, program operations, health syncing and the
+`src/App.jsx` is the hub (a new screen goes in `src/screens.js` and its `later` list, not a direct import). It owns the account state, saving, program operations, health syncing and the
 route switch. Views get data and callbacks as props.
 
 | Route | Screen |
@@ -361,12 +361,14 @@ project: pointing at production means editing real data. `npm run dev` doesn't s
 | `npm run test:review`, `test:range`, `test:wellness` | Reviews, rep ranges, substances |
 | `npm run test:health` | Google Health |
 | `npm run test:mcp` | AI-app tools and sign-in |
+| `npm run test:launch` | Opening the built app on a slow or missing connection, and moving to a new version (service worker) |
 | `npm run test:type` | CSS font sizes stay on the type scale |
 | `npm run test:e2e` | The real app in a phone-sized browser with a faked backend |
 
 On 2026-12-21 the build and every suite above passed (65 of 65 end-to-end tests), **except `test:type`**: four
 rules in `src/styles.css` use sizes off the scale (`.nav-title`, `.pop-menu-title`, `.menu-item .sub`,
-`.menu-chip`). The end-to-end tests block the service worker, so test offline launch and push on a real phone.
+`.menu-chip`). The end-to-end tests block the service worker: `npm run test:launch` covers launches
+(slow, offline, a new version); test push on a real phone.
 
 ### Where to start for common changes
 

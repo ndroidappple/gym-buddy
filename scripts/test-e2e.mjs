@@ -891,7 +891,7 @@ test("keyboard: a sheet that opens typing hands the keyboard over without the pa
   // the measure below was already stale. The button is there once the transition has swapped screens.
   await add.waitFor();
   await page.waitForFunction(() => !document.activeViewTransition);
-  // Lexend (Google Fonts, display=swap) lands 50 to 75 ms after the screen: a line under the open card
+  // Lexend (font-display: swap) can land just after the screen: a line under the open card
   // rewraps and moves the button 19px down, so a click aimed before it hit the row above, and Playwright
   // scrolled the page to retry (about 1 run in 8). Measure and tap once it's in.
   await page.evaluate(() => Promise.all([400, 500, 600, 700, 800].map((w) => document.fonts.load(`${w} 16px Lexend`))).then(() => document.fonts.ready));
@@ -1100,6 +1100,8 @@ async function openCoachChat(page) {
   const chat = page.getByRole("dialog");
   await chat.getByRole("textbox", { name: "Your message for Tank" }).waitFor();
   await chat.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished))); // slid all the way in
+  // The screen change under it done too: until then the whole page is a picture, and a point on it hits nothing.
+  await page.waitForFunction(() => !document.getAnimations().some((a) => a.effect?.pseudoElement?.startsWith("::view-transition")));
   return chat;
 }
 const starter = (chat, q) => chat.getByRole("group", { name: "Suggested questions" }).getByRole("button", { name: q });
@@ -1486,6 +1488,72 @@ test("progress: private cloud progress photos upload, compare side-by-side & sli
   return seed;
 })());
 
+/* Opening on the phone's saved copy (lib/store.js loadLocal): the sign-in's hour is up and the signal is bad. */
+const saved = (seed) => JSON.parse(seed.tables.storage_kv[0].value);
+/** `seed` on a phone that has its copy (as `local`: { data, dirty, base }) while renewing the sign-in answers `token`. */
+const phoneCopy = (seed, local, token, extra = {}) => ({ ...seed, expired: true, token, localStorage: { [`ironlog-v2:${USER.id}`]: { savedAt: 1, dirty: false, stamp: "2026-10-01T15:00:00Z", ...local }, ...extra } });
+const lateToken = () => { let go; const held = new Promise((ok) => { go = ok; }); return { answer: () => held, go }; };
+const OPEN_BASE = account({ sessions: [workout("w1", "push", day(-3), { "Bench Press": [[135, 8]] })] });
+const moved = () => { // another device has since logged a workout and changed a setting
+  const s = account({ sessions: [workout("w2", "pull", day(-1), { "Barbell Row": [[115, 8]] }), workout("w1", "push", day(-3), { "Bench Press": [[135, 8]] })], prefs: { headCoach: "brick" } });
+  s.tables.storage_kv[0].updated_at = "2026-10-02T15:00:00Z";
+  return s;
+};
+
+const stall = lateToken();
+test("launch: opens on the phone's copy while the sign-in is still being renewed, then catches up", async ({ page, backend }) => {
+  await page.locator(".tabbar, nav").first().waitFor();
+  check("open before the account answered", !backend.requests.some((r) => r.path.startsWith("/rest/")));
+  // An edit made before anything has synced.
+  await page.goto(new URL("#/settings", page.url()).href);
+  await page.getByRole("switch", { name: /Dark Mode/ }).click();
+  stall.go(200);
+  check("the edit reaches the account", await until(() => savedState(backend).prefs?.theme === "light"), JSON.stringify(savedState(backend).prefs));
+  const s = savedState(backend);
+  check("the other device's workout is kept", s.sessions.map((x) => x.id).sort().join() === "w1,w2", JSON.stringify(s.sessions.map((x) => x.id)));
+  check("the other device's setting is kept", s.prefs.headCoach === "brick", s.prefs.headCoach);
+}, phoneCopy(moved(), { data: saved(OPEN_BASE) }, stall.answer));
+
+test("launch: nothing changed since, so the record isn't downloaded or saved again", async ({ page, backend }) => {
+  await page.locator(".tabbar, nav").first().waitFor();
+  const kv = () => backend.requests.filter((r) => r.path.endsWith("/storage_kv") && /ironlog-v2/.test(r.search + JSON.stringify(r.body || "")));
+  check("asks when it was last written", await until(() => kv().length > 0));
+  await page.waitForTimeout(500);
+  check("and that's all", kv().every((r) => r.method === "GET" && !/select=value/.test(r.search)), kv().map((r) => r.method + r.search).join("\n"));
+}, phoneCopy(OPEN_BASE, { data: saved(OPEN_BASE) }, null));
+
+test("launch: edits left unsent when the app was closed don't undo what another device did", async ({ page, backend }) => {
+  const s = () => savedState(backend);
+  check("the edit reaches the account", await until(() => s().prefs?.sound === false), JSON.stringify(s().prefs));
+  check("the other device's workout and setting are kept", s().sessions.length === 2 && s().prefs.headCoach === "brick", JSON.stringify(s().prefs));
+}, phoneCopy(moved(), { data: { ...saved(OPEN_BASE), prefs: { ...saved(OPEN_BASE).prefs, headCoach: "tank", sound: false } }, base: { ...saved(OPEN_BASE), prefs: { ...saved(OPEN_BASE).prefs, headCoach: "tank" } }, dirty: true }, null));
+
+let signal = "abort";
+const kept = entry("Turkey Chili", "lunch", 0);
+test("launch: no signal and an expired sign-in still open the app, with the food log and queued deletes intact", async ({ page, backend }) => {
+  await page.locator(".tabbar, nav").first().waitFor();
+  await page.goto(new URL("#/nutrition", page.url()).href);
+  await page.getByText("Turkey Chili").first().waitFor();
+  await page.clock.runFor(45_000); // past supabase-js's own retries
+  await page.waitForTimeout(300);
+  check("still in the app, not sent to sign in", !(await page.locator("#auth-email").count()));
+  check("the food is still there", await page.getByText("Turkey Chili").first().isVisible());
+  check("no data was asked for without a sign-in", !backend.requests.some((r) => r.path.startsWith("/rest/")), JSON.stringify(backend.requests));
+  const food = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), `ironlog-food:${USER.id}`);
+  check("the queued delete is still queued", food.outbox.length === 1, JSON.stringify(food.outbox));
+  signal = 200;
+  await page.clock.runFor(120_000);
+  check("sent once the signal is back", await until(() => !backend.tables.food_entries.some((e) => e.name === "Old Snack")), JSON.stringify(backend.tables.food_entries.map((e) => e.name)));
+}, (() => {
+  const gone = entry("Old Snack", "snacks", 0);
+  const seed = account({ entries: [kept, gone] });
+  return { ...phoneCopy(seed, { data: saved(seed) }, async () => signal, { [`ironlog-food:${USER.id}`]: { entries: { [kept.id]: kept }, foods: {}, outbox: [{ table: "food_entries", op: "delete", id: gone.id }], history: null } }), ticking: true, errorsOk: /Failed to load resource/ };
+})());
+
+test("launch: a sign-in the server turns down goes to the sign-in screen", async ({ page }) => {
+  await page.locator("#auth-email").waitFor();
+}, { ...phoneCopy(OPEN_BASE, { data: saved(OPEN_BASE) }, async () => 400), errorsOk: /Failed to load resource|Invalid Refresh Token/ });
+
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();
 const browser = await launch();
@@ -1496,7 +1564,8 @@ for (const t of run) {
   page.setDefaultTimeout(5000);
   try {
     await t.fn({ page, backend, context }, seen);
-    check("no errors on the page", !errors.length, [...errors, ...backend.requests.filter((r) => r.path.startsWith("/api/") && !(r.path in apis()) && !(r.path in (t.seed.api || {}))).map((r) => `unfaked: ${r.method} ${r.path}${r.search}`)].join("\n    "));
+    const bad = errors.filter((e) => !t.seed.errorsOk?.test(e)); // errorsOk: what a test without signal logs anyway
+    check("no errors on the page", !bad.length, [...bad, ...backend.requests.filter((r) => r.path.startsWith("/api/") && !(r.path in apis()) && !(r.path in (t.seed.api || {}))).map((r) => `unfaked: ${r.method} ${r.path}${r.search}`)].join("\n    "));
     console.log(`✓ ${t.name}`);
   } catch (e) {
     failed++;
