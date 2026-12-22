@@ -1430,6 +1430,37 @@ test("settings: Coach Memory lists chat notes and what it spotted in the log, an
   check("kept out on the account", await until(() => !!savedState(backend).prefs?.knows?.hidden?.schedule), JSON.stringify(savedState(backend).prefs?.knows));
 }, knowsSeed);
 
+/* Progress: live weekly sets per muscle, tap-to-expand lift breakdown, and stepping back a week. */
+test("progress: Sets per muscle shows this week's working sets, expands to lifts, and steps to last week", async ({ page }) => {
+  await page.goto(new URL("#/progress", page.url()).href);
+  const card = page.getByRole("region", { name: "Sets per muscle this week" });
+  await card.waitFor();
+  check("starts on This week", (await card.innerText()).includes("This week"));
+
+  const chestBtn = card.getByRole("button", { name: /^Chest:/ });
+  await chestBtn.waitFor();
+  check("shows this week's chest sets", /Chest: 7 sets/.test(await chestBtn.getAttribute("aria-label") || ""));
+  await chestBtn.click();
+  await card.getByRole("link", { name: /Incline Smith Press/ }).waitFor();
+  check("shows 4-week avg when expanded", (await card.innerText()).includes("4-wk avg 6"));
+
+  await card.getByRole("button", { name: "Previous week" }).click();
+  await card.getByText("Last week").waitFor();
+  check("last week chest sets shown", /Chest: 6 sets/.test(await card.getByRole("button", { name: /^Chest:/ }).getAttribute("aria-label") || ""));
+}, account({
+  sessions: [
+    workout("w-prev", "push", day(-7), {
+      "Incline Smith Press": [[150, 8], [150, 8], [150, 7]],
+      "Flat DB Press": [[65, 10], [65, 9], [65, 9]],
+    }),
+    workout("w-now", "push", day(0), {
+      "Incline Smith Press": [[155, 8], [155, 8], [155, 8], [155, 7]],
+      "Flat DB Press": [[70, 10], [70, 10], [70, 9]],
+      "Tricep Pushdown (Rope)": [[55, 12], [55, 12], [55, 11]],
+    }),
+  ],
+}));
+
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();
 const browser = await launch();

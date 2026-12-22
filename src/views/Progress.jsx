@@ -9,6 +9,7 @@ import { adjustedSeries } from "../lib/fatigue.js";
 import PhaseSheet from "../components/PhaseSheet.jsx";
 import Workouts from "./Workouts.jsx";
 import { ReviewList, PastReviewsSheet, useReviews } from "../components/WeekReviewIntro.jsx";
+import MuscleVolume from "../components/MuscleVolume.jsx";
 import { reducedMotion } from "../lib/motion.js";
 import { chartLifts, toggleChartLift, MAX_CHART_LIFTS } from "../lib/chartLifts.js";
 
@@ -156,6 +157,8 @@ function Trends({ sessions, program, weighins, prefs, setPref, notify, onWeighin
           After your first workout, each lift gets a trend line and a PR marker. Two workouts in, you'll see which lifts are moving up.
         </EmptyState>
       )}
+
+      {sessions.length > 0 && <MuscleVolume sessions={sessions} program={program} />}
 
       {sessions.length > 0 && groups.map((g) => (g.logged.length || g.unlogged.length) ? (
         <section key={g.name} className="section" data-day={g.day || undefined}>
