@@ -1430,6 +1430,51 @@ test("settings: Coach Memory lists chat notes and what it spotted in the log, an
   check("kept out on the account", await until(() => !!savedState(backend).prefs?.knows?.hidden?.schedule), JSON.stringify(savedState(backend).prefs?.knows));
 }, knowsSeed);
 
+/* Add food: snap/pick a meal photo, add an optional note, verify multimodal payload & follow-up, and log. */
+coachTest("add food: a meal photo is prepped, sent to the coach with its note, refined, and logged", async ({ page, backend, answers, asked }) => {
+  const bowl = (oz) => ({
+    name: "Chicken Rice Bowl",
+    items: [
+      { food: "Grilled chicken breast", amount: `~${oz} oz cooked`, grams: oz * 28, kcal: oz * 46, protein: oz * 8.8, carbs: 0, fat: oz * 1, alcohol: 0, estimated: true },
+      { food: "White rice", amount: "~1 cup cooked", grams: 160, kcal: 205, protein: 4, carbs: 45, fat: 0.4, alcohol: 0, estimated: true },
+    ],
+  });
+  answers.push(
+    text(said("Looks like grilled chicken and white rice.", { meal: bowl(6) })),
+    text(said("Bumped the chicken up to 8 oz.", { meal: bowl(8) })),
+  );
+
+  await openAddFood(page, "Lunch");
+  const dialog = page.getByRole("dialog");
+  // A real 1x1 PNG buffer uploaded through the hidden file input (same path as camera/photo picker).
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "lunch.png", mimeType: "image/png", buffer: png });
+
+  await dialog.getByText("Photo ready").waitFor();
+  await dialog.getByRole("button", { name: /2nd photo/ }).waitFor();
+  await dialog.getByLabel("Optional note about the meal").fill("double chicken, light oil");
+  await dialog.getByRole("button", { name: "Ask Tank" }).click();
+
+  await dialog.getByRole("group", { name: /Chicken Rice Bowl:/ }).waitFor();
+  check("coach received mode food + JPEG data URL + note",
+    asked.length === 1 && asked[0].mode === "food" && asked[0].messages[0].content === "double chicken, light oil"
+    && /^data:image\/jpeg;base64,/.test(asked[0].messages[0].images?.[0] || ""),
+    JSON.stringify({ mode: asked[0]?.mode, msg: asked[0]?.messages?.[0]?.content, img: asked[0]?.messages?.[0]?.images?.[0]?.slice(0, 32) }));
+  check("answer card shows photo thumbnail", await dialog.locator(".meal-photos img").count() === 1);
+
+  // Follow-up correction keeps the meal photo attached on the first turn.
+  await dialog.getByRole("button", { name: "Bigger portion" }).click();
+  await dialog.getByText("Bumped the chicken up to 8 oz.").waitFor();
+  check("follow-up still sends the photo on turn 1",
+    asked.length === 2 && /^data:image\/jpeg;base64,/.test(asked[1].messages[0].images?.[0] || "") && asked[1].messages.at(-1).content === "Bigger portion");
+
+  await dialog.getByRole("button", { name: "Add to Lunch" }).click();
+  await dialog.waitFor({ state: "detached" });
+  for (let i = 0; i < 20 && !backend.tables.food_entries.length; i++) await page.waitForTimeout(100);
+  const logged = backend.tables.food_entries[0];
+  check("photo meal saved to lunch", logged && logged.meal === "lunch" && logged.name === "Chicken Rice Bowl" && logged.source === "ai", JSON.stringify(logged));
+});
+
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();
 const browser = await launch();

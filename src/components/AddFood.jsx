@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Search, Plus, PenLine, Pencil, ChevronLeft, ChevronRight, Trash2, Check, ScanBarcode, ArrowUp, X } from "lucide-react";
+import { Search, Plus, PenLine, Pencil, ChevronLeft, ChevronRight, Trash2, Check, ScanBarcode, ArrowUp, X, Camera, Mic, Square } from "lucide-react";
 import Coach from "./Coach.jsx";
 import { COACHES } from "../data/coaches.js";
 import { useMealAnswer, MealAnswer } from "./TankMeal.jsx";
@@ -10,6 +10,8 @@ import { MEALS, unitsFor, nutritionFor, defaultPortion, totals } from "../lib/nu
 import { yourFoods, pickYourFood, whenLabel, recentMeals } from "../lib/yourFoods.js";
 import { readQuery, matchScore, portionFor, mealItems } from "../lib/foodQuery.js";
 import { searchFoods, SEARCH_TROUBLE } from "../lib/foodSearch.js";
+import { prepareMealPhoto, MAX_MEAL_PHOTOS } from "../lib/image.js";
+import { canDictate, startDictation } from "../lib/voice.js";
 
 /* Adding food: one box for everything. It searches your foods (one tap, then Add, ranked by what you
    have and when) and the food databases, and when what's typed reads as a meal in words, the head coach
@@ -173,8 +175,20 @@ function Find({ food, entries, head, meal, date, action, onMeal, onRepeat, onPic
   const [state, setState] = useState({ status: "idle", results: [] }); // idle | loading | done | error
   const [all, setAll] = useState(false); // every one of your foods, not just the top
   const [lookUp, setLookUp] = useState(false); // search the databases for a description after all
+  // Photo meal staging: 1-2 photos + optional short hint before asking the coach.
+  const [stagedPhotos, setStagedPhotos] = useState([]); // [{ id, dataUrl }]
+  const [photoNote, setPhotoNote] = useState("");
+  const [preppingPhoto, setPreppingPhoto] = useState(false);
+  const [photoErr, setPhotoErr] = useState("");
+  // Voice dictation: targets "search" | "photo" | "follow" | null.
+  const dictateOk = useMemo(() => canDictate(), []);
+  const [listening, setListening] = useState(null);
+  const [voiceErr, setVoiceErr] = useState("");
+  const micRef = useRef(null);
+  const fileInput = useRef(null);
   const abort = useRef(null);
   const input = useRef(null);
+  useEffect(() => () => micRef.current?.stop(), []);
   const ranked = useMemo(() => yourFoods(entries, food.foods, { meal, date }), [entries, food.foods, meal, date]);
   // What's typed: a search, an amount and a food, or a meal in words for the coach (lib/foodQuery.js).
   // A name of one of their own foods is a search for it, however list-like it reads.
@@ -194,12 +208,15 @@ function Find({ food, entries, head, meal, date, action, onMeal, onRepeat, onPic
     const own = it.food.length >= 3 ? ranked.map((x) => ({ x, m: matchScore(x, it.food) })).filter((r) => r.m >= 2).sort((a, b) => b.m - a.m || b.x.score - a.x.score)[0]?.x : null;
     return { ...it, own };
   }) : []), [describing, q, ranked]);
-  // What the coach is told about those foods: their usual amount and its numbers.
-  const knownLines = (its) => [...new Set(its.filter((it) => it.own).map((it) => {
-    const p = pickYourFood(it.own);
+  const formatKnown = (x) => {
+    const p = pickYourFood(x);
     const n = nutritionFor(p.food.basis, p.amount || 1, p.unit || unitsFor(p.food.basis)[0].label);
     return `${p.food.name}: ${p.amount || 1} ${p.unit || "serving"} = ${fmt(n.kcal)} kcal, ${Math.round(n.protein)} g protein, ${Math.round(n.carbs)} g carbs, ${Math.round(n.fat)} g fat`;
-  }))];
+  };
+  // What the coach is told about those foods: their usual amount and its numbers.
+  const knownLines = (its) => [...new Set(its.filter((it) => it.own).map((it) => formatKnown(it.own)))];
+  // For meal photos, pass the lifter's top regular foods so the coach recognizes their usual shake or bowl.
+  const topKnownLines = () => [...new Set(ranked.slice(0, 12).map(formatKnown))];
 
   // The food databases, as they type, after a short pause; a newer search cancels the one in flight.
   // A description doesn't go to them (its words would only find pieces of it) unless asked.
@@ -253,23 +270,111 @@ function Find({ food, entries, head, meal, date, action, onMeal, onRepeat, onPic
   // The answer sits right under the box: back to the top to see it.
   const toAnswer = () => input.current?.closest(".sheet-body")?.scrollTo({ top: 0, behavior: "smooth" });
   const askCoach = (text) => {
+    setStagedPhotos([]);
+    setPhotoNote("");
     a.ask(text, knownLines(mealItems(text).map((it) => ({ ...it, own: items.find((x) => x.text === it.text)?.own }))));
     toAnswer();
   };
+
+  // Pick 1-2 photos (camera or library), prep on the phone, and open the photo composer.
+  const onPickPhotos = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+    setPhotoErr("");
+    setVoiceErr("");
+    const room = MAX_MEAL_PHOTOS - stagedPhotos.length;
+    if (room <= 0) return;
+    setPreppingPhoto(true);
+    try {
+      const next = [];
+      for (const f of files.slice(0, room)) {
+        const prepared = await prepareMealPhoto(f);
+        next.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, dataUrl: prepared.dataUrl });
+      }
+      if (next.length) {
+        // Carry over anything already typed in the top box as the optional photo note.
+        if (q.trim() && !photoNote.trim()) { setPhotoNote(q.trim()); setQ(""); }
+        setStagedPhotos((prev) => [...prev, ...next].slice(0, MAX_MEAL_PHOTOS));
+        if (a.status !== "idle") a.reset();
+        toAnswer();
+      }
+    } catch (err) {
+      setPhotoErr(err?.message || "Couldn't read that photo. Try another one.");
+    } finally {
+      setPreppingPhoto(false);
+    }
+  };
+
+  const removeStagedPhoto = (id) => {
+    setStagedPhotos((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      if (!next.length) setPhotoNote("");
+      return next;
+    });
+  };
+
+  const analyzePhotos = (e) => {
+    e?.preventDefault();
+    if (!stagedPhotos.length || preppingPhoto) return;
+    if (listening) { micRef.current?.stop(); setListening(null); }
+    const images = stagedPhotos.map((p) => p.dataUrl);
+    const note = photoNote.trim();
+    setStagedPhotos([]);
+    setPhotoNote("");
+    setPhotoErr("");
+    a.askPhoto({ images, note, known: topKnownLines() });
+    toAnswer();
+  };
+
+  const toggleVoice = (target) => {
+    setVoiceErr("");
+    if (listening) {
+      const was = listening;
+      micRef.current?.stop();
+      setListening(null);
+      if (was === target) return;
+    }
+    setListening(target);
+    vibrate(10);
+    micRef.current = startDictation({
+      onInterim: (text) => {
+        if (target === "search") setQ(text);
+        else if (target === "photo") setPhotoNote(text);
+        else if (target === "follow") setReply(text);
+      },
+      onFinal: (text) => {
+        if (target === "search") {
+          setQ(text);
+          const r = readQuery(text, { known: ranked.some((x) => matchScore(x, text) >= 2) });
+          if (r.kind === "describe") askCoach(r.text);
+        } else if (target === "photo") {
+          setPhotoNote(text);
+        } else if (target === "follow") {
+          setReply(text);
+        }
+      },
+      onError: (msg) => setVoiceErr(msg),
+      onEnd: () => setListening((cur) => (cur === target ? null : cur)),
+    });
+  };
+
   // A described meal is asked about once typing pauses; something else typed drops the answer (a newer
   // description asks again, and an answer already given comes back without asking).
+  // Photo answers stay put while the search box is empty.
+  const hasPhotoAnswer = a.photos.length > 0;
   useEffect(() => {
-    if (!read.text) { a.reset(); return; }
-    if (!describing) { if (a.asked && a.asked !== read.text) a.reset(); return; }
+    if (!read.text) { if (!hasPhotoAnswer) a.reset(); return; }
+    if (!describing) { if (a.asked && a.asked !== read.text && !hasPhotoAnswer) a.reset(); return; }
     if (read.text === a.asked) return;
     const t = setTimeout(() => askCoach(read.text), AUTO_MS);
     return () => clearTimeout(t);
-  }, [read.text, describing]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pending = describing && read.text !== a.asked;
+  }, [read.text, describing, hasPhotoAnswer]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pending = describing && read.text !== a.asked && !stagedPhotos.length;
   const answered = !pending && a.status !== "idle";
   // The box at the bottom is for changing an answer, so it waits for one (or for a follow-up's), and
   // steps aside while the box at the top is being typed in.
-  const canFollow = answered && (a.status !== "working" || !!a.earlier) && !typing;
+  const canFollow = answered && (a.status !== "working" || !!a.earlier) && !typing && !stagedPhotos.length;
   const follow = (text) => { a.follow(text); setReply(""); toAnswer(); };
   // Return: a description is asked about now, and so is an amount none of their foods can take; an amount
   // opens the best match; a search just closes the keyboard.
@@ -291,7 +396,7 @@ function Find({ food, entries, head, meal, date, action, onMeal, onRepeat, onPic
 
   // Asking the coach is never last: it goes above the databases (the weakest match for whole foods like
   // "bacon"), and to the top when none of their own foods can take what was typed as it is.
-  const offerCoach = read.kind !== "empty" && !describing && !answered;
+  const offerCoach = read.kind !== "empty" && !describing && !answered && !stagedPhotos.length;
   const coachFirst = offerCoach && !(mine.length && fits(mine[0]));
   const coachRow = (
     <button type="button" className={"tank-row" + (coachFirst ? " lead" : "")} onClick={() => askCoach(read.text)}>
@@ -307,20 +412,89 @@ function Find({ food, entries, head, meal, date, action, onMeal, onRepeat, onPic
       <label htmlFor="food-q" className="sr-only">Search foods, or describe a meal</label>
       <input id="food-q" ref={input} type="search" autoFocus={!touchScreen()} value={q} onChange={(e) => setQ(e.target.value)}
         onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
-        placeholder="Search or describe a meal"
+        placeholder={listening === "search" ? "Listening…" : "Search or describe a meal"}
         enterKeyHint={describing || (coachFirst && read.kind === "amount") ? "send" : read.kind === "amount" ? "go" : "search"} autoComplete="off" />
-      <button type="button" className="icon-btn food-scan" onClick={onScan} aria-label="Scan a barcode"><ScanBarcode size={20} /></button>
+      <div className="food-actions">
+        {dictateOk && (
+          <button type="button" className={"icon-btn food-act mic-btn" + (listening === "search" ? " live" : "")}
+            onClick={() => toggleVoice("search")} aria-pressed={listening === "search"}
+            aria-label={listening === "search" ? "Stop voice input" : "Speak a meal"}>
+            {listening === "search" ? <Square size={15} fill="currentColor" strokeWidth={2.4} /> : <Mic size={19} />}
+          </button>
+        )}
+        <button type="button" className="icon-btn food-act" onClick={() => fileInput.current?.click()}
+          disabled={preppingPhoto || stagedPhotos.length >= MAX_MEAL_PHOTOS} aria-label="Log meal from photo">
+          <Camera size={20} />
+        </button>
+        <button type="button" className="icon-btn food-act food-scan" onClick={onScan} aria-label="Scan a barcode">
+          <ScanBarcode size={20} />
+        </button>
+      </div>
+      <input ref={fileInput} type="file" accept="image/*" multiple onChange={onPickPhotos} className="sr-only" aria-label="Choose meal photo" />
     </form>
   );
 
   return (
     <>
       {/* The box stays at the top while the list scrolls under it. */}
-      <div className="food-box">{box}</div>
+      <div className="food-box">
+        {box}
+        {(voiceErr || photoErr) && (
+          <p className="food-hint" role="alert">
+            <span>{photoErr || voiceErr}</span>
+            <button type="button" className="btn-quiet" onClick={() => { setPhotoErr(""); setVoiceErr(""); }}>Dismiss</button>
+          </p>
+        )}
+      </div>
+
+      {/* Staged meal photo(s): add an optional note or 2nd photo (drink / label), then ask the coach. */}
+      {(preppingPhoto || stagedPhotos.length > 0) && (
+        <form className="photo-draft" onSubmit={analyzePhotos} aria-label="Meal photo ready to analyze">
+          <div className="photo-draft-head">
+            <Coach id={head} size={26} mood="focused" still decorative />
+            <b>{preppingPhoto ? "Preparing photo…" : `${stagedPhotos.length === 1 ? "Photo ready" : "2 photos ready"}`}</b>
+            <button type="button" className="btn-quiet photo-cancel" onClick={() => { setStagedPhotos([]); setPhotoNote(""); setPhotoErr(""); }}>Cancel</button>
+          </div>
+          <div className="photo-thumbs">
+            {stagedPhotos.map((p, idx) => (
+              <div key={p.id} className="photo-thumb">
+                <img src={p.dataUrl} alt={`Selected meal photo ${idx + 1}`} />
+                <button type="button" className="photo-rm" onClick={() => removeStagedPhoto(p.id)} aria-label={`Remove photo ${idx + 1}`}>
+                  <X size={14} strokeWidth={3} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+            {stagedPhotos.length < MAX_MEAL_PHOTOS && !preppingPhoto && (
+              <button type="button" className="photo-add" onClick={() => fileInput.current?.click()}>
+                <Plus size={18} strokeWidth={2.6} aria-hidden="true" />
+                <span>2nd photo</span>
+                <small>Drink or label</small>
+              </button>
+            )}
+          </div>
+          <div className="photo-note-row">
+            <label htmlFor="photo-note" className="sr-only">Optional note about the meal</label>
+            <input id="photo-note" className="photo-note-in" value={photoNote} onChange={(e) => setPhotoNote(e.target.value)}
+              placeholder={listening === "photo" ? "Listening…" : "Optional note (e.g. double chicken, light oil)"}
+              autoComplete="off" enterKeyHint="send" />
+            {dictateOk && (
+              <button type="button" className={"icon-btn mic-btn" + (listening === "photo" ? " live" : "")}
+                onClick={() => toggleVoice("photo")} aria-pressed={listening === "photo"}
+                aria-label={listening === "photo" ? "Stop voice note" : "Speak a note"}>
+                {listening === "photo" ? <Square size={14} fill="currentColor" strokeWidth={2.4} /> : <Mic size={18} />}
+              </button>
+            )}
+          </div>
+          <button type="submit" className="btn btn-ink photo-go" disabled={!stagedPhotos.length || preppingPhoto}>
+            Ask {who}
+          </button>
+        </form>
+      )}
 
       {/* The coach's answer, first, like an overview above the results. */}
-      {(pending || answered) && (
+      {(pending || answered) && !stagedPhotos.length && (
         <MealAnswer a={a} pending={pending} coach={head} action={action} onAdd={onMeal} onManual={onManual} onFollow={follow}
+          onDismiss={hasPhotoAnswer ? () => a.reset() : null}
           items={items.map((it) => ({ amount: it.amount != null ? `${fmtAmount(it.amount)}${it.unit ? ` ${it.unit}` : ""}` : null, label: it.own ? it.own.name : it.food, own: !!it.own }))} />
       )}
 
@@ -355,7 +529,7 @@ function Find({ food, entries, head, meal, date, action, onMeal, onRepeat, onPic
             // Nothing logged yet: the box itself is the way in, so say what it can do.
             <div className="food-first">
               <Coach id={head} size={40} still decorative />
-              <p>Type what you ate, like <q>2 eggs and toast</q>, and {who} works out the macros. Or search for a food, or scan its barcode.</p>
+              <p>Snap a photo, speak or type what you ate (like <q>2 eggs and toast</q>), and {who} works out the macros. Or search, or scan a barcode.</p>
             </div>
           )}
         </section>
@@ -398,7 +572,14 @@ function Find({ food, entries, head, meal, date, action, onMeal, onRepeat, onPic
         <form className="chat-input answer-follow" onSubmit={(e) => { e.preventDefault(); if (reply.trim() && a.status !== "working") follow(reply.trim()); }} aria-busy={a.status === "working"}>
           <label htmlFor="food-more" className="sr-only">{a.status === "asking" ? `Answer ${who}` : `Correct it or add more`}</label>
           <input id="food-more" className="lift-reply-input" value={reply} onChange={(e) => setReply(e.target.value)} autoComplete="off" enterKeyHint="send"
-            placeholder={a.status === "asking" ? `Answer ${who}` : "Correct it or add more"} />
+            placeholder={listening === "follow" ? "Listening…" : a.status === "asking" ? `Answer ${who}` : "Correct it or add more"} />
+          {dictateOk && (
+            <button type="button" className={"icon-btn follow-mic mic-btn" + (listening === "follow" ? " live" : "")}
+              onClick={() => toggleVoice("follow")} aria-pressed={listening === "follow"}
+              aria-label={listening === "follow" ? "Stop voice correction" : "Speak a correction"}>
+              {listening === "follow" ? <Square size={14} fill="currentColor" strokeWidth={2.4} /> : <Mic size={18} />}
+            </button>
+          )}
           <button type="submit" aria-label="Send" disabled={!reply.trim() || a.status === "working"}><ArrowUp size={20} strokeWidth={2.8} /></button>
         </form>
       )}

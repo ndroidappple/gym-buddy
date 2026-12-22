@@ -2364,3 +2364,33 @@ button.rest-open:active { opacity: 0.75; }
 .lh-full { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 0 14px; border-radius: 18px; background: var(--surface-2); font-weight: 800; font-size: 15px; text-align: left; width: 100%; }
 .lh-full span { font-weight: 600; color: var(--mute); font-size: 13.5px; display: inline-flex; align-items: center; gap: 2px; }
 .lh-empty { font-size: 15px; color: var(--mute); padding: 4px 2px; }
+
+/* Photo & voice meal logging (Add Food) */
+.food-actions { display: inline-flex; align-items: center; gap: 0; margin-right: -8px; flex-shrink: 0; }
+.food-actions .food-act { color: var(--ink); width: 40px; height: var(--tap); }
+.food-actions .food-scan { margin-right: 0; }
+.mic-btn.live { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); animation: mic-pulse 1.2s ease-in-out infinite; }
+@keyframes mic-pulse { 50% { opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .mic-btn.live { animation: none; } }
+.food-hint { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 2px 0; padding: 8px 12px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.food-hint .btn-quiet { font-size: 12.5px; padding: 2px 6px; min-height: 28px; }
+.photo-draft { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: var(--r); background: var(--surface); border: 2px solid var(--rule); margin-bottom: 14px; }
+.photo-draft-head { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; color: var(--ink); }
+.photo-draft-head b { flex: 1; }
+.photo-cancel { font-size: 13.5px; min-height: 36px; padding: 0 8px; }
+.photo-thumbs { display: flex; gap: 10px; align-items: stretch; }
+.photo-thumb { position: relative; width: 108px; height: 108px; border-radius: 14px; overflow: hidden; border: 2px solid var(--rule); background: var(--surface-2); flex-shrink: 0; }
+.photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-rm { position: absolute; top: 5px; right: 5px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(18, 17, 23, 0.78); color: #FFFFFF; display: grid; place-items: center; cursor: pointer; }
+.photo-add { width: 108px; height: 108px; border-radius: 14px; border: 2px dashed var(--rule-2); background: var(--surface-2); color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 700; padding: 6px; text-align: center; }
+.photo-add small { font-size: 11px; font-weight: 600; color: var(--mute); }
+.photo-note-row { display: flex; align-items: center; gap: 6px; padding: 0 6px 0 12px; min-height: 46px; border-radius: var(--r-sm); background: var(--surface-2); border: 2px solid transparent; }
+.photo-note-row:focus-within { border-color: var(--ink); background: var(--surface); }
+.photo-note-in { flex: 1; min-width: 0; border: 0; background: none; font-size: 15px; color: var(--ink); height: 42px; }
+.photo-note-in:focus { outline: none; }
+.photo-go { width: 100%; }
+.answer-clear { margin-left: auto; font-size: 12.5px; min-height: 32px; padding: 0 8px; }
+.meal-photos { display: flex; gap: 8px; margin-bottom: 10px; }
+.meal-photos img { width: 68px; height: 68px; border-radius: 12px; object-fit: cover; border: 2px solid var(--rule); display: block; }
+.answer-follow .follow-mic { width: 40px; height: 40px; border-radius: 50%; color: var(--ink); background: transparent; flex-shrink: 0; }
+

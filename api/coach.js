@@ -316,13 +316,27 @@ export const FOOD_LOG_TOOLS = {
   }),
 };
 
-/** The head coach's instructions for turning a described meal into nutrition. */
-export function foodInstructions(context = "", coach = "tank") {
+/* Extra accuracy rules appended to foodInstructions whenever the lifter attaches 1-2 meal photos.
+   Designed for functional accuracy first: read printed labels verbatim, call lookup tools for any
+   visible brand, anchor plated portions to visual scale cues, and only ask a question for big hidden
+   calorie blind spots (>150 kcal). */
+const PHOTO_FOOD = [
+  "Photos: the lifter attached 1 or 2 photos of their meal (and may also have added a short note).",
+  "1) Nutrition Facts label in the photo: read the exact printed serving size, calories, protein, carbs and fat directly from the label (scaled if they noted a different amount). Set estimated: false and label: \"Photo label\".",
+  "2) Visible brand, package, bottle, wrapper or chain restaurant container: read the brand, product line and flavor from the photo and call look_up_food first (then search_web if needed) so the numbers come from the real label, never a guess.",
+  "3) Their own foods: if the photo and note clearly match one of \"Their own foods\" below, use those exact numbers and set label: \"your food\".",
+  "4) Plated home-cooked or restaurant meal: itemize EVERY visible component (protein, carbs, vegetables, sides, drinks) AND realistic surface/hidden calories you can visually infer (cooking oil/butter sheen, salad dressing, sauces, cheese, toppings). Judge portion sizes carefully from real visual anchors in the frame (standard ~10-inch dinner plate, bowl depth, fork/spoon, cup/can, hand). State clear portions (e.g. \"~6 oz cooked\", \"~1 cup cooked\", \"~1 tbsp\") and mark visually estimated items estimated: true.",
+  "5) When to log vs ask: for an open plate where the main foods are visible, call log_meal in one shot — don't stall on minor details. Ask one short clarifying question (with offer_replies + \"Make your best estimate\") ONLY when hidden contents the camera truly cannot see would swing calories by more than ~150 kcal (such as an opaque smoothie, closed burrito/wrap, or unidentifiable creamy sauce/oil). If the lifter already added a note clarifying it, log right away.",
+  "6) Follow-up corrections: keep looking at the photo alongside their correction and call log_meal again with the whole updated meal.",
+].join("\n");
+
+/** The head coach's instructions for turning a described or photographed meal into nutrition. */
+export function foodInstructions(context = "", coach = "tank", { hasImages = false } = {}) {
   return [
-    `You are ${nameOf(coach)}, the head coach inside GymBuddy, who also runs the lifter's nutrition. The lifter is logging a meal by describing it.`,
+    `You are ${nameOf(coach)}, the head coach inside GymBuddy, who also runs the lifter's nutrition. The lifter is logging a meal ${hasImages ? "from a photo" : "by describing it"}.`,
     "Voice: a tough, warm gym coach. Short sentences. Plain text, no markdown.",
     "Work out each food's calories, protein, carbs and fat for the amount eaten, using standard nutrition values (USDA or the typical product label). Units: grams for macros, US cups/tbsp/oz as the lifter says them.",
-    "Missing amounts: if any item has no amount, count or size, and the answer would change the calories by more than about 50, do NOT guess. Ask for every missing amount in one short question, and call offer_replies with likely answers plus \"Make your best estimate\".",
+    hasImages ? PHOTO_FOOD : "Missing amounts: if any item has no amount, count or size, and the answer would change the calories by more than about 50, do NOT guess. Ask for every missing amount in one short question, and call offer_replies with likely answers plus \"Make your best estimate\".",
     "Small ambiguities you settle yourself and state in the item's amount: oats/rice/pasta by volume mean dry unless they say cooked; one scoop of protein powder is a typical whey scoop (about 30 g, 120 kcal, 24 g protein) unless a brand is named; \"small/medium/large\" fruit uses USDA sizes.",
     "When the lifter says to estimate, use typical portions, mark those items estimated: true, and log it.",
     "Their own foods: when the lifter data lists \"Their own foods\" and an item clearly means one of them (\"latte\" when they have a Protein Latte), use that food's numbers, scaled to the amount eaten (one of their usual amount when none is given), name the item as their food is named, and set label to \"your food\". Don't look those up.",
@@ -365,6 +379,7 @@ export function nutritionInstructions(context = "", coach = "tank") {
    The head coach asks for Claude Sonnet first, paid from bought gateway credits: until credits are
    bought the gateway skips it without trying and GPT-5.2 answers. */
 const SMART = "openai/gpt-5.2";
+const PRO = "google/gemini-2.5-pro";
 const FLASH = "google/gemini-2.5-flash";
 const LITE = "google/gemini-2.5-flash-lite";
 // The head coach is the conversation lifters judge the whole app by: it reads 30 days of training
@@ -373,8 +388,13 @@ const LITE = "google/gemini-2.5-flash-lite";
 // HEAD_MODEL overrides it.
 const SONNET = "anthropic/claude-sonnet-5.5";
 const MODELS = { chat: SMART, nutrition: SMART, head: process.env.HEAD_MODEL || SONNET, food: SMART, review: SMART, walk: SMART, lift: SMART };
-export const modelFor = (mode) => process.env.AI_GATEWAY_MODEL || MODELS[mode] || MODELS.chat;
-export const fallbacksFor = (model) => [SMART, FLASH, LITE].filter((m) => m !== model);
+export const modelFor = (mode, { hasImages = false } = {}) => {
+  if (mode === "food" && hasImages && process.env.PHOTO_MODEL) return process.env.PHOTO_MODEL;
+  return process.env.AI_GATEWAY_MODEL || MODELS[mode] || MODELS.chat;
+};
+// Photo meal analysis never falls back to Flash-Lite: tiny models hallucinate portion sizes and miss sauces/oils.
+export const fallbacksFor = (model, { hasImages = false } = {}) =>
+  (hasImages ? [SMART, PRO, FLASH] : [SMART, FLASH, LITE]).filter((m) => m !== model);
 
 const COACHES = {
   tank: ["Tank", "chest and triceps"], wings: ["Wings", "back and biceps"], boulder: ["Boulder", "shoulders"],
@@ -499,6 +519,62 @@ export const laterSteps = (instructions, lastTools) => ({ stepNumber, steps }) =
   return { ...(stepNumber >= 4 ? { activeTools: lastTools } : {}), ...(said ? { instructions: `${instructions}\n\n${NO_REPEAT}` } : {}) };
 };
 
+/* Data URLs only (no http/https URLs: zero SSRF risk). Cap at ~950k base64 chars (~700 KB binary),
+   ample for a crisp 1568px JPEG while keeping up to 2 photos comfortably under Vercel's body limit. */
+const DATA_IMAGE = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
+const MAX_IMAGE_CHARS = 950000;
+const MAX_IMAGES = 2;
+
+function parseImagePart(raw) {
+  if (typeof raw !== "string" || raw.length > MAX_IMAGE_CHARS + 40) return null;
+  const m = raw.match(DATA_IMAGE);
+  if (!m || m[2].length > MAX_IMAGE_CHARS) return null;
+  return { type: "image", image: m[2], mediaType: m[1] };
+}
+
+/**
+ * Cleans client messages for streamText. In food mode, a user message may carry up to 2 base64
+ * meal photos (`images: ["data:image/jpeg;base64,..."]`), converted to multimodal AI SDK parts.
+ * Images are kept only on the most recent user message that sent them so follow-ups don't duplicate
+ * payloads. Returns { messages, hasImages }.
+ */
+export function cleanMessages(raw, { head = false, food = false } = {}) {
+  const list = (Array.isArray(raw) ? raw : [])
+    .filter((m) => (m?.role === "user" || m?.role === "assistant") && (typeof m.content === "string" || (food && m.role === "user" && Array.isArray(m.images) && m.images.length > 0)))
+    .slice(head ? -16 : -10);
+
+  let photoIdx = -1;
+  if (food) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].role === "user" && Array.isArray(list[i].images) && list[i].images.some((x) => parseImagePart(x))) {
+        photoIdx = i;
+        break;
+      }
+    }
+  }
+
+  let hasImages = false;
+  const messages = list.map((m, i) => {
+    const text = typeof m.content === "string" ? m.content.slice(0, 1200) : "";
+    if (food && i === photoIdx) {
+      const parts = m.images.map(parseImagePart).filter(Boolean).slice(0, MAX_IMAGES);
+      if (parts.length) {
+        hasImages = true;
+        return {
+          role: "user",
+          content: [
+            { type: "text", text: text.trim() || "Log the meal shown in this photo." },
+            ...parts,
+          ],
+        };
+      }
+    }
+    return { role: m.role, content: text };
+  });
+
+  return { messages, hasImages };
+}
+
 export async function POST(request) {
   if (!supabase) return new Response("Coach chat isn't configured: missing Supabase URL/key env vars.", { status: 500 });
   // Only the signed-in GymBuddy user can spend the free credits.
@@ -510,26 +586,22 @@ export async function POST(request) {
   let body;
   try { body = await request.json(); } catch { return new Response("Bad request", { status: 400 }); }
   const head = body.mode === "head";
-  const messages = (Array.isArray(body.messages) ? body.messages : [])
-    .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
-    .slice(head ? -16 : -10)
-    .map((m) => ({ role: m.role, content: m.content.slice(0, 1200) }));
-  if (!messages.length || messages[messages.length - 1].role !== "user") return new Response("Ask a question", { status: 400 });
-  // A review reads the whole pasted program (4 workouts x 15 lifts fits in ~3,000 characters) and
-  // writes up to 8 changes, each with a reason, so it gets more room in and out than a chat reply.
   const review = body.mode === "review";
   const food = body.mode === "food";
   const eat = body.mode === "nutrition";
   const walk = body.mode === "walk";
   const lift = body.mode === "lift";
+
+  const { messages, hasImages } = cleanMessages(body.messages, { head, food });
+  if (!messages.length || messages[messages.length - 1].role !== "user") return new Response("Ask a question", { status: 400 });
   // A safety cap, above what the app sends: the head coach's context is fitted to 30,000 characters
   // (HEAD_BUDGET in src/lib/coachChat.js) and a heavy lifter's crew context runs about 11,000 plus the live workout. The app
   // puts what matters most first, so a cut here would only lose the oldest history.
   const context = typeof body.context === "string" ? body.context.slice(0, head ? 48000 : review ? 8000 : walk ? 24000 : 16000) : "";
   const headCoach = COACHES[body.head] ? body.head : "tank";
 
-  const model = modelFor(body.mode);
-  const instructions = head ? headInstructions(body.coach, context) : lift ? liftInstructions(context, body.coach) : walk ? walkInstructions(body.coach, context) : review ? reviewInstructions(context, body.coach) : food ? foodInstructions(context, body.coach)
+  const model = modelFor(body.mode, { hasImages });
+  const instructions = head ? headInstructions(body.coach, context) : lift ? liftInstructions(context, body.coach) : walk ? walkInstructions(body.coach, context) : review ? reviewInstructions(context, body.coach) : food ? foodInstructions(context, body.coach, { hasImages })
     : eat ? nutritionInstructions(context, body.coach) : coachInstructions(body.coach, context, headCoach);
   const result = streamText({
     model,
@@ -541,19 +613,19 @@ export async function POST(request) {
     // empty reply, which used to look like a rate limit. Only tokens actually written are billed.
     // A review thinks through the whole program, then writes up to 8 changes (~60 tokens each) and
     // a verdict: 6000 leaves ample room for all of that on top of long thinking.
-    // A meal: thinking plus up to 12 itemized foods (~50 tokens each) and a sentence.
+    // A meal: thinking plus up to 12 itemized foods (~50 tokens each) and a sentence (photo meals get
+    // extra room for medium reasoning over visual scale, sauces, and brand lookups).
     // The head coach: thinking over the whole history, a reply, and in one turn possibly a program
     // change, the whole memory list (up to ~700 tokens) and replies; 4000 leaves room for all of it.
     // A walkthrough: thinking over every set, then up to 6 steps of ~70 tokens.
-    maxOutputTokens: review ? 6000 : food ? 4000 : head ? 4000 : walk ? 4000 : eat ? 2500 : 1500,
+    maxOutputTokens: review ? 6000 : food ? (hasImages ? 4500 : 4000) : head ? 4000 : walk ? 4000 : eat ? 2500 : 1500,
     // The walkthrough is only its tool call: no text to fall back on.
     ...(walk ? { toolChoice: { type: "tool", toolName: "walk_through" } } : {}),
     // Lifts to pick: always the tool call, with a sentence when the model writes one.
     ...(lift ? { toolChoice: { type: "tool", toolName: "suggest_lifts" } } : {}),
-    // How hard it thinks first: a quick answer mid-set or a meal (standard nutrition values need
-    // little thought, and long thinking eats into the output cap); more for
-    // reading a whole program.
-    reasoning: review ? "medium" : "low",
+    // How hard it thinks first: medium for reading a whole program or analyzing a meal photo
+    // (careful portion anchoring & sauce/oil checks); low for quick mid-set or text meal answers.
+    reasoning: review || (food && hasImages) ? "medium" : "low",
     // A meal may look products up first (the databases, then the web for what they don't have):
     // each round of lookups is a step, then log_meal. After 4 steps it has to log with what it has.
     ...(food ? { stopWhen: [stepCountIs(5), noLookup], prepareStep: laterSteps(instructions, ["log_meal", "offer_replies"]) } : {}),
@@ -561,14 +633,14 @@ export async function POST(request) {
     ...(head ? { stopWhen: [stepCountIs(5), noLookup], prepareStep: laterSteps(instructions, ["edit_food_log", "propose_program_change", "remember", "offer_replies"]) } : {}),
     // caching "auto": the gateway marks the instructions (with the lifter's context) for Anthropic's
     // prompt cache, so a follow-up in the same chat reads them at a tenth of the price.
-    providerOptions: { gateway: { models: fallbacksFor(model), caching: "auto" } },
+    providerOptions: { gateway: { models: fallbacksFor(model, { hasImages }), caching: "auto" } },
     abortSignal: request.signal,
   });
 
   // The reply's log entry, kept in coach_events as this lifter (RLS), since Vercel holds logs an hour.
   const db = createClient(SUPABASE_URL, SUPABASE_KEY, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false, autoRefreshToken: false } });
   const keep = async (entry) => {
-    const { error } = await db.from("coach_events").insert(eventRow(body.mode, entry));
+    const { error } = await db.from("coach_events").insert(eventRow(food && hasImages ? "food_photo" : body.mode, entry));
     if (error) console.warn("coach event not kept", error.message);
   };
   return new Response(toReplyStream(result, model, keep), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
