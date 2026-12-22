@@ -37,13 +37,13 @@ const mealNote = (m) => ` [Meal shown: ${m.name}: ${m.items.map((x) => `${x.food
  * { asked, status: idle | working | meal | asking | trouble, meal, question, replies, slow, ... }.
  */
 export function useMealAnswer({ coach = "tank", mealSlot }) {
-  const [messages, setMessages] = useState([]); // { role, content, meal?, replies?, trouble?, retry? }
+  const [messages, setMessages] = useState([]); // { role, content, images?, meal?, replies?, trouble?, retry? }
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
   const [asked, setAsked] = useState("");
   const known = useRef([]);
   const abort = useRef(null);
-  const seen = useRef(new Map()); // first answers by what was asked: typing back to it doesn't ask again
+  const seen = useRef(new Map()); // first text answers by what was asked: typing back to it doesn't ask again
   useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => {
     setSlow(false);
@@ -52,25 +52,40 @@ export function useMealAnswer({ coach = "tank", mealSlot }) {
     return () => clearTimeout(t);
   }, [busy]);
 
-  const send = async (text, base) => {
-    const q = text.trim();
-    if (!q) return;
+  const send = async (text, base, images = null) => {
+    const q = (text || "").trim();
+    const imgs = Array.isArray(images) && images.length ? images : null;
+    if (!q && !imgs) return;
+    const promptText = q || "Log the meal shown in this photo.";
     abort.current?.abort();
     const ctl = new AbortController();
     abort.current = ctl;
-    const history = [...base.filter((m) => !m.trouble).map((m) => ({ role: m.role, content: m.content + (m.meal ? mealNote(m.meal) : "") })), { role: "user", content: q }];
-    setMessages([...base, { role: "user", content: q }]);
+    const history = [
+      ...base.filter((m) => !m.trouble).map((m) => ({
+        role: m.role,
+        content: m.content + (m.meal ? mealNote(m.meal) : ""),
+        ...(m.images?.length ? { images: m.images } : {}),
+      })),
+      { role: "user", content: promptText, ...(imgs ? { images: imgs } : {}) },
+    ];
+    setMessages([...base, { role: "user", content: promptText, ...(imgs ? { images: imgs } : {}) }]);
     setBusy(true);
     try {
       const res = await describeMeal({ coach, messages: history, mealSlot, known: known.current, signal: ctl.signal });
       // A question with no suggested answers still gets the estimate button.
       const replies = res.meal ? [] : [...new Set([...(res.replies || []), ESTIMATE])].slice(0, 4);
       const reply = { role: "assistant", content: res.text || (res.meal ? "" : "How much of each?"), meal: res.meal, replies };
-      if (!base.length) seen.current.set(q, [{ role: "user", content: q }, reply]);
+      if (!base.length && !imgs) seen.current.set(promptText, [{ role: "user", content: promptText }, reply]);
       setMessages((ms) => [...ms, reply]);
     } catch (e) {
       if (e.name === "AbortError") return;
-      setMessages((ms) => [...ms, { role: "assistant", content: TROUBLE[e.kind] || TROUBLE.busy, trouble: true, retry: ["rate", "empty", "busy", "offline"].includes(e.kind) ? q : null }]);
+      const canRetry = ["rate", "empty", "busy", "offline"].includes(e.kind);
+      setMessages((ms) => [...ms, {
+        role: "assistant",
+        content: TROUBLE[e.kind] || TROUBLE.busy,
+        trouble: true,
+        retry: canRetry ? { text: promptText, images: imgs } : null,
+      }]);
     } finally {
       if (abort.current === ctl) setBusy(false);
     }
@@ -78,9 +93,10 @@ export function useMealAnswer({ coach = "tank", mealSlot }) {
 
   const last = messages[messages.length - 1];
   const meal = [...messages].reverse().find((m) => m.meal)?.meal || null;
+  const photos = [...messages].reverse().find((m) => m.images?.length)?.images || [];
   const status = !asked ? "idle" : busy ? "working" : last?.trouble ? "trouble" : last?.meal ? "meal" : last?.role === "assistant" ? "asking" : "working";
   return {
-    asked, status, slow, meal, earlier: busy ? meal : null,
+    asked, status, slow, meal, photos, earlier: busy ? meal : null,
     text: last?.role === "assistant" ? last.content : "",
     replies: status === "asking" ? last.replies || [] : [],
     canRetry: status === "trouble" && !!last.retry,
@@ -90,8 +106,14 @@ export function useMealAnswer({ coach = "tank", mealSlot }) {
       setAsked(q);
       if (seen.current.has(q)) { abort.current?.abort(); setBusy(false); setMessages(seen.current.get(q)); } else send(q, []);
     },
+    askPhoto: ({ images, note = "", known: k = [] }) => {
+      if (!images?.length) return;
+      known.current = k;
+      setAsked(note.trim() || (images.length > 1 ? "Meal photos" : "Meal photo"));
+      send(note, [], images);
+    },
     follow: (text) => send(text, messages),
-    retry: () => send(last.retry, messages.slice(0, -2)),
+    retry: () => last?.retry && send(last.retry.text, messages.slice(0, -2), last.retry.images),
     reset: () => { abort.current?.abort(); setBusy(false); setMessages([]); setAsked(""); },
   };
 }
@@ -108,9 +130,9 @@ export function refinements(meal) {
  * The answer card. `a`: useMealAnswer's state; `pending`: something new is typed and about to be asked,
  * so it shows as working; `items`: what was understood while typing ({ amount, label, own } chips),
  * shown while it works; `action`: the Add button's words; `onAdd({ meal, save })`; `onManual`;
- * `onFollow(text)`: a reply or a refinement.
+ * `onFollow(text)`: a reply or a refinement; `onDismiss`: optional clear button for photo answers.
  */
-export function MealAnswer({ a, pending = false, coach = "tank", items = [], action, onAdd, onManual, onFollow }) {
+export function MealAnswer({ a, pending = false, coach = "tank", items = [], action, onAdd, onManual, onFollow, onDismiss }) {
   const who = COACHES[coach].name;
   const theme = useTheme();
   const [name, setName] = useState("");
@@ -118,13 +140,24 @@ export function MealAnswer({ a, pending = false, coach = "tank", items = [], act
   useEffect(() => { if (a.meal) setName(a.meal.name); }, [a.meal]);
   const working = pending || a.status === "working";
   const updating = working && !pending && a.earlier; // a follow-up: the meal so far stays, dimmed, until the new one
+  const hasPhotos = (a.photos?.length || 0) > 0;
+  const workingLabel = updating ? "Updating" : hasPhotos ? (a.photos.length > 1 ? "Looking at your photos" : "Looking at your photo") : "Working it out";
   return (
     <section className={"answer" + (working ? " working" : "")} aria-live="polite" aria-busy={working} style={{ "--c": COACHES[coach].color }}>
       <header className="answer-head">
         <Coach id={coach} size={26} mood={working ? "focused" : a.status === "meal" ? "hyped" : "idle"} still decorative />
         <b>{who}</b>
-        {working && <span className="answer-state"><ThinkingOrb state="breathing" size={20} theme={theme} aria-hidden="true" />{updating ? "Updating" : "Working it out"}</span>}
+        {working && <span className="answer-state"><ThinkingOrb state="breathing" size={20} theme={theme} aria-hidden="true" />{workingLabel}</span>}
+        {!working && hasPhotos && onDismiss && (
+          <button type="button" className="btn-quiet answer-clear" onClick={onDismiss}>Clear</button>
+        )}
       </header>
+
+      {hasPhotos && (
+        <div className="meal-photos" aria-label={a.photos.length > 1 ? "Meal photos" : "Meal photo"}>
+          {a.photos.map((src, i) => <img key={i} src={src} alt={`Meal photo ${i + 1}`} />)}
+        </div>
+      )}
 
       {updating && <div className="answer-stale" aria-hidden="true"><MealCard meal={a.earlier} who={who} name={name} /></div>}
       {working && !updating && (

@@ -80,9 +80,9 @@ export const HELP = {
     steps: [
       { name: "Day", Icon: CalendarDays, spot: "views", text: "One day's food. [Trends] shows how your eating compares with your targets over weeks." },
       { name: "Calories left", Icon: PieChart, spot: "summary", text: "What's left of today's calories, and your protein, carbs and fat." },
-      { name: "Add", Icon: Plus, spot: "meal", text: "Log food: describe it to your head coach, pick a recent food, search, or enter it manually." },
+      { name: "Add", Icon: Plus, spot: "meal", text: "Log food: snap a meal photo, speak or type what you ate, scan a barcode, or search." },
       { name: "One-tap add", Icon: Plus, text: "In Add, the [+] on one of your foods logs it at your usual amount. Tap the name to change it." },
-      { name: "Describe a meal", Icon: MessageCircle, text: "Say what you ate in your own words. Your head coach itemizes it and saves it as one food." },
+      { name: "Photo or voice", Icon: MessageCircle, text: "Snap 1–2 photos (plate, package, or Nutrition Facts) or tap the mic. Your coach checks real labels first, then itemizes." },
       { name: "Copy", Icon: Copy, text: "An empty meal can copy yesterday's in one tap." },
       { name: "Hold", Icon: CopyPlus, text: "Hold a food to edit, duplicate, move or remove it." },
       { name: "Ask", Icon: MessageCircle, spot: "ask", text: "Ask your head coach what to eat, about your macros, or how your week's going. Same chats as on Today." },
