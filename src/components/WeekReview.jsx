@@ -200,18 +200,15 @@ function deck(review) {
 }
 
 /** A coach saying something: their badge, then the words. */
-function Says({ note, small }) {
+function Says({ note }) {
   if (!note) return null;
   const c = COACHES[note.coach] || COACHES.tank;
   return (
-    <div className={"rv-says" + (small ? " small" : "")} style={{ "--c": c.color }}>
-      <span className="coach-chip"><Coach id={note.coach} size={small ? 30 : 36} still badge decorative /></span>
-      <div className="rv-bubble">
-        <span className="rv-who">{c.name}</span>
-        {note.title && <b>{note.title}</b>}
-        <p>{wholeSentences(note.body)}</p>
-        {note.evidence && <p className="rv-evidence">{note.evidence}</p>}
-      </div>
+    <div className="rv-says" style={{ "--c": c.color }}>
+      <span className="rv-who"><span className="coach-chip"><Coach id={note.coach} size={24} still badge decorative /></span>{c.name}</span>
+      {note.title && <b>{note.title}</b>}
+      <p>{wholeSentences(note.body)}</p>
+      {note.evidence && <p className="rv-evidence">{note.evidence}</p>}
     </div>
   );
 }
@@ -490,7 +487,7 @@ function Trends({ review }) {
     <div className="rv-body">
       <p className="rv-kicker">Trends · last 8 weeks</p>
       {rows.map((r) => <WeekBars key={r.label} {...r} />)}
-      {s.trends.map((x, i) => <Says key={i} note={x} small />)}
+      {s.trends.map((x, i) => <Says key={i} note={x} />)}
     </div>
   );
 }
