@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { MockLanguageModelV4 } from "ai/test";
 import { agentReview, reviewTools } from "../api/review.js";
 import { buildWeekFacts, cleanStory, fallbackStory } from "../src/lib/weekReview.js";
+import { addDays } from "../src/lib/nutrition.js";
 import { demoAccount } from "./test-week-review.mjs";
 
 const usage = { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 20, text: 20 } };
@@ -77,7 +78,10 @@ console.log("review agent: all checks passed");
   const today = new Date().toISOString().slice(0, 10);
   const saturday = (() => { const d = new Date(today + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 1) % 7)); return d.toISOString().slice(0, 10); })();
   const a = demoAccount(saturday);
-  const kv = { "ironlog-v2": JSON.stringify({ sessions: a.sessions, weighins: a.weighins, prefs: a.prefs, program: a.program }) };
+  // Google Health connected, with a night's sleep every morning.
+  const recovery = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [addDays(saturday, -i), { sleep: { asleep: i < 7 ? 400 : 450 }, rhr: 55, hrv: 60 }]));
+  const record = (on) => JSON.stringify({ sessions: a.sessions, weighins: a.weighins, program: a.program, recovery, prefs: { ...a.prefs, googleHealth: on ? { on: true, sleep: true } : null } });
+  const kv = { "ironlog-v2": record(true) };
   const rpcs = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
@@ -114,6 +118,8 @@ console.log("review agent: all checks passed");
     assert.equal(r.source, "code", "no model: written by code");
     assert.ok(r.story.headline && r.facts.weekEnd === saturday && r.gens === 1);
     assert.ok(kv[`week-review:${saturday}`], "saved to the account");
+    assert.deepEqual([r.facts.sleep?.nights, r.facts.sleep?.avgAsleep, r.facts.sleep?.usualAsleep], [7, 400, 450], "the account's sleep reaches the review");
+    assert.equal(r.story.sleep?.title, "6h40 a night", "so its Sleep card has words");
     assert.equal(kv[`week-review-pending:${saturday}`], undefined, "the being-written marker is cleared");
     const again = await (await post({ weekEnd: saturday })).json();
     assert.equal(again.generatedAt, r.generatedAt, "saved review comes back without a new run");
@@ -131,6 +137,12 @@ console.log("review agent: all checks passed");
     assert.equal(ran.sent, 0, "no phones saved, nothing sent");
     assert.ok(rpcs.includes("review_job_input") && rpcs.includes("review_job_save"), "reads and saves through the job functions");
     assert.ok(JSON.parse(kv[`week-review:${saturday}`]).story, "saved by the scheduled run");
+    assert.ok(JSON.parse(kv[`week-review:${saturday}`]).facts.sleep, "with sleep in the scheduled run too");
+    // Not connected: sleep still on the record stays out.
+    delete kv[`week-review:${saturday}`];
+    kv["ironlog-v2"] = record(false);
+    const off = await (await quiet(() => post({ weekEnd: saturday }))).json();
+    assert.deepEqual([off.facts.sleep, off.story.sleep], [null, null], "disconnected: no sleep in the review");
     // The app asks while a scheduled run is writing: it waits for that review instead of writing another.
     delete kv[`week-review:${saturday}`];
     kv[`week-review-pending:${saturday}`] = JSON.stringify({ at: Date.now(), by: "schedule" });

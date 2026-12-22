@@ -257,6 +257,8 @@ async function produce({ store, weekEnd, tz, refresh = false, by = "app" }) {
     food: prefs.nutrition?.on ? await store.food(addDays(weekEnd, -(FOOD_DAYS - 1)), weekEnd) : null,
     // Substances, only while the lifter tracks any (buildWeekFacts keeps to the ones tracked).
     wellness: prefs.wellness?.on ? account.wellness || {} : null,
+    // Sleep, resting heart rate and HRV, only while Google Health is connected.
+    recovery: prefs.googleHealth?.on ? account.recovery || {} : null,
   };
   if (!hasActivity(data, weekEnd)) return { error: "Nothing logged that week.", status: 404 };
   const facts = buildWeekFacts({ ...data, weekEnd });

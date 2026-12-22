@@ -538,7 +538,8 @@ export function fallbackStory(f) {
   const sleep = sl && {
     title: `${hm(sl.avgAsleep)} a night`,
     body: [
-      sl.usualAsleep ? `${sl.avgAsleep >= sl.usualAsleep ? "Up" : "Down"} from your usual ${hm(sl.usualAsleep)}.` : "",
+      !sl.usualAsleep ? "" : Math.abs(sl.avgAsleep - sl.usualAsleep) < 10 ? `Right around your usual ${hm(sl.usualAsleep)}.`
+        : `${sl.avgAsleep > sl.usualAsleep ? "Up" : "Down"} from your usual ${hm(sl.usualAsleep)}.`,
       sl.short ? `${plural(sl.short, "short night")} for you.` : "No short nights.",
       sl.pattern ? (sl.pattern.diff > 0 ? `Your lifts run ${num(sl.pattern.diff)}% stronger after your normal nights than after short ones.` : "Short nights haven't dented your lifts so far.") : "",
     ].filter(Boolean).join(" "),
@@ -557,4 +558,14 @@ export function fallbackStory(f) {
   ].filter(Boolean).slice(0, 3);
   if (!focus.length) focus.push({ action: "Keep the same rhythm", why: "Repeat this week and add a rep where you can.", coach: head });
   return { headline, summary, training, nutrition, body: body_, sleep, high, low, trends, insights: [], focus };
+}
+
+/**
+ * A saved review with its sleep taken out, for after Google Health is disconnected; null when it has none.
+ * A coach can bring sleep up on any card, so the words are written again in code from the other facts.
+ */
+export function withoutSleep(review) {
+  if (!review?.facts?.sleep) return null;
+  const facts = { ...review.facts, sleep: null };
+  return { ...review, facts, story: fallbackStory(facts), source: "code", model: null };
 }

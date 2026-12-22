@@ -28,7 +28,7 @@ import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import Welcome from "./components/Welcome.jsx";
 import WeekReviewIntro from "./components/WeekReviewIntro.jsx";
 import { reviewState, reviewPrefs, fingerprint, latestReview } from "./lib/weekReview.js";
-import { cachedReview, loadReview, requestReview, syncSchedule } from "./lib/reviews.js";
+import { cachedReview, loadReview, requestReview, syncSchedule, clearReviewSleep } from "./lib/reviews.js";
 import { phoneState, ensureSubscribed } from "./lib/push.js";
 import { useGoogleHealthSync, useHeartRate, useRecovery, useRecordedWorkouts } from "./lib/googleHealth.js";
 import { mergeRecovery } from "./lib/recovery.js";
@@ -255,6 +255,8 @@ export default function App() {
   // Sleep and recovery go too.
   const staleSleep = ready && !ghOn && Object.keys(recovery).length > 0;
   useEffect(() => { if (staleSleep) setRecovery({}); }, [staleSleep]);
+  // And out of the weeks in review written with it (tried again the next time the app opens).
+  useEffect(() => { if (live && !ghOn) clearReviewSleep().catch(() => {}); }, [live, ghOn]);
   // Each morning's sleep, resting heart rate and HRV, for the coaches and Today's quiet note.
   useRecovery({ on: live && ghOn && prefs.googleHealth.recovery !== false, sleep: !!prefs.googleHealth?.sleep, since: prefs.googleHealth?.since, recovery, onGone: ghGone,
     onAllowed: () => setPrefs((p) => (p.googleHealth ? { ...p, googleHealth: { ...p.googleHealth, recovery: false } } : p)),

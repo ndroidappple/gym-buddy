@@ -36,7 +36,7 @@ Priority order reflects what adds the most daily value first. Native Apple / App
 
 ## Backlog — Priority 3: Mid-Workout Floor Tools & Reliability Polish (Gap 2 & Gap 6)
 
-- [ ] **Fix Week in Review Sleep card**
+- [x] **Fix Week in Review Sleep card**
   - Pass saved sleep/recovery data into the weekly review generator so the already-built Sleep card actually appears when Google Health sleep is connected.
 - [ ] **Complete data export & self-serve account deletion**
   - Include program, recovery, cardio, substances, and full food history in JSON export, and add a self-serve "Delete account" flow in Settings.
