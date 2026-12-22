@@ -1430,6 +1430,62 @@ test("settings: Coach Memory lists chat notes and what it spotted in the log, an
   check("kept out on the account", await until(() => !!savedState(backend).prefs?.knows?.hidden?.schedule), JSON.stringify(savedState(backend).prefs?.knows));
 }, knowsSeed);
 
+/* Progress photos: private cloud upload, auto-stamped weight, Side-by-Side + Slider compare, and two-tap delete. */
+test("progress: private cloud progress photos upload, compare side-by-side & slider, and delete cleanly", async ({ page, backend }) => {
+  await page.goto(new URL("#/progress", page.url()).href);
+  const section = page.getByRole("region", { name: "Progress photos" });
+  await section.waitFor();
+
+  // Seeded with one earlier Front photo (8 weeks ago at 188.4 lb); upload today's Front photo.
+  await section.getByRole("button", { name: "Add photo" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("heading", { name: "Progress photos" }).waitFor();
+
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "front.png", mimeType: "image/png", buffer: png });
+  await dialog.getByText("New progress photo").waitFor();
+  // Auto-filled from today's weigh-in (182.2 lb).
+  const weightInput = dialog.getByLabel("Weight (lb)");
+  check("weight auto-filled from closest weigh-in", await weightInput.inputValue() === "182.2", await weightInput.inputValue());
+  await dialog.getByLabel("Note (optional)").fill("Morning, fasted");
+  await dialog.getByRole("button", { name: "Save privately" }).click();
+
+  await dialog.getByRole("tab", { name: "Gallery (2)" }).waitFor();
+  check("uploaded binary to user-scoped private bucket", Object.keys(backend.tables.__storage || {}).some((k) => k.startsWith(`progress-photos/${USER.id}/`) && k.endsWith(".jpg")));
+  check("saved metadata row with note and weight", backend.tables.progress_photos.some((r) => r.note === "Morning, fasted" && r.weight_lb === 182.2));
+
+  // Switch to Compare: shows 8 weeks apart · −6.2 lb in Side-by-Side and Slider modes.
+  await dialog.getByRole("tab", { name: "Compare" }).click();
+  await dialog.getByLabel("Side by side comparison").waitFor();
+  check("compare banner shows span and weight delta", (await dialog.locator(".compare-delta").innerText()).includes("8 weeks apart · −6.2 lb"), await dialog.locator(".compare-delta").innerText());
+
+  await dialog.getByRole("button", { name: "Slider" }).click();
+  await dialog.getByLabel("Interactive comparison slider").waitFor();
+  await dialog.getByRole("slider", { name: "Slide between before and after photos" }).fill("72");
+
+  // Go back to Gallery, open detail on newest photo, and delete with two-tap confirm.
+  await dialog.getByRole("tab", { name: "Gallery (2)" }).click();
+  await dialog.locator(".photos-tile").first().click();
+  await dialog.getByText("Morning, fasted").waitFor();
+  await dialog.getByRole("button", { name: "Delete photo" }).click();
+  await dialog.getByRole("button", { name: "Tap again to delete permanently" }).click();
+  await dialog.getByRole("tab", { name: "Gallery (1)" }).waitFor();
+  check("deleted photo row from database", backend.tables.progress_photos.length === 1);
+}, (() => {
+  const seed = account({ weighins: [{ date: day(-56), bw: 188.4 }, { date: day(0), bw: 182.2 }] });
+  seed.tables.progress_photos = [{
+    id: "00000000-0000-4000-8000-0000000000a1",
+    user_id: USER.id,
+    date: day(-56),
+    pose: "front",
+    storage_path: `${USER.id}/earlier.jpg`,
+    weight_lb: 188.4,
+    note: "Cut start",
+    created_at: `${day(-56)}T08:00:00Z`,
+  }];
+  return seed;
+})());
+
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();
 const browser = await launch();

@@ -144,6 +144,49 @@ export async function installFakeBackend(context, { tables: seed = {}, userMeta 
       return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     }
     const url = new URL(req.url());
+
+    // Storage: private buckets (upload, batch signed URLs, private object fetch, delete).
+    if (url.pathname.startsWith("/storage/v1/")) {
+      const storage = (tables.__storage ||= {});
+      // Batch createSignedUrls: POST /storage/v1/object/sign/:bucket
+      const signMatch = url.pathname.match(/^\/storage\/v1\/object\/sign\/([^/]+)$/);
+      if (signMatch && req.method() === "POST") {
+        const b = req.postData() ? JSON.parse(req.postData()) : {};
+        const paths = Array.isArray(b.paths) ? b.paths : [];
+        requests.push({ method: req.method(), path: url.pathname, search: url.search, body: b });
+        return json(route, 200, paths.map((p) => ({
+          error: null,
+          path: p,
+          signedURL: `/object/sign/${signMatch[1]}/${p}?token=e2e-signed`,
+        })));
+      }
+      // Signed download: GET /storage/v1/object/sign/:bucket/:path...
+      const dlMatch = url.pathname.match(/^\/storage\/v1\/object\/sign\/([^/]+)\/(.+)$/);
+      if (dlMatch && req.method() === "GET") {
+        const key = `${dlMatch[1]}/${dlMatch[2]}`;
+        const buf = storage[key] || Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+        return route.fulfill({ status: 200, contentType: "image/jpeg", headers: { "access-control-allow-origin": "*" }, body: buf });
+      }
+      // Delete objects: DELETE /storage/v1/object/:bucket
+      const delMatch = url.pathname.match(/^\/storage\/v1\/object\/([^/]+)$/);
+      if (delMatch && req.method() === "DELETE") {
+        const b = req.postData() ? JSON.parse(req.postData()) : {};
+        requests.push({ method: req.method(), path: url.pathname, search: url.search, body: b });
+        for (const p of (b.prefixes || [])) delete storage[`${delMatch[1]}/${p}`];
+        return json(route, 200, []);
+      }
+      // Upload object: POST/PUT /storage/v1/object/:bucket/:path...
+      const upMatch = url.pathname.match(/^\/storage\/v1\/object\/([^/]+)\/(.+)$/);
+      if (upMatch && (req.method() === "POST" || req.method() === "PUT")) {
+        const key = `${upMatch[1]}/${upMatch[2]}`;
+        const raw = req.postDataBuffer() || Buffer.alloc(0);
+        storage[key] = raw;
+        requests.push({ method: req.method(), path: url.pathname, search: url.search, bytes: raw.length });
+        return json(route, 200, { Key: key, Id: upMatch[2] });
+      }
+      return json(route, 404, { message: `e2e: no storage fake for ${url.pathname}` });
+    }
+
     const body = req.postData() ? JSON.parse(req.postData()) : null;
     requests.push({ method: req.method(), path: url.pathname, search: url.search, body });
 
