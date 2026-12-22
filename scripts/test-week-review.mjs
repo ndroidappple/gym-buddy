@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { PROGRAM, activeDays } from "../src/data/program.js";
 import { addDays } from "../src/lib/nutrition.js";
-import { buildWeekFacts, fallbackStory, cleanStory, wholeSentences, latestReview, reviewState, rangeLabel, coversLabel, whenLabel, hourLabel, liftHistory, foodDays, foodItems, weekSnapshot, fingerprint } from "../src/lib/weekReview.js";
+import { buildWeekFacts, fallbackStory, cleanStory, wholeSentences, latestReview, reviewState, rangeLabel, coversLabel, whenLabel, hourLabel, liftHistory, foodDays, foodItems, weekSnapshot, fingerprint, withoutSleep } from "../src/lib/weekReview.js";
 
 const WEEK_END = "2026-10-11"; // a Sunday
 
@@ -123,6 +123,24 @@ if (isMain) {
   assert.equal(rangeLabel("2026-10-11"), "Oct 5 – 11");
   assert.equal(rangeLabel("2026-10-04"), "Sep 28 – Oct 4");
   assert.equal(fingerprint(a, WEEK_END), f.fingerprint);
+
+  // Sleep: its card's words, and taking it out of a saved review once Google Health is disconnected.
+  const nights = (week) => Object.fromEntries(Array.from({ length: 35 }, (_, i) => [addDays(WEEK_END, -i), { sleep: { asleep: i < 7 ? week : 450 } }]));
+  const slept = (week) => buildWeekFacts({ ...a, prefs: { ...a.prefs, googleHealth: { on: true } }, recovery: nights(week), weekEnd: WEEK_END });
+  assert.deepEqual([slept(400).sleep.days.length, slept(400).sleep.days[6]], [7, { date: WEEK_END, asleep: 400, short: false }], "every night, for the chart");
+  assert.equal(fallbackStory(slept(400)).sleep.title, "No short nights");
+  const rough = nights(440);
+  rough[addDays(WEEK_END, -3)] = { sleep: { asleep: 285 } }; // Thursday
+  delete rough[addDays(WEEK_END, -5)];
+  const fr = buildWeekFacts({ ...a, prefs: { ...a.prefs, googleHealth: { on: true } }, recovery: rough, weekEnd: WEEK_END });
+  assert.deepEqual([fr.sleep.nights, fr.sleep.days[1].asleep, fr.sleep.days[3].short], [6, null, true], "a missed night and a short one");
+  assert.equal(fallbackStory(fr).sleep.title, "1 short night");
+  assert.match(fallbackStory(fr).sleep.body, /^Thursday was the shortest at 4h45\./);
+  const saved = { v: 1, weekEnd: WEEK_END, gens: 2, source: "ai", model: "m", facts: slept(400), story: { ...fallbackStory(slept(400)), summary: "You slept 6h40 a night." } };
+  const clean = withoutSleep(saved);
+  assert.ok(!/slept|sleep":{|6h40/i.test(JSON.stringify(clean)), "no sleep left, in the facts or a coach's words");
+  assert.deepEqual([clean.gens, clean.facts.training.sets, !!clean.story.training], [2, saved.facts.training.sets, true], "the rest of the review stays");
+  assert.equal(withoutSleep(clean), null, "nothing to do twice");
 
   // The agent's tools.
   const bench = liftHistory(a.sessions, "pec dec", WEEK_END);

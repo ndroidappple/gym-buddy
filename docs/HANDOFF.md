@@ -400,8 +400,9 @@ rules in `src/styles.css` use sizes off the scale (`.nav-title`, `.pop-menu-titl
 
 **Will surprise you**
 
-6. **Weekly reviews never get sleep data.** `buildWeekFacts` accepts `recovery`, but `produce()` in
-   `api/review.js` doesn't pass it, so the Sleep card can't appear.
+6. **Google Health's reference and guides disagree on sleep.** The reference lists `civilEndTime`; the
+   sleep guide's sample answer has none. `nightOf()` takes either, falling back to the UTC offset. When
+   no night is usable, `/api/google-health` logs counts, never readings.
 7. **`supabase db push` isn't safe against production as is.** Most migration files have different version
    numbers from the ones production recorded, so the CLI would treat them as new. Reconcile the history
    first (`supabase migration repair`).

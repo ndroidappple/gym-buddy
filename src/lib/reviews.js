@@ -1,5 +1,5 @@
 import { supabase, storedUserId } from "../supabase-client.js";
-import { REVIEW_PREFIX, reviewKey } from "./weekReview.js";
+import { REVIEW_PREFIX, reviewKey, withoutSleep } from "./weekReview.js";
 
 /* Week in review storage on the phone side. Reviews are written by api/review.js and saved to the
    account (storage_kv, week-review:<date>); this reads them, keeps a copy on the phone so a review
@@ -51,6 +51,26 @@ export async function listReviews(limit = 26) {
     }).filter(Boolean);
   } catch {
     return summaries(readCache(id)).slice(0, limit);
+  }
+}
+
+/**
+ * Takes sleep out of every saved review, on the account and on this phone: Google Health isn't connected
+ * any more. Does nothing when no review has any. The phone's copies go first, so that works offline too.
+ */
+export async function clearReviewSleep() {
+  const id = storedUserId();
+  if (!id) return;
+  const mine = Object.entries(readCache(id)).map(([k, r]) => [k, r, withoutSleep(r)]);
+  if (mine.some(([, , clean]) => clean)) writeCache(id, Object.fromEntries(mine.map(([k, r, clean]) => [k, clean || r])));
+  const { data, error } = await supabase.from("storage_kv").select("key, value").eq("user_id", id)
+    .like("key", `${REVIEW_PREFIX}%`).like("value", '%"sleep":{%');
+  if (error) throw error;
+  for (const row of data) {
+    const clean = withoutSleep(JSON.parse(row.value));
+    if (!clean) continue;
+    const { error: e } = await supabase.from("storage_kv").update({ value: JSON.stringify(clean), updated_at: new Date().toISOString() }).eq("user_id", id).eq("key", row.key);
+    if (e) throw e;
   }
 }
 

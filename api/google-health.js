@@ -135,9 +135,12 @@ async function recovery(db, userId, from, to) {
   let nights = [];
   if (can.sleep) {
     const r = await sleepNights(access, from, to);
+    // Sleep that won't read never holds up resting heart rate and HRV, so it's logged instead: counts
+    // only, never the nights. The app asks for the missing nights again next time.
     if (r.ok) nights = r.nights;
     else if (r.status === 403) can.sleep = false;
-    else throw new Error(r.message);
+    if (!r.ok) console.warn("google health sleep", r.status, r.message);
+    else if (r.got && !nights.length) console.warn("google health sleep: none usable of", r.got);
   }
   const [rhr, hrv] = can.vitals
     ? await Promise.all([dailyValues(access, "daily-resting-heart-rate", from, to), dailyValues(access, "daily-heart-rate-variability", from, to)])

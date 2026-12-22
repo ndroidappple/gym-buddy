@@ -6,6 +6,8 @@ import { mkdirSync } from "node:fs";
 import { startApp, launch, openApp } from "./e2e/app.mjs";
 import { USER, text, streaming } from "./e2e/fake-backend.mjs";
 import { account, SEARCH_RESULT, SET_UP, workout, day, entry } from "./e2e/fixtures.mjs";
+import { PROGRAM } from "../src/data/program.js";
+import { buildWeekFacts, fallbackStory } from "../src/lib/weekReview.js";
 
 const only = process.argv[2]; // a test's name, or part of it, to run just that one
 const tests = [];
@@ -1584,6 +1586,39 @@ test("launch: no signal and an expired sign-in still open the app, with the food
 test("launch: a sign-in the server turns down goes to the sign-in screen", async ({ page }) => {
   await page.locator("#auth-email").waitFor();
 }, { ...phoneCopy(OPEN_BASE, { data: saved(OPEN_BASE) }, async () => 400), errorsOk: /Failed to load resource|Invalid Refresh Token/ });
+
+/* Week in review: the Sleep card (Google Health connected), and sleep taken out once it's disconnected. */
+const reviewSeed = (on) => {
+  const weekEnd = day(-1);
+  const sessions = [-24, -17, -10, -3].map((d, i) => workout(`rv${i}`, "push", day(d), { "Flat DB Press": [[60 + i * 5, 10], [60 + i * 5, 9]] }));
+  const recovery = Object.fromEntries(Array.from({ length: 35 }, (_, i) => [day(-1 - i), { sleep: { asleep: i < 7 ? [410, 455, 290, 425, 380, 440, 400][i] : 450 }, rhr: i < 7 ? 58 : 55, hrv: i < 7 ? 52 : 60 }]));
+  const facts = buildWeekFacts({ sessions, program: PROGRAM, prefs: { googleHealth: { on: true } }, recovery, weekEnd });
+  const story = { ...fallbackStory(facts), summary: "You slept 6h40 a night, and it showed." };
+  const review = { v: 1, weekEnd, start: facts.start, generatedAt: Date.now(), gens: 1, source: "ai", model: "m", fingerprint: facts.fingerprint, facts, story };
+  const seed = account({ sessions, prefs: { googleHealth: on ? { on: true, since: day(-60), heart: false, sleep: false, recovery: false, workouts: false } : null } });
+  seed.tables.storage_kv.push({ user_id: USER.id, key: `week-review:${weekEnd}`, value: JSON.stringify(review), updated_at: "2026-10-01T15:00:00Z" });
+  return { ...seed, localStorage: { [`gymbuddy-reviews:${USER.id}`]: { [weekEnd]: review } }, api: { "/api/google-health": () => ({ connected: true, sent: 0, removed: 0 }) } };
+};
+const savedReview = (backend) => backend.tables.storage_kv.find((r) => r.key.startsWith("week-review:")).value;
+
+test("week in review: the Sleep card shows the week against their usual", async ({ page }) => {
+  await page.goto(new URL(`#/review/${day(-1)}`, page.url()).href);
+  const review = page.getByRole("dialog", { name: /^Week in review/ });
+  await review.waitFor();
+  const card = review.locator(".rv-kicker", { hasText: /^Sleep$/ });
+  for (let i = 0; i < 9 && !(await card.count()); i++) { await page.keyboard.press("ArrowRight"); await page.waitForTimeout(150); }
+  check("there's a Sleep card", await card.count() === 1);
+  const said = await review.innerText();
+  check("average a night against their usual", /6h40\s*a night\s*50 min under your usual 7h30/.test(said), said);
+  check("every night is on the chart", await review.getByRole("img", { name: /^Sleep each night: .*4h50, short/ }).count() === 1);
+  check("the coach adds the shortest night", /2 short nights\s*\w+day was the shortest at 4h50\./.test(said), said);
+}, reviewSeed(true));
+
+test("week in review: disconnecting Google Health takes sleep out of saved reviews", async ({ page, backend }) => {
+  check("gone from the account", await until(() => !/"sleep":\{|slept|6h40/.test(savedReview(backend))), savedReview(backend).slice(0, 300));
+  check("gone from this phone", await until(() => page.evaluate((k) => !/"sleep":\{|slept|6h40/.test(localStorage.getItem(k)), `gymbuddy-reviews:${USER.id}`)));
+  check("the rest of the review stays", JSON.parse(savedReview(backend)).facts.training.count === 1 && !!JSON.parse(savedReview(backend)).story.training);
+}, reviewSeed(false));
 
 const run = tests.filter((t) => !only || t.name.includes(only));
 const app = await startApp();

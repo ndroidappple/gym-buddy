@@ -535,12 +535,14 @@ export function fallbackStory(f) {
     coach: head,
   };
   const sl = f.sleep;
+  // The card shows the average, the usual and every night, so the coach adds what stands out.
+  const least = sl && sl.days?.filter((d) => d.asleep).sort((a, c) => a.asleep - c.asleep)[0];
   const sleep = sl && {
-    title: `${hm(sl.avgAsleep)} a night`,
+    title: sl.short ? plural(sl.short, "short night") : "No short nights",
     body: [
-      sl.usualAsleep ? `${sl.avgAsleep >= sl.usualAsleep ? "Up" : "Down"} from your usual ${hm(sl.usualAsleep)}.` : "",
-      sl.short ? `${plural(sl.short, "short night")} for you.` : "No short nights.",
-      sl.pattern ? (sl.pattern.diff > 0 ? `Your lifts run ${num(sl.pattern.diff)}% stronger after your normal nights than after short ones.` : "Short nights haven't dented your lifts so far.") : "",
+      least && sl.nights > 1 ? `${WEEKDAYS[weekday(least.date)]} was the shortest at ${hm(least.asleep)}.` : "",
+      sl.pattern ? (sl.pattern.diff > 0 ? `Your lifts run ${num(sl.pattern.diff)}% stronger after your normal nights than after short ones.` : "Short nights haven't dented your lifts so far.")
+        : sl.short ? "On a day like that, match last time instead of chasing a record." : "Keep that up and your lifts get a fair shot.",
     ].filter(Boolean).join(" "),
     coach: head,
   };
@@ -557,4 +559,14 @@ export function fallbackStory(f) {
   ].filter(Boolean).slice(0, 3);
   if (!focus.length) focus.push({ action: "Keep the same rhythm", why: "Repeat this week and add a rep where you can.", coach: head });
   return { headline, summary, training, nutrition, body: body_, sleep, high, low, trends, insights: [], focus };
+}
+
+/**
+ * A saved review with its sleep taken out, for after Google Health is disconnected; null when it has none.
+ * A coach can bring sleep up on any card, so the words are written again in code from the other facts.
+ */
+export function withoutSleep(review) {
+  if (!review?.facts?.sleep) return null;
+  const facts = { ...review.facts, sleep: null };
+  return { ...review, facts, story: fallbackStory(facts), source: "code", model: null };
 }

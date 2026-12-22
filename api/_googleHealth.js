@@ -216,7 +216,9 @@ export function nightOf(p) {
   const s = p?.sleep;
   if (!s?.interval) return null;
   const start = Date.parse(s.interval.startTime), end = Date.parse(s.interval.endTime);
-  const date = ymd(s.interval.civilEndTime?.date);
+  // Google doesn't always send the civil date, so without it the date comes from the night's own UTC offset.
+  const off = seconds(s.interval.endUtcOffset);
+  const date = ymd(s.interval.civilEndTime?.date) || (end && off != null ? new Date(end + off * 1000).toISOString().slice(0, 10) : "");
   if (!start || !end || end <= start || !date) return null;
   const sum = s.summary || {};
   const stage = (t) => int((sum.stagesSummary || []).find((x) => x.type === t)?.minutes);
@@ -231,21 +233,24 @@ export function nightOf(p) {
 }
 
 /**
- * Sleep sessions that ended on dates from..to (YYYY-MM-DD, the lifter's calendar), newest first.
- * Resolves { ok, nights } or { ok: false, status, message }.
+ * Sleep sessions that ended on dates from..to (YYYY-MM-DD, the lifter's calendar), newest first. Google's
+ * `reconcile` answers one record a night when a phone and a watch both tracked it (`list` sends both).
+ * Resolves { ok, nights, got } (`got`: how many Google sent, usable or not) or { ok: false, status, message }.
  */
 export async function sleepNights(access, from, to) {
   const f = "sleep.interval.civil_end_time";
   const params = { pageSize: "25", filter: `${f} >= "${from}" AND ${f} < "${nextDay(to)}"` };
   const nights = [];
+  let got = 0;
   for (let page = 0; page < 4; page++) {
-    const r = await get(access, "sleep/dataPoints", params);
+    const r = await get(access, "sleep/dataPoints:reconcile", params);
     if (!r.ok) return r;
+    got += (r.body.dataPoints || []).length;
     for (const p of r.body.dataPoints || []) { const n = nightOf(p); if (n) nights.push(n); }
     if (!r.body.nextPageToken) break;
     params.pageToken = r.body.nextPageToken;
   }
-  return { ok: true, nights };
+  return { ok: true, nights, got };
 }
 
 /**

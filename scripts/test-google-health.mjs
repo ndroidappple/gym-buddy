@@ -254,6 +254,9 @@ const sleepPoint = (end, { asleep = 420, nap = false, main = true, stages = true
   summary: { minutesAsleep: String(asleep), minutesInSleepPeriod: String(asleep + 30), minutesAwake: "30", stagesSummary: [{ type: "DEEP", minutes: "70" }, { type: "REM", minutes: "95" }, { type: "LIGHT", minutes: String(asleep - 165) }] },
 } });
 eq("a night as kept", gh.nightOf(sleepPoint("2026-10-22T13:00:00Z")), { date: "2026-10-22", start: at("2026-10-22T05:00:00Z"), end: at("2026-10-22T13:00:00Z"), asleep: 420, inBed: 450, awake: 30, deep: 70, rem: 95, light: 255, main: true });
+// The sleep guide's sample answer has no civil date: the night's own UTC offset gives the day it ended.
+const noCivil = (end, off) => { const p = sleepPoint(end); delete p.sleep.interval.civilEndTime; p.sleep.interval.endUtcOffset = off; return p; };
+eq("no civil date: the day comes from the UTC offset", [gh.nightOf(noCivil("2026-10-22T13:00:00Z", "-18000s"))?.date, gh.nightOf(noCivil("2026-10-22T03:00:00Z", "-18000s"))?.date, gh.nightOf(noCivil("2026-10-22T13:00:00Z", undefined))], ["2026-10-22", "2026-10-21", null]);
 eq("no stages on a classic night", gh.nightOf(sleepPoint("2026-10-22T13:00:00Z", { stages: false })).deep, undefined);
 eq("nothing asleep isn't a night", gh.nightOf(sleepPoint("2026-10-22T13:00:00Z", { asleep: 0 })), null);
 let urls = [];
@@ -264,7 +267,8 @@ globalThis.fetch = async (url) => {
   return new Response(JSON.stringify({ dataPoints: [{ dailyHeartRateVariability: { date: { year: 2026, month: 10, day: 22 }, averageHeartRateVariabilityMilliseconds: 47.25 } }] }), { status: 200 });
 };
 const sn = await gh.sleepNights("token", "2026-10-20", "2026-10-22");
-eq("sleep: both sessions, by civil end date", [sn.ok, sn.nights.length, sn.nights[1].nap], [true, 2, true]);
+eq("sleep: both sessions, by civil end date", [sn.ok, sn.nights.length, sn.got, sn.nights[1].nap], [true, 2, 2, true]);
+ok("sleep is read from reconcile (one record a night)", urls[0].includes("/sleep/dataPoints:reconcile?"), urls[0]);
 ok("sleep filter on the civil end date, through the end day", urls[0].includes('sleep.interval.civil_end_time >= "2026-10-20" AND sleep.interval.civil_end_time < "2026-10-23"'), urls[0]);
 eq("resting heart rate by day", await gh.dailyValues("token", "daily-resting-heart-rate", "2026-10-20", "2026-10-22"), { "2026-10-22": 56 });
 eq("HRV by day", await gh.dailyValues("token", "daily-heart-rate-variability", "2026-10-20", "2026-10-22"), { "2026-10-22": 47.3 });
