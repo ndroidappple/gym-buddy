@@ -40,7 +40,9 @@ supabase-js would send requests with the public key and get "no rows" back as a 
 the network if it answers within 0.8 s, so a launch is normally the newest version; past that, or offline, the
 saved copy opens and the newer one is saved for the next launch. The hashed build files under `/assets/`
 (Lexend among them, `src/fonts.css`) are cache-first, and kept until neither the saved page nor the one before
-it needs them; `vercel.json` also lets browsers keep them for good. The copy is first saved a couple of seconds
+it needs them; `vercel.json` lets browsers reuse them for an hour, so
+saving the copy doesn't download them again (not for good: Vercel puts the same header on a 404, and a phone
+that asked mid-deployment would remember "not found"). The copy is first saved a couple of seconds
 after the app has loaded, so it doesn't compete with it. Supabase and `/api` requests are never touched, so data
 still goes through the phone-first store above. `npm run test:launch` checks all this on the real build.
 
