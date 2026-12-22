@@ -1,10 +1,19 @@
-import { useEffect, useState } from "react";
-import { supabase } from "./supabase-client.js";
+import { Fragment, useEffect, useState } from "react";
+import { supabase, storedSession } from "./supabase-client.js";
 import { Boot } from "./components/ui.jsx";
 
-/** Single-user gate: magic-link sign-in, no signup. Renders children once a Supabase session exists. */
+/* Whether to open on the sign-in saved on this phone, without waiting for it to be renewed. Not on the
+   AI-app consent screen (its first request needs a working sign-in), nor coming back from an emailed
+   link, which may be signing in someone else. */
+const openAtOnce = () => location.pathname !== "/oauth/consent" && !/[#?&](access_token|code|error)=/.test(location.hash + location.search);
+
+/**
+ * Email sign-in gate: renders children once there's a session. A phone that's already signed in opens
+ * straight away on its saved session while supabase-js renews it in the background. Only a sign-in the
+ * server turned down (or signing out) ends it: supabase-js then removes it from the phone. No signal doesn't.
+ */
 export default function AuthGate({ children }) {
-  const [session, setSession] = useState(undefined);
+  const [session, setSession] = useState(() => (openAtOnce() && storedSession()) || undefined);
   const [email, setEmail] = useState("");
   const [state, setState] = useState("idle"); // idle | sending | sent
   const [error, setError] = useState("");
@@ -13,13 +22,16 @@ export default function AuthGate({ children }) {
   const standalone = typeof window !== "undefined" && (window.matchMedia("(display-mode: standalone)").matches || navigator.standalone);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    // A renewal that failed for lack of signal also reports no session: the saved one still stands.
+    const settle = (s) => setSession(s || storedSession());
+    supabase.auth.getSession().then(({ data }) => settle(data.session));
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => settle(s));
     return () => sub.subscription.unsubscribe();
   }, []);
 
   if (session === undefined) return <Boot />;
-  if (session) return children;
+  // Keyed by account: another one signing in starts the app afresh, never on top of the last one's data.
+  if (session) return <Fragment key={session.user.id}>{children}</Fragment>;
 
   async function sendLink(e) {
     e?.preventDefault();

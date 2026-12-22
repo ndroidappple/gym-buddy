@@ -9,9 +9,15 @@ export const pushSupported = () => "serviceWorker" in navigator && "PushManager"
 const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const installed = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 
-/** Registers the service worker that shows notifications. Called once at startup. */
+/**
+ * Registers the service worker (public/sw.js). Called once at startup, but waits until the app has
+ * loaded and settled: the first time, it saves a copy of the app, which would compete with loading it.
+ */
 export function registerServiceWorker() {
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  if (!("serviceWorker" in navigator)) return;
+  const register = () => setTimeout(() => navigator.serviceWorker.register("/sw.js").catch(() => {}), 2000);
+  if (document.readyState === "complete") register();
+  else addEventListener("load", register, { once: true });
 }
 
 /**

@@ -1,4 +1,5 @@
 import "./storage-polyfill.js"; // must run before App.jsx touches window.storage
+import "./fonts.css";
 import "./styles.css";
 import React from "react";
 import ReactDOM from "react-dom/client";
@@ -19,7 +20,7 @@ applySavedTheme();
 applySavedView();
 applySavedIcon();
 installMotion(); // the spring easings styles.css animates with
-registerServiceWorker(); // shows rest alerts
+registerServiceWorker(); // shows rest alerts and keeps a copy of the app
 installKeyboardWatch(); // keeps the rest timer and other bottom bars clear of the keyboard and on the bottom edge
 installEdgeBack(); // swipe from the left edge to go back, in the home screen app
 

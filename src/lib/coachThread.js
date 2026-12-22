@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { supabase } from "../supabase-client.js";
+import { supabase, storedUserId } from "../supabase-client.js";
 import { newId } from "./food.js";
 
 /* The conversation with the head coach, and what the coach remembers. Same promise as the food
@@ -134,9 +134,8 @@ export function useCoachThread(enabled = true) {
     if (!enabled) return;
     let alive = true;
     (async () => {
-      const { data } = await supabase.auth.getSession();
-      const id = data.session?.user?.id;
-      if (!id || !alive) return;
+      const id = storedUserId();
+      if (!id) return;
       setUid(id);
       const local = readLocal(id) || EMPTY;
       const start = { ...EMPTY, ...local, messages: fresh(local.messages || {}) };
