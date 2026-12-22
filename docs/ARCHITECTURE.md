@@ -36,11 +36,13 @@ sign-in the server turns down goes to the sign-in screen; no signal doesn't. Wit
 supabase-js would send requests with the public key and get "no rows" back as a success, so
 `src/supabase-client.js` fails those instead. A phone with no copy yet still waits for the account.
 
-**Opens with no signal.** `public/sw.js` keeps a copy of the app itself: the page network-first (online,
-every launch loads fresh and refreshes the copy; offline, the last copy opens), the hashed build files under
-`/assets/` cache-first (files no current page references are dropped after each fresh load), and Lexend
-from Google Fonts. Supabase and `/api` requests are never touched, so data still goes through the
-phone-first store above.
+**Opens with no signal, or a slow one.** `public/sw.js` keeps a copy of the app itself. The page comes from
+the network if it answers within 0.8 s, so a launch is normally the newest version; past that, or offline, the
+saved copy opens and the newer one is saved for the next launch. The hashed build files under `/assets/`
+(Lexend among them, `src/fonts.css`) are cache-first, and kept until neither the saved page nor the one before
+it needs them; `vercel.json` also lets browsers keep them for good. The copy is first saved a couple of seconds
+after the app has loaded, so it doesn't compete with it. Supabase and `/api` requests are never touched, so data
+still goes through the phone-first store above. `npm run test:launch` checks all this on the real build.
 
 Weekly reviews are saved in the same table (`week-review:<last day>`). Everything that grows fast
 (food, coach chat, heart rate links) has its own tables, below. **Settings → Export** gives a CSV or

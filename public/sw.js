@@ -1,16 +1,18 @@
 /* GymBuddy service worker.
    1. Notifications: it shows the pushes the server sends (a rest timer ending, api/rest-alert.js; the
       week in review being ready, api/review.js) and opens the app when one is tapped.
-   2. The app shell, so the app opens with no signal (audit 2026-11-28, P-07). The page is network-first:
-      online, every launch loads fresh exactly as before and the copy is updated; offline, the last copy
-      opens and the app runs from the phone's saved data (lib/store.js). Built files under /assets/ have
-      their hash in the name, so they never change: cache-first, and the ones no current page needs are
-      dropped after each fresh load. Supabase and /api are never touched here. */
+   2. The app shell, so the app opens with no signal, and at once on a slow one (audit 2026-11-28, P-07).
+      The page comes from the network if it answers within SLOW_MS, so a launch is normally the newest
+      version; past that, or offline, the saved copy opens, and the newer page is saved for next time.
+      The app then runs from the phone's saved data (lib/store.js). Built files under /assets/ have
+      their hash in the name, so they never change: cache-first, and dropped once neither the saved page
+      nor the one before it needs them. Supabase and /api are never touched here. */
 
 const SHELL = "gb-shell-v1";   // the page, icons, manifest
-const ASSETS = "gb-assets-v1"; // hashed JS, CSS and WASM from the build
-const FONTS = "gb-fonts-v1";   // Lexend from Google Fonts
-const KEEP = [SHELL, ASSETS, FONTS];
+const ASSETS = "gb-assets-v1"; // hashed JS, CSS, fonts and WASM from the build
+const KEEP = [SHELL, ASSETS];
+const SLOW_MS = 800; // how long a launch waits for the network when there's a saved copy
+const APP = ["/", "/index.html", "/oauth/consent"]; // the addresses that are the app; the legal pages aren't
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
@@ -29,83 +31,60 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (url.origin === location.origin) {
     if (url.pathname.startsWith("/api/") || url.pathname === "/sw.js") return;
-    if (req.mode === "navigate") return e.respondWith(page(req, e));
+    if (req.mode === "navigate") { if (APP.includes(url.pathname)) e.respondWith(page(req, e)); return; }
     if (url.pathname.startsWith("/assets/")) return e.respondWith(cacheFirst(req, ASSETS));
     if (url.pathname.startsWith("/icons/") || url.pathname === "/manifest.webmanifest") return e.respondWith(staleWhileRevalidate(req, SHELL, e));
-    return;
   }
-  if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") e.respondWith(staleWhileRevalidate(req, FONTS, e));
 });
 
-/** The page: the network when there is one (and the copy is updated), else the last copy. */
+/** The page: the network's if it answers in time (saved for next time either way), else the saved copy. */
 async function page(req, e) {
-  try {
-    const res = await fetch(req);
-    if (res.ok && (res.headers.get("content-type") || "").includes("text/html")) {
-      const copy = res.clone();
-      e.waitUntil((async () => {
-        const html = await copy.clone().text();
-        await (await caches.open(SHELL)).put("/", copy);
-        await syncAssets(html);
-      })().catch(() => {}));
-    }
-    return res;
-  } catch {
-    const cached = await caches.match("/", { cacheName: SHELL, ignoreVary: true });
-    return cached || Response.error();
-  }
+  const net = fetch(req);
+  e.waitUntil(net.then((res) => {
+    if (res.ok && (res.headers.get("content-type") || "").includes("text/html")) return saveShell(res.clone());
+  }).catch(() => {}));
+  const inTime = await Promise.race([net.catch(() => null), new Promise((ok) => setTimeout(ok, SLOW_MS, null))]);
+  if (inTime) return inTime;
+  return (await caches.match("/", { cacheName: SHELL, ignoreVary: true })) || net.catch(() => Response.error());
 }
 
 async function refreshShell() {
   const res = await fetch("/", { cache: "no-store" });
-  if (!res.ok) return;
+  if (res.ok) await saveShell(res);
+}
+
+/* Saves the page as the copy to open, once the build files it names are saved too (a copy missing its
+   code would open blank), then drops files from older builds. The copy it replaces keeps its files one
+   version longer: it may be the one on screen, still loading, when the newer page arrives. */
+async function saveShell(res) {
+  const shell = await caches.open(SHELL), assets = await caches.open(ASSETS);
   const html = await res.clone().text();
-  await (await caches.open(SHELL)).put("/", res);
-  await syncAssets(html);
-  await cacheFonts(html);
+  const before = await (await shell.match("/", ANY))?.text() || "";
+  for (const path of named(html)) {
+    if (await assets.match(path, ANY)) continue;
+    const file = await fetch(path);
+    if (!file.ok) throw new Error(`${path}: ${file.status}`);
+    await assets.put(path, file);
+  }
+  await shell.put("/", res);
+  const want = new Set([...await filesOf(html, assets), ...await filesOf(before, assets)]);
+  for (const req of await assets.keys()) if (!want.has(new URL(req.url).pathname)) await assets.delete(req);
 }
 
-/* Lexend, so an offline launch doesn't fall back to Helvetica: the stylesheet the page links and the
-   font files it names. Kept fresh afterwards by the fetch handler. */
-async function cacheFonts(html) {
-  const cache = await caches.open(FONTS);
-  for (const [, href] of html.matchAll(/href="(https:\/\/fonts\.googleapis\.com\/css2[^"]+)"/g)) {
-    const url = href.replace(/&amp;/g, "&");
-    if (await cache.match(url, ANY)) continue;
-    const res = await fetch(url);
-    if (!res.ok) continue;
-    const css = await res.clone().text();
-    await cache.put(url, res);
-    for (const [, font] of css.matchAll(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g)) {
-      if (!(await cache.match(font, ANY))) { const f = await fetch(font); if (f.ok) await cache.put(font, f); }
-    }
-  }
-}
+const named = (text) => [...text.matchAll(/\/assets\/[\w.-]+/g)].map((m) => m[0]);
 
-/* The build files a page needs: the ones its HTML names, and the lazy chunks those name in turn
-   ("./ponyfill-….js"), cached if missing. Anything else in the cache is from an older build: dropped. */
-async function syncAssets(html) {
-  const cache = await caches.open(ASSETS);
-  const want = new Set([...html.matchAll(/\/assets\/[\w.-]+/g)].map((m) => m[0]));
-  const queue = [...want];
-  while (queue.length) {
-    const path = queue.shift();
-    let res = await cache.match(path, ANY);
-    if (!res) {
-      // Lazy chunks (the barcode scanner's 1 MB of WASM) are cached when first used, not downloaded here.
-      if (!html.includes(path)) continue;
-      try { res = await fetch(path); } catch { continue; }
-      if (!res.ok) continue;
-      await cache.put(path, res.clone());
-    }
-    if (!/\.js$/.test(path)) continue;
-    const text = await res.text();
-    for (const m of text.matchAll(/["'`]\.\/([\w.-]+\.(?:js|css|wasm))["'`]/g)) {
-      const p = `/assets/${m[1]}`;
-      if (!want.has(p)) { want.add(p); queue.push(p); }
-    }
+/* Every build file a page can need: the ones its HTML names, and the ones those name in turn (lazy chunks,
+   "./ponyfill-….js"; fonts, "/assets/lexend-….woff2"). Those are cached when first used, not downloaded here:
+   the barcode scanner alone is 1 MB of WASM. */
+async function filesOf(html, assets) {
+  const want = new Set(named(html));
+  for (const path of want) { // grows as it goes
+    if (!/\.(js|css)$/.test(path)) continue;
+    const text = await (await assets.match(path, ANY))?.text() || "";
+    for (const p of named(text)) want.add(p);
+    for (const m of text.matchAll(/["'`]\.\/([\w.-]+\.(?:js|css|wasm))["'`]/g)) want.add(`/assets/${m[1]}`);
   }
-  for (const req of await cache.keys()) if (!want.has(new URL(req.url).pathname)) await cache.delete(req);
+  return want;
 }
 
 // Matched by URL alone: a module script asks with an Origin header the stored copy didn't have, and a
