@@ -51,9 +51,9 @@ export const entry = (name, meal, days, extra = {}) => {
 };
 
 /** The account; `sessions` are its logged workouts, `entries` its food log and `wellness` its cannabis days (none by default). */
-export const account = ({ sessions = [], entries = [], prefs = {}, wellness = undefined } = {}) => ({
+export const account = ({ sessions = [], weighins = [], entries = [], prefs = {}, wellness = undefined } = {}) => ({
   tables: {
-    storage_kv: [{ user_id: USER.id, key: "ironlog-v2", value: JSON.stringify({ ...record, sessions, prefs: { ...record.prefs, ...prefs }, ...(wellness ? { wellness } : {}) }), updated_at: "2026-10-01T15:00:00Z" }],
+    storage_kv: [{ user_id: USER.id, key: "ironlog-v2", value: JSON.stringify({ ...record, sessions, weighins, prefs: { ...record.prefs, ...prefs }, ...(wellness ? { wellness } : {}) }), updated_at: "2026-10-01T15:00:00Z" }],
     foods: FOODS.map((f) => ({ ...f, user_id: USER.id })),
     food_entries: entries,
   },
