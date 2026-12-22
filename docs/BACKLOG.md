@@ -8,7 +8,7 @@ Priority order reflects what adds the most daily value first. Native Apple / App
 
 ## Up Next — Priority 1: Smarter & Faster Nutrition (Gap 3)
 
-- [ ] **Photo & voice meal logging**
+- [x] **Photo & voice meal logging**
   - Snap a photo of a meal (or speak it out loud) right inside Add Food.
   - The head coach identifies the items, checks real nutrition labels where possible, and shows the same itemized editable card before anything is saved (with estimates clearly marked `~`).
 - [ ] **Adaptive calorie targets (weekly check-ins)**
