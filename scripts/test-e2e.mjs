@@ -1052,6 +1052,37 @@ test("miss rule: one miss offers nothing", async ({ page }) => {
   check("no offer after one miss", await lighterCard(page).count() === 0);
 }, stuckAt(2));
 
+/* A lift never logged opens on a marked guess (lib/startWeight.js). Here only the flat press has history. */
+const onlyFlatPress = account({ sessions: [workout("g1", "push", day(-4), { "Flat DB Press": [[60, 10], [60, 9]] })] });
+const openShoulders = async (page) => {
+  await page.goto(new URL("#/session/shoulders", page.url()).href);
+  await page.getByText("is a guess from your Flat DB Press.", { exact: false }).waitFor();
+};
+
+test("starting weight: a new lift opens on a marked guess, and Clear empties it", async ({ page }) => {
+  await openShoulders(page);
+  check("it's filled in", await weightBox(page).inputValue() === "30" && await page.getByRole("spinbutton", { name: /^Reps/ }).inputValue() === "12");
+  check("in place of the first-time note", await page.getByText("First time logging this one.", { exact: false }).count() === 0);
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  check("Clear empties the set", await until(async () => await weightBox(page).inputValue() === ""));
+  check("and the usual note is back", await page.getByText("First time logging this one.", { exact: false }).count() === 1);
+}, onlyFlatPress);
+
+test("starting weight: typing over it drops the note; the coach goes by what was lifted", async ({ page, backend }) => {
+  await openShoulders(page);
+  await page.getByRole("spinbutton", { name: /^Reps/ }).fill("16");
+  check("no longer called a guess", await until(async () => await page.getByText("is a guess from", { exact: false }).count() === 0));
+  await page.getByRole("button", { name: "Log set" }).click();
+  check("too light: the next set goes up", await until(async () => +(await weightBox(page).inputValue()) > 30), await weightBox(page).inputValue());
+  check("a guess is never called a missed target", await page.getByText(/short of|past target/).count() === 0);
+  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("button", { name: /^Finish/ }).click();
+  check("only the logged set is saved", await until(async () => {
+    const s = (await savedSessions(backend)).find((x) => x.id !== "g1");
+    return s && JSON.stringify(Object.entries(s.sets).map(([n, x]) => [n, x.map((y) => [y.w, y.r])])) === JSON.stringify([["Seated DB Shoulder Press", [[30, 16]]]]);
+  }));
+}, onlyFlatPress);
+
 /** The account with a workout in progress for `dayKey`, last touched `hoursAgo`, with `done` sets logged. */
 function withDraft(dayKey, hoursAgo, done = 2) {
   const seed = account({ sessions: [workout("p1", "push", day(-4), { "Flat DB Press": [[60, 10]] })] });

@@ -78,6 +78,14 @@ The count is worked out from the log each time, so nothing new is stored except 
 (`draft.lighter`). For a while after a drop the set coach compares only with workouts since then
 (`sinceLighter`), or an older, heavier one could put the stuck weight straight back.
 
+**Starting weights** (`src/lib/startWeight.js`, ratios in `src/data/liftRatios.js`): a lift never logged opens on a
+guess instead of empty boxes. It comes from the most alike lifts of the last 180 days (their best over the latest
+3 workouts, converted by rule-of-thumb ratios and cut 5 to 20%, more the less alike they are), else a light one from
+bodyweight. The card says it's a guess and what it's from, with **Clear**; after set 1 the set coach works from what
+was lifted, and the guess never counts as a target (`asked` stays empty). No guess for Smith and plate-loaded
+machines (people log the plates or the total, so the numbers don't compare), bodyweight lifts, the lifter's own
+lifts, or when the source lifts disagree by more than 1.6 times.
+
 **Fatigue** (`src/lib/fatigue.js`): a lift done after other work for the same muscle performs worse than
 the same lift fresh. Each result gets the load done before it (1 per set for the same muscle, 0.5 for a
 helper muscle) and a fresh-equivalent max, e1RM / (1 − k × load), where k is learned from the lifter's

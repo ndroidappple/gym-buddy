@@ -16,6 +16,7 @@ import { useTheme } from "../lib/theme.js";
 import { MessageCircle } from "lucide-react";
 import { nextSetAdvice, openingAdvice } from "../lib/setCoach.js";
 import { missLog, lighterOffer, sinceLighter, missLine } from "../lib/missRule.js";
+import { startingGuess, guessLine } from "../lib/startWeight.js";
 import { checkRange } from "../lib/repRange.js";
 import { anchorOf, doInstead, swapsFor } from "../lib/busy.js";
 import { loadParts, partsIn, learnK, adjustedSeries } from "../lib/fatigue.js";
@@ -39,6 +40,8 @@ function restAlertBody(timer, grid) {
   const numbers = w != null && r != null ? ` ${fmtW(w)} × ${r}` : r != null ? ` × ${r}` : "";
   return `Next: ${timer.lift}${numbers}`;
 }
+/** The guess a lift opens on (lib/startWeight.js), until a set is logged or the lifter types their own numbers. */
+const openGuess = (rows) => (rows[0]?.guess && !rows.some((r) => r.done || r.touched) ? rows[0].guess : null);
 // A draft untouched this long is a new workout when lifting picks back up (a set tapped days ago isn't when it started).
 const RESUME_GAP = 12 * 3600e3;
 
@@ -121,7 +124,8 @@ export default function Session({ day, existing, draft, preview, sessions, progr
     return { now: now.load, nowSets: now.sets, past: then.map((x) => x.load), pastSets: then.map((x) => x.sets), k, best: fresh.length ? Math.max(...fresh.map((x) => x.fresh)) : 0 };
   };
   // Bodyweight counts in the load for pull-ups and dips: today's entry, else the latest on record.
-  const bodyweight = useMemo(() => (bw !== "" && +bw > 0 ? +bw : bodyweightSeries(sessions, weighins).at(-1)?.bw || 180), [bw, sessions, weighins]);
+  const knownBw = useMemo(() => (bw !== "" && +bw > 0 ? +bw : bodyweightSeries(sessions, weighins).at(-1)?.bw || null), [bw, sessions, weighins]);
+  const bodyweight = knownBw || 180;
 
   /* A lift with variants is logged as the one picked today; before it's picked, the one this session
      already holds (editing a past workout), else the one done most recently, else the program's. */
@@ -165,6 +169,9 @@ export default function Session({ day, existing, draft, preview, sessions, progr
     // range (what the coach asks for after a jump), so hitting it is still one tap.
     const floor = String(ex.reps[0]);
     if (ex.next?.w) return Array.from({ length: Math.max(1, ex.sets) }, () => ({ w: String(ex.next.w), r: floor, rir: "", done: false, asked: { w: ex.next.w, r: ex.reps[0] } }));
+    // Never logged: a marked guess from lifts like it, until the first set says where they are.
+    const guess = existing || ref.length ? null : startingGuess(ex, before, { bodyweight: knownBw, date });
+    if (guess) return Array.from({ length: Math.max(1, ex.sets) }, () => ({ w: String(guess.w), r: String(guess.r), rir: "", done: false, asked: null, guess }));
     // Earned a weight increase last time: every set starts at the new weight, at the bottom of the range.
     const bump = easy ? null : readyToIncrease(ex, ref);
     if (bump) return Array.from({ length: ex.sets }, () => ({ w: String(bump.to), r: floor, rir: "", done: false, asked: { w: bump.to, r: ex.reps[0] } }));
@@ -182,7 +189,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
       const r = goal && i === goal.idx ? String(goal.r) : light ? String(work.r) : s ? String(s.r) : "";
       return { w, r, rir: "", done: false, asked: w !== "" && r !== "" ? { w: +w, r: +r } : null };
     });
-  }, [existing, lastFor, easy]);
+  }, [existing, lastFor, easy, before, knownBw, date]);
 
   const [grid, setGrid] = useState(() => {
     const g = {};
@@ -219,6 +226,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
   /** The coach's plan before a lift's first set (last time, today's goal, warm-ups, fatigue), or null. */
   const openingFor = (ex, rows) => {
     if (existing || isCardio(ex.n) || rows.some((r) => r.done)) return null;
+    if (openGuess(rows)) return { line: "Set 1 finds your weight. Stop about 2 reps short of failure and I'll adjust from there.", guess: true };
     const last = lastFor(ex.n);
     // A cardio warm-up doesn't count: the first lift after it still gets its warm-up sets.
     const firstLift = !Object.entries(grid).some(([n, rs]) => n !== ex.n && !isCardio(n) && rs.some((r) => r.done));
@@ -241,6 +249,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
     setLighter((l) => ({ ...l, [ex.n]: { ...offer, rows } }));
     setGrid((g) => ({ ...g, [ex.n]: g[ex.n].map((r) => ({ ...r, w: String(offer.to), r: String(offer.r), touched: false, asked: { w: offer.to, r: offer.r } })) }));
   };
+  const clearGuess = (ex) => setGrid((g) => ({ ...g, [ex.n]: g[ex.n].map(({ guess, ...r }) => (r.done ? r : { ...r, w: "", r: "" })) })); // eslint-disable-line no-unused-vars
   const undoLighter = (ex) => {
     const { rows } = lighter[ex.n];
     setGrid((g) => ({ ...g, [ex.n]: rows }));
@@ -253,7 +262,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
     if (!ex) return;
     const o = openingFor(ex, grid[ex.n] || []);
     const first = (grid[ex.n] || [])[0];
-    if (!o || !first || first.touched || (first.asked && +first.asked.w === o.w && +first.asked.r === o.r)) return;
+    if (!o || o.guess || !first || first.touched || (first.asked && +first.asked.w === o.w && +first.asked.r === o.r)) return;
     setGrid((g) => ({ ...g, [ex.n]: g[ex.n].map((r, j) => (j === 0 ? { ...r, w: String(o.w), r: String(o.r), asked: { w: o.w, r: o.r } } : r)) }));
   }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
   const [activeIdx, setActiveIdx] = useState(null);
@@ -652,6 +661,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
                 onBusy={existing || !isPending(ex.n) ? null : () => setBusy(ex.n)}
                 showRir={prefs.rir} onAsk={() => setChat({ coach: coachFor(ex.n), exercise: ex.n })} onCollapse={() => setFocus(null)}
                 offer={offerFor(ex, rows)} lighter={preview || rows.some((r) => r.done) ? null : lighter[ex.n]}
+                onClearGuess={preview ? null : () => clearGuess(ex)}
                 onLighter={(o) => takeLighter(ex, o)} onUndoLighter={() => undoLighter(ex)}
                 onVariant={preview ? null : (to) => pickVariant(ex, to)} onHistory={isCardio(ex.n) ? null : () => setHistory(ex.n)} />
             );
@@ -757,6 +767,7 @@ function liveContext(exercises, grid, advice, current) {
   const head = cur ? [
     `RIGHT NOW the lifter is on: ${cur.n} (plan ${cur.sets}x${cur.reps[0]}-${cur.reps[1]}${isCardio(cur.n) ? " min" : ""}, ${(grid[cur.n] || []).filter((r) => r.done).length} of ${(grid[cur.n] || []).length} sets done${cur.cue ? `; form cue: ${cur.cue}` : ""}).`,
     `Their question is about ${cur.n} unless they name another lift. Name ${cur.n} in form answers.`,
+    ...(openGuess(grid[cur.n] || []) ? [`They've never logged it. The app's starting guess: ${guessLine(openGuess(grid[cur.n]), fmtW)}`] : []),
   ] : [];
   const lines = exercises.map((ex) => {
     const done = (grid[ex.n] || []).filter((r) => r.done && !isCardio(ex.n) && hasVal(r.w) && hasVal(r.r));
@@ -793,6 +804,7 @@ function Collapsed({ ex, rows, goal, bump, call, later, swappedTo, skipped, just
   else if (call?.w != null && done.length) sub = `${done.length}/${rows.length} sets · next ${fmtW(call.w)} × ${call.r}`;
   else if (ex.next?.w && !done.length) sub = `${rows.length} sets · start at ${fmtW(ex.next.w)} lb`;
   else if (bump) sub = `${done.length}/${rows.length} sets · go up to ${fmtW(bump.to)} lb`;
+  else if (openGuess(rows)) sub = `${rows.length} sets · start near ${fmtW(openGuess(rows).w)} lb`;
   else if (goal) sub = `${done.length}/${rows.length} sets · ${goal.match ? "match" : "try"} ${fmtGoal(goal)}`;
   else sub = `${done.length}/${rows.length} sets`;
   return (
@@ -818,7 +830,8 @@ function SetRing({ done, total, skipped }) {
   );
 }
 
-function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, onHint, bump, call, opening, refSets, activeIdx, flash, mood, onAsk, onEdit, onLog, onPick, onReopen, onAddSet, onRemoveSet, onSkip, skipLabel, onBusy, onCollapse, offer, lighter, onLighter, onUndoLighter, onVariant, onHistory }) {
+function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, onHint, bump, call, opening, refSets, activeIdx, flash, mood, onAsk, onEdit, onLog, onPick, onReopen, onAddSet, onRemoveSet, onSkip, skipLabel, onBusy, onCollapse, offer, lighter, onLighter, onUndoLighter, onClearGuess, onVariant, onHistory }) {
+  const guess = openGuess(rows);
   const id = coachFor(ex.n);
   const coach = COACHES[id];
   // Calm moods read the form cue; reactions say their own line. Until the first set is logged,
@@ -874,17 +887,24 @@ function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, on
           </div>
         </div>
       )}
-      {!(cardio ? lastEntry : target) && <p className="target-none">First time logging this one. Today sets the baseline.</p>}
+      {!(cardio ? lastEntry : target) && !guess && <p className="target-none">First time logging this one. Today sets the baseline.</p>}
       {/* Read in full before the first set; after that it's one line (tap for all of it). The rest
           screen shows it whole between sets. */}
       {showCue && <Cue text={ex.cue} short={started} />}
       {/* Only after repeated misses, and only until the first set: the usual target stands unless it's taken. */}
       {(offer || lighter) && (
-        <div className="lighter" role="status">
+        <div className="weight-note" role="status">
           <p>{offer ? `${missLine(offer, fmtW)} Drop to ${fmtW(offer.to)} and build back up?`
             : `${fmtW(lighter.to)} lb today, down from ${fmtW(lighter.from)}.`}</p>
           {offer ? <button type="button" className="chip" onClick={() => onLighter(offer)}>Use {fmtW(offer.to)} lb</button>
             : <button type="button" className="btn-quiet" onClick={onUndoLighter}>Undo</button>}
+        </div>
+      )}
+
+      {guess && (
+        <div className="weight-note" role="status">
+          <p>First time here. {guessLine(guess, fmtW)}</p>
+          {onClearGuess && <button type="button" className="btn-quiet" onClick={onClearGuess}>Clear</button>}
         </div>
       )}
 
