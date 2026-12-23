@@ -69,6 +69,23 @@ estimated 1-rep max: a PR is only chased on a day it's on, and an off day is tol
 Each lift also carries a one-line mental cue for the set (`src/data/cues.js`, editable per lift), and
 `src/components/Coach.jsx` draws the coaches (flat SVG layers that ease between moods). `npm run test:coach` stress-tests it.
 
+**The miss rule** (`src/lib/missRule.js`): when a lift falls short of its target from one workout to the next.
+One miss changes nothing. After two in a row the lift's card offers about 5% less, after three or more about
+10% less, in plate steps, with the reps to aim for there. The lifter taps **Use 95 lb** to take it and **Undo**
+to put it back; until then the usual target stands. Short nights, 3+ weeks off, a lighter weight picked on
+purpose, or doing the lift 3+ sets later than last time end the count, since the target wasn't really tested.
+The count is worked out from the log each time, so nothing new is stored except the choice in the draft
+(`draft.lighter`). For a while after a drop the set coach compares only with workouts since then
+(`sinceLighter`), or an older, heavier one could put the stuck weight straight back.
+
+**Starting weights** (`src/lib/startWeight.js`, ratios in `src/data/liftRatios.js`): a lift never logged opens on a
+guess instead of empty boxes. It comes from the most alike lifts of the last 180 days (their best over the latest
+3 workouts, converted by rule-of-thumb ratios and cut 5 to 20%, more the less alike they are), else a light one from
+bodyweight. The card says it's a guess and what it's from, with **Clear**; after set 1 the set coach works from what
+was lifted, and the guess never counts as a target (`asked` stays empty). No guess for Smith and plate-loaded
+machines (people log the plates or the total, so the numbers don't compare), bodyweight lifts, the lifter's own
+lifts, or when the source lifts disagree by more than 1.6 times.
+
 **Fatigue** (`src/lib/fatigue.js`): a lift done after other work for the same muscle performs worse than
 the same lift fresh. Each result gets the load done before it (1 per set for the same muscle, 0.5 for a
 helper muscle) and a fresh-equivalent max, e1RM / (1 − k × load), where k is learned from the lifter's
@@ -249,8 +266,9 @@ resting heart rate 5+ above usual with HRV 20% below, together.
   rest, once there are 3 workouts of each.
 
 Connected before sleep was added: Settings → Google Health → Add sleep goes back through Google's page
-(keeping the original connect date). Disconnecting deletes every sleep summary. `npm run test:health`
-checks it.
+(keeping the original connect date). Disconnecting deletes every sleep summary, and takes sleep out of the weeks in
+review already saved (`withoutSleep` in `src/lib/weekReview.js`; `prefs.sleepInReviews` keeps it due until every
+one is done). `npm run test:health` and `npm run test:review` check it.
 
 ## Rest alerts (optional)
 

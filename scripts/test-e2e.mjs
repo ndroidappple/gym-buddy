@@ -6,6 +6,8 @@ import { mkdirSync } from "node:fs";
 import { startApp, launch, openApp } from "./e2e/app.mjs";
 import { USER, text, streaming } from "./e2e/fake-backend.mjs";
 import { account, SEARCH_RESULT, SET_UP, workout, day, entry } from "./e2e/fixtures.mjs";
+import { buildWeekFacts, fallbackStory, latestReview, reviewPrefs, reviewKey } from "../src/lib/weekReview.js";
+import { normalizeProgram, PROGRAM } from "../src/data/program.js";
 
 const only = process.argv[2]; // a test's name, or part of it, to run just that one
 const tests = [];
@@ -881,6 +883,47 @@ test("week in review chip: the rainbow rim turns while it's new", async ({ page 
   check("the gradient turns", a !== b, `${a} -> ${b}`);
 }, account());
 
+/* Google Health connected, a night for each of the last 40 days, and last week's review saved with its Sleep card. */
+const sleepReview = (() => {
+  const connected = { googleHealth: { on: true, sleep: true, since: day(-60) } };
+  const sessions = [-3, -5, -8, -10, -12].map((d, i) => workout(`rv${i}`, "push", day(d), { "Flat DB Press": [[50 + i, 10], [50, 9]] }));
+  const seed = account({ sessions, prefs: { ...connected, nutrition: { on: false } } });
+  const kv = seed.tables.storage_kv[0], rec = JSON.parse(kv.value);
+  rec.recovery = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [day(-i), { sleep: { asleep: 420 }, rhr: 58, hrv: 55 }]));
+  kv.value = JSON.stringify(rec);
+  const { weekEnd } = latestReview(reviewPrefs(rec.prefs), new Date());
+  const facts = buildWeekFacts({ ...rec, program: normalizeProgram(PROGRAM), weekEnd });
+  const story = { ...fallbackStory(facts), headline: "You slept well and lifted well." };
+  seed.tables.storage_kv.push({ ...kv, key: reviewKey(weekEnd), value: JSON.stringify({ v: 1, weekEnd, start: facts.start, gens: 1, source: "ai", fingerprint: facts.fingerprint, facts, story }) });
+  return { ...seed, weekEnd, api: { "/api/google-health": (url, body) => (body?.action === "disconnect" ? { connected: false } : { connected: true, nights: [], rhr: {}, hrv: {}, workouts: [], heart: {}, allowed: { weight: true, food: true, heart: true, sleep: true, workouts: true } }) } };
+})();
+const savedReview = (backend) => JSON.parse(backend.tables.storage_kv.find((r) => r.key === reviewKey(sleepReview.weekEnd)).value);
+
+test("week in review: the Sleep card shows, and disconnecting Google Health takes sleep out of the saved review", async ({ page, backend }) => {
+  await page.goto(new URL(`#/review/${sleepReview.weekEnd}`, page.url()).href);
+  const review = page.getByRole("dialog", { name: /^Week in review/ });
+  await review.getByText("You slept well and lifted well.").waitFor();
+  check("nothing new, so no update offered", await review.getByText("There's more from this week now.", { exact: false }).count() === 0);
+  const card = review.getByRole("region", { name: /: Sleep$/ });
+  for (let i = 0; i < 8 && !(await card.count()); i++) await review.getByRole("button", { name: "Next card" }).click();
+  check("the week's average, against their usual", await card.getByText("7h00 a night · usually 7h00").count() === 1, await review.innerText());
+  check("nights tracked", /7\s*nights tracked/i.test(await card.innerText()), await card.innerText());
+  await review.getByRole("button", { name: "Close week in review" }).click();
+
+  await page.goto(new URL("#/settings", page.url()).href);
+  await page.getByRole("button", { name: /^Manage Google Health/ }).click();
+  await page.getByRole("button", { name: /^Disconnect/ }).click();
+  await page.getByRole("dialog", { name: "Disconnect Google Health?" }).getByRole("button", { name: "Disconnect" }).click();
+  check("the saved review has no sleep left", await until(async () => !/slept|asleep|"avgRhr"/.test(JSON.stringify(savedReview(backend)))), JSON.stringify(savedReview(backend)).slice(0, 600));
+  check("the rest of it is still there", savedReview(backend).facts.training.count > 0);
+  check("the nights are gone from the account, and nothing's left to do", await until(async () => { const x = savedState(backend); return !Object.keys(x.recovery || {}).length && x.prefs.sleepInReviews === null; }));
+  await page.goto(new URL(`#/review/${sleepReview.weekEnd}`, page.url()).href);
+  await review.waitFor();
+  const labels = [];
+  for (let i = 0; i < 9; i++) { labels.push(await review.locator(".review-card").getAttribute("aria-label")); const next = review.getByRole("button", { name: "Next card" }); if (await next.isDisabled()) break; await next.click(); }
+  check("no Sleep card on this phone either", !labels.some((l) => /Sleep/.test(l)), labels.join(", "));
+}, sleepReview);
+
 // Incline press logged before Barbell and Smith were split: one name for both, all of it on the Smith.
 test("keyboard: a sheet that opens typing hands the keyboard over without the page moving", async ({ page }) => {
   await page.goto(new URL("#/session/push", page.url()).href);
@@ -1006,6 +1049,82 @@ test("workout: Barbell on the card takes the logged set with it and keeps its ow
   }));
   check("the old name is gone from the account", !backend.tables.storage_kv[0].value.includes(OLD_INCLINE));
 }, inclineHistory);
+
+/* Repeated misses on a lift (lib/missRule.js): Smith press stuck at 100 × 9, 8, 8, once a week. */
+const stuckAt = (weeks, extra = {}) => account({ sessions: Array.from({ length: weeks }, (_, i) =>
+  workout(`st${i}`, "push", day(-7 * (weeks - i)), { "Incline Smith Press": [[100, 9], [100, 8], [100, 8]] })), ...extra });
+const weightBox = (page) => page.getByRole("spinbutton", { name: /^Weight/ });
+const lighterCard = (page) => page.getByRole("status").filter({ hasText: /Short of the target|down from/ });
+
+test("miss rule: two misses offer a little less, and nothing changes until it's taken", async ({ page, backend }) => {
+  await page.goto(new URL("#/preview/push", page.url()).href);
+  await page.getByRole("button", { name: "Start lifting" }).waitFor();
+  check("a preview only shows the usual target", await lighterCard(page).count() === 0);
+  await page.goto(new URL("#/session/push", page.url()).href);
+  await page.getByText("Short of the target at 100 lb two workouts in a row. Drop to 95 and build back up?").waitFor();
+  check("the usual target stands", await weightBox(page).inputValue() === "100");
+  await page.getByRole("button", { name: "Use 95 lb" }).click();
+  check("the set takes the lighter weight", await until(async () => await weightBox(page).inputValue() === "95"));
+  check("it says what it did", await page.getByText("95 lb today, down from 100.").count() === 1);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  check("Undo puts the target back", await until(async () => await weightBox(page).inputValue() === "100"));
+  check("and the offer", await page.getByRole("button", { name: "Use 95 lb" }).count() === 1);
+  await page.getByRole("button", { name: "Use 95 lb" }).click();
+  await page.getByRole("button", { name: "Log set" }).click();
+  check("gone once a set is logged", await until(async () => await lighterCard(page).count() === 0));
+  check("the next set stays at the lighter weight", await weightBox(page).inputValue() === "95");
+  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("button", { name: /^Finish/ }).click();
+  check("logged at 95", await until(async () => (await savedSessions(backend)).find((x) => !x.id.startsWith("st"))?.sets["Incline Smith Press"][0].w === 95));
+}, stuckAt(3));
+
+test("miss rule: three misses offer about 10% less, kept through leaving and coming back", async ({ page }) => {
+  await page.goto(new URL("#/session/push", page.url()).href);
+  await page.getByRole("button", { name: "Use 90 lb" }).click();
+  await page.waitForTimeout(700); // the draft's autosave
+  await page.goto(new URL("#/today", page.url()).href);
+  await page.goto(new URL("#/session/push", page.url()).href);
+  check("still at 90", await until(async () => await weightBox(page).inputValue() === "90"));
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  check("Undo still works", await until(async () => await weightBox(page).inputValue() === "100"));
+}, stuckAt(4));
+
+test("miss rule: one miss offers nothing", async ({ page }) => {
+  await page.goto(new URL("#/session/push", page.url()).href);
+  await weightBox(page).waitFor();
+  check("no offer after one miss", await lighterCard(page).count() === 0);
+}, stuckAt(2));
+
+/* A lift never logged opens on a marked guess (lib/startWeight.js). Here only the flat press has history. */
+const onlyFlatPress = account({ sessions: [workout("g1", "push", day(-4), { "Flat DB Press": [[60, 10], [60, 9]] })] });
+const openShoulders = async (page) => {
+  await page.goto(new URL("#/session/shoulders", page.url()).href);
+  await page.getByText("is a guess from your Flat DB Press.", { exact: false }).waitFor();
+};
+
+test("starting weight: a new lift opens on a marked guess, and Clear empties it", async ({ page }) => {
+  await openShoulders(page);
+  check("it's filled in", await weightBox(page).inputValue() === "30" && await page.getByRole("spinbutton", { name: /^Reps/ }).inputValue() === "12");
+  check("in place of the first-time note", await page.getByText("First time logging this one.", { exact: false }).count() === 0);
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  check("Clear empties the set", await until(async () => await weightBox(page).inputValue() === ""));
+  check("and the usual note is back", await page.getByText("First time logging this one.", { exact: false }).count() === 1);
+}, onlyFlatPress);
+
+test("starting weight: typing over it drops the note; the coach goes by what was lifted", async ({ page, backend }) => {
+  await openShoulders(page);
+  await page.getByRole("spinbutton", { name: /^Reps/ }).fill("16");
+  check("no longer called a guess", await until(async () => await page.getByText("is a guess from", { exact: false }).count() === 0));
+  await page.getByRole("button", { name: "Log set" }).click();
+  check("too light: the next set goes up", await until(async () => +(await weightBox(page).inputValue()) > 30), await weightBox(page).inputValue());
+  check("a guess is never called a missed target", await page.getByText(/short of|past target/).count() === 0);
+  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("button", { name: /^Finish/ }).click();
+  check("only the logged set is saved", await until(async () => {
+    const s = (await savedSessions(backend)).find((x) => x.id !== "g1");
+    return s && JSON.stringify(Object.entries(s.sets).map(([n, x]) => [n, x.map((y) => [y.w, y.r])])) === JSON.stringify([["Seated DB Shoulder Press", [[30, 16]]]]);
+  }));
+}, onlyFlatPress);
 
 /** The account with a workout in progress for `dayKey`, last touched `hoursAgo`, with `done` sets logged. */
 function withDraft(dayKey, hoursAgo, done = 2) {

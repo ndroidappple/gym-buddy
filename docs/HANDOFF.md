@@ -400,18 +400,16 @@ rules in `src/styles.css` use sizes off the scale (`.nav-title`, `.pop-menu-titl
 
 **Will surprise you**
 
-6. **Weekly reviews never get sleep data.** `buildWeekFacts` accepts `recovery`, but `produce()` in
-   `api/review.js` doesn't pass it, so the Sleep card can't appear.
-7. **`supabase db push` isn't safe against production as is.** Most migration files have different version
+6. **`supabase db push` isn't safe against production as is.** Most migration files have different version
    numbers from the ones production recorded, so the CLI would treat them as new. Reconcile the history
    first (`supabase migration repair`).
-8. **The migrations don't build a database from zero.** `storage_kv` was created before the folder
+7. **The migrations don't build a database from zero.** `storage_kv` was created before the folder
    existed; its SQL is only in SETUP.md.
-9. **Old names remain:** "ironlog" in storage keys and the database, "wellness" for Substances. Renaming
+8. **Old names remain:** "ironlog" in storage keys and the database, "wellness" for Substances. Renaming
    `ironlog-v2` would orphan every account.
-10. **iPhone limits:** push works only from the home screen app (iOS 16.4+), with no live countdown.
-11. **Google Health is limited to 100 people** until Google reviews the app, according to SETUP.md.
-12. **ARCHITECTURE.md is wrong about the review model** in one passage: it says Gemini 2.5 Flash; the
+9. **iPhone limits:** push works only from the home screen app (iOS 16.4+), with no live countdown.
+10. **Google Health is limited to 100 people** until Google reviews the app, according to SETUP.md.
+11. **ARCHITECTURE.md is wrong about the review model** in one passage: it says Gemini 2.5 Flash; the
     code uses GPT-5.2.
 
 **Technical debt**

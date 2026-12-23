@@ -296,7 +296,7 @@ export default function Settings({ program, sessions, prefs, setPref, go, notify
       {sheet === "reviews" && <PastReviewsSheet onClose={() => setSheet(null)} />}
       {sheet === "google-health" && <GoogleHealthSheet gh={gh} onDisconnect={() => setSheet("google-health-off")} onClose={() => setSheet(null)} />}
       {sheet === "google-health-off" && (
-        <ConfirmSheet title="Disconnect Google Health?" body="GymBuddy stops reading heart rate, sleep and workouts and sending weight and food. Heart rate comes off your workouts and sleep comes out of GymBuddy; what's already in Google Health stays there."
+        <ConfirmSheet title="Disconnect Google Health?" body="GymBuddy stops reading heart rate, sleep and workouts and sending weight and food. Heart rate comes off your workouts and sleep comes out of GymBuddy, your weeks in review included; what's already in Google Health stays there."
           confirm="Disconnect" onClose={() => setSheet(null)} onConfirm={gh.disconnect} />
       )}
     </main>

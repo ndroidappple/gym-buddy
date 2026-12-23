@@ -28,7 +28,7 @@ import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import Welcome from "./components/Welcome.jsx";
 import WeekReviewIntro from "./components/WeekReviewIntro.jsx";
 import { reviewState, reviewPrefs, fingerprint, latestReview } from "./lib/weekReview.js";
-import { cachedReview, loadReview, requestReview, syncSchedule } from "./lib/reviews.js";
+import { cachedReview, loadReview, requestReview, syncSchedule, dropCachedSleep, removeSleepFromReviews } from "./lib/reviews.js";
 import { phoneState, ensureSubscribed } from "./lib/push.js";
 import { useGoogleHealthSync, useHeartRate, useRecovery, useRecordedWorkouts } from "./lib/googleHealth.js";
 import { mergeRecovery } from "./lib/recovery.js";
@@ -247,14 +247,19 @@ export default function App() {
      account): heart rate comes off every workout and this phone's readings go. Reconnecting fills the
      last 30 days back in. */
   const ghOn = !!prefs.googleHealth?.on;
-  useEffect(() => { if (ready && !ghOn) clearCurves(); }, [ready, ghOn]);
+  useEffect(() => { if (ready && !ghOn) { clearCurves(); dropCachedSleep(); } }, [ready, ghOn]);
   // Whenever a workout with heart rate turns up while not connected (also one arriving later, from an
   // older copy of the account), not only at the moment of disconnecting.
   const stale = ready && !ghOn && sessions.some(hasHeart);
   useEffect(() => { if (stale) setSessions((prev) => prev.map(withoutHeart)); }, [stale, sessions]);
-  // Sleep and recovery go too.
+  // Sleep and recovery go too, and come out of the weeks in review already written. Those are saved one by
+  // one, so a note on the account keeps it due until it's done (tried again each time the app comes back).
   const staleSleep = ready && !ghOn && Object.keys(recovery).length > 0;
-  useEffect(() => { if (staleSleep) setRecovery({}); }, [staleSleep]);
+  useEffect(() => { if (staleSleep) { setRecovery({}); setPref("sleepInReviews", "remove"); } }, [staleSleep]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sleepDue = ready && synced && prefs.sleepInReviews === "remove";
+  useEffect(() => {
+    if (sleepDue) removeSleepFromReviews().then(() => setPref("sleepInReviews", null)).catch(() => {});
+  }, [sleepDue, clock]); // eslint-disable-line react-hooks/exhaustive-deps
   // Each morning's sleep, resting heart rate and HRV, for the coaches and Today's quiet note.
   useRecovery({ on: live && ghOn && prefs.googleHealth.recovery !== false, sleep: !!prefs.googleHealth?.sleep, since: prefs.googleHealth?.since, recovery, onGone: ghGone,
     onAllowed: () => setPrefs((p) => (p.googleHealth ? { ...p, googleHealth: { ...p.googleHealth, recovery: false } } : p)),
@@ -599,7 +604,7 @@ export default function App() {
           <Today {...common} review={review} />
           <Suspense fallback={null}>
             <WeekReview key={route.id} weekEnd={route.id} current={current}
-              fingerprint={fingerprint({ sessions, weighins, food: foodLog }, route.id)}
+              fingerprint={fingerprint({ sessions, weighins, food: foodLog, recovery: ghOn ? recovery : null }, route.id)}
               head={head}
               onClose={() => back(href("today"))} />
           </Suspense>

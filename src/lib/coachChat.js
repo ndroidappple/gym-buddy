@@ -9,13 +9,14 @@ import { fmtSet, liftSeries, trend, num, fmtW, bestSet, bodyweightSeries, byDate
 import { outsideLine, cardioLine } from "./outside.js";
 import { heartLine } from "./heart.js";
 import { nightLine, recoveryLines } from "./recovery.js";
+import { missLog, lighterOffer } from "./missRule.js";
 import { wellnessLines } from "./wellness.js";
 
 const signed = (x, unit = "%") => `${x >= 0 ? "+" : ""}${x.toFixed(1)}${unit}`;
 
 /** One lift for the coach: its plan, latest best set, its trend since the lifter started it (the
-    long-term one), how it's gone lately, RIR, and whether it's earned more weight. */
-function describeLift(sessions, plan, n) {
+    long-term one), how it's gone lately, RIR, and whether it's earned more weight or keeps missing its target. */
+function describeLift(sessions, plan, n, recovery = null) {
   if (isCardio(n)) {
     const logs = [...sessions].sort(byDateDesc).filter((x) => x.sets[n]?.length);
     return logs.length ? `${n}: last ${logs[0].date} ${logs[0].sets[n].map(fmtSet).join(" + ")}, ${logs.length} sessions` : `${n}: not logged yet`;
@@ -29,12 +30,14 @@ function describeLift(sessions, plan, n) {
   const best = s.reduce((a, x) => (x.orm > a.orm ? x : a), s[0]);
   const rir = last.sets.filter((x) => x.rir != null).map((x) => x.rir);
   const up = readyToIncrease(plan[n], last.sets);
+  const down = !up && lighterOffer(plan[n], missLog(sessions, n, recovery));
   const target = plan[n] ? `plan ${plan[n].sets}x${plan[n].reps[0]}-${plan[n].reps[1]}, ` : "";
   return `${n}: ${target}last ${last.date} best set ${fmtW(b.w)}x${b.r}, e1RM ${num(last.orm)} lb, ${s.length} sessions since ${s[0].date}` +
     (lt ? `, trend since start ${signed(lt.pct)} (e1RM ${num(lt.start)} -> ${num(lt.now)} lb${lt.perMonth != null ? `, ${signed(lt.perMonth)}/month` : ""})` : "") +
     (best.orm > last.orm ? `, best ever e1RM ${num(best.orm)} lb on ${best.date}` : "") +
     (lately != null ? `, lately ${signed(lately)} (last 3 sessions vs the 3 before)` : "") + (rir.length ? `, RIR ${rir.join("/")}` : "") +
-    (up ? `, READY TO ADD WEIGHT (hit ${up.line} at ${up.from} lb; next: ${up.to} lb)` : "");
+    (up ? `, READY TO ADD WEIGHT (hit ${up.line} at ${up.from} lb; next: ${up.to} lb)` : "") +
+    (down ? `, MISSED ${down.misses}x -> ${fmtW(down.to)}` : "");
 }
 const planOf = (program) => Object.fromEntries(activeDays(program).flatMap((d) => program[d].exercises.map((e) => [e.n, e])));
 const liftsOf = (program) => [...new Set(activeDays(program).flatMap((d) => program[d].exercises.map((e) => e.n)))];
@@ -97,7 +100,7 @@ export function buildContext({ coach, sessions, program, weighins, profile, phas
   const lifts = liftsOf(program);
   const plan = planOf(program);
   const mine = lifts.filter((n) => coachFor(n) === coach);
-  const describe = (n) => describeLift(sessions, plan, n);
+  const describe = (n) => describeLift(sessions, plan, n, recovery);
   lines.push(`Your lifts (${COACHES[coach].group}):`, ...mine.map((n) => `- ${describe(n)}`));
   // Every day's lifts with their plan, so the coach can propose edits by exact day key and name.
   lines.push("Program (day key (name): lift sets x rep range, rest):", describeProgram(program));
@@ -308,7 +311,7 @@ function headLines({ sessions, program, weighins, profile, phase, n, entries = [
   if (sorted[0]) lines.push(`Last workout: ${dayName(program, sorted[0].day)}, ${ago(sorted[0].date)} days ago. Next up: ${dayName(program, nextDayAfter(sessions, program))}.`);
   if (recent.length) lines.push("Every workout in that time (oldest first, best set per lift):", ...recent.slice(-detail.log).map((s) => workoutLine(s, program)));
   const plan = planOf(program);
-  const lifts = liftsOf(program).map((x) => [x, describeLift(sessions, plan, x)]);
+  const lifts = liftsOf(program).map((x) => [x, describeLift(sessions, plan, x, recovery)]);
   const unlogged = lifts.filter(([, d]) => d.endsWith("not logged yet")).map(([x]) => x);
   lines.push("Each lift in the program:", ...lifts.filter(([x]) => !unlogged.includes(x)).map(([, d]) => `- ${d}`));
   if (unlogged.length) lines.push(`Never logged: ${unlogged.join(", ")}.`);
