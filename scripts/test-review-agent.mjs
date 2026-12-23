@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { MockLanguageModelV4 } from "ai/test";
 import { agentReview, reviewTools } from "../api/review.js";
 import { buildWeekFacts, cleanStory, fallbackStory } from "../src/lib/weekReview.js";
-import { demoAccount } from "./test-week-review.mjs";
+import { demoAccount, demoNights } from "./test-week-review.mjs";
 
 const usage = { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 20, text: 20 } };
 const call = (toolName, input, id) => ({
@@ -122,6 +122,19 @@ console.log("review agent: all checks passed");
     kv[`week-review:${saturday}`] = JSON.stringify({ ...r, gens: 3, fingerprint: "x" });
     assert.equal((await (await post({ weekEnd: saturday, refresh: true })).json()).capped, true, "capped after 3 runs");
 
+    // Google Health connected since: the same week can be updated, and gets its sleep.
+    kv[`week-review:${saturday}`] = JSON.stringify(r);
+    const plain = kv["ironlog-v2"];
+    kv["ironlog-v2"] = JSON.stringify({ ...JSON.parse(plain), prefs: { ...a.prefs, googleHealth: { on: true } }, recovery: demoNights(saturday) });
+    const slept = await (await quiet(() => post({ weekEnd: saturday, refresh: true }))).json();
+    assert.equal(slept.gens, 2, "sleep turning up is something new");
+    assert.equal(slept.facts.sleep?.nights, 7, "the review has the week's nights");
+    assert.ok(slept.story.sleep?.body, "and a card about them");
+    kv["ironlog-v2"] = JSON.stringify({ ...JSON.parse(plain), recovery: demoNights(saturday) });
+    delete kv[`week-review:${saturday}`];
+    assert.equal((await (await quiet(() => post({ weekEnd: saturday }))).json()).facts.sleep, null, "disconnected: none, whatever's left on the account");
+    kv["ironlog-v2"] = JSON.stringify({ ...JSON.parse(plain), prefs: { ...a.prefs, googleHealth: { on: true } }, recovery: demoNights(saturday) });
+
     // Scheduled runs.
     delete kv[`week-review:${saturday}`];
     const job = { userId: "00000000-0000-4000-8000-000000000001", weekEnd: saturday, tz: "America/New_York", notify: true };
@@ -131,6 +144,8 @@ console.log("review agent: all checks passed");
     assert.equal(ran.sent, 0, "no phones saved, nothing sent");
     assert.ok(rpcs.includes("review_job_input") && rpcs.includes("review_job_save"), "reads and saves through the job functions");
     assert.ok(JSON.parse(kv[`week-review:${saturday}`]).story, "saved by the scheduled run");
+    assert.equal(JSON.parse(kv[`week-review:${saturday}`]).facts.sleep?.nights, 7, "the scheduled run has the sleep too");
+    kv["ironlog-v2"] = plain;
     // The app asks while a scheduled run is writing: it waits for that review instead of writing another.
     delete kv[`week-review:${saturday}`];
     kv[`week-review-pending:${saturday}`] = JSON.stringify({ at: Date.now(), by: "schedule" });

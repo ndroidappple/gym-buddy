@@ -3,9 +3,13 @@
 import assert from "node:assert/strict";
 import { PROGRAM, activeDays } from "../src/data/program.js";
 import { addDays } from "../src/lib/nutrition.js";
-import { buildWeekFacts, fallbackStory, cleanStory, wholeSentences, latestReview, reviewState, rangeLabel, coversLabel, whenLabel, hourLabel, liftHistory, foodDays, foodItems, weekSnapshot, fingerprint } from "../src/lib/weekReview.js";
+import { buildWeekFacts, fallbackStory, cleanStory, wholeSentences, latestReview, reviewState, rangeLabel, coversLabel, whenLabel, hourLabel, liftHistory, foodDays, foodItems, weekSnapshot, fingerprint, withoutSleep } from "../src/lib/weekReview.js";
 
 const WEEK_END = "2026-10-11"; // a Sunday
+
+/** Five weeks of nights up to `weekEnd` (7 h, two short ones in the last week), as Google Health's summaries are kept. */
+export const demoNights = (weekEnd = WEEK_END) => Object.fromEntries(Array.from({ length: 35 }, (_, i) =>
+  [addDays(weekEnd, -i), { sleep: { asleep: i === 2 || i === 4 ? 270 : i < 7 ? 400 : 420 }, rhr: 58, hrv: 55 }]));
 
 /** Nine weeks of a lifter running the default split 3-4 times a week, getting a little stronger. */
 export function demoAccount(weekEnd = WEEK_END) {
@@ -139,6 +143,34 @@ if (isMain) {
   // Nutrition off and no bodyweight: those cards drop out.
   const lean = buildWeekFacts({ ...a, prefs: { ...a.prefs, nutrition: { on: false }, phase: null }, weighins: [], weekEnd: WEEK_END });
   assert.equal(lean.nutrition, null);
+
+  // Sleep, while Google Health is connected.
+  const nights = { recovery: demoNights(), prefs: { ...a.prefs, googleHealth: { on: true } } };
+  const fs = buildWeekFacts({ ...a, ...nights, weekEnd: WEEK_END, tz: "America/New_York" });
+  assert.deepEqual([fs.sleep.nights, fs.sleep.short, fs.sleep.avgAsleep, fs.sleep.usualAsleep, fs.sleep.avgRhr], [7, 2, 363, 420, 58]);
+  assert.match(fallbackStory(fs).sleep.body, /^Down from your usual 7h00\. 2 short nights for you\./);
+  assert.match(fallbackStory({ ...fs, sleep: { ...fs.sleep, avgAsleep: 420, short: 0 } }).sleep.body, /^About your usual 7h00\. No short nights\./);
+  const says = (diff) => fallbackStory({ ...fs, sleep: { ...fs.sleep, pattern: { diff } } }).sleep.body;
+  assert.match(says(3), /3% stronger after your normal nights/);
+  assert.match(says(0.8), /haven't dented your lifts/, "under 2% is noise, not a finding");
+  assert.equal(buildWeekFacts({ ...a, recovery: demoNights(), weekEnd: WEEK_END }).sleep, null, "not connected: no sleep");
+  // Sleep turning up counts as something new; one more night of it doesn't.
+  const fp = (recovery) => fingerprint({ ...a, recovery }, WEEK_END);
+  assert.equal(fs.fingerprint, fp(demoNights()));
+  assert.notEqual(fp(demoNights()), fp(null));
+  assert.equal(fp({ [WEEK_END]: demoNights()[WEEK_END] }), fp(demoNights()));
+  assert.equal(fp({ "2026-09-01": { sleep: { asleep: 400 } }, [WEEK_END]: { rhr: 58 } }), fp(null), "a night outside the week, or no sleep that night");
+  // Disconnected: the card, the numbers and any words about sleep go; the rest stays as it was written.
+  const said = { ...fallbackStory(fs), headline: "Short nights, strong lifts.", high: { title: "Bench PR", body: "Up 5 lb.", coach: "tank" },
+    insights: [{ title: "Bedtime", body: "You slept 4h30 before your worst day.", coach: "tank" }, { title: "Protein", body: "Up on rest days.", coach: "tank" }] };
+  const gone = withoutSleep({ weekEnd: WEEK_END, gens: 2, fingerprint: fs.fingerprint, facts: fs, story: said });
+  assert.equal(gone.facts.sleep, null); assert.equal(gone.story.sleep, null);
+  assert.equal(gone.story.headline, fallbackStory(f).headline);
+  assert.deepEqual(gone.story.high, said.high);
+  assert.deepEqual(gone.story.insights.map((x) => x.title), ["Protein"]);
+  assert.equal(gone.fingerprint, fp(null), "and it doesn't ask to be updated");
+  assert.doesNotMatch(JSON.stringify(gone), /slept|asleep|4h30|avgRhr/i);
+  assert.equal(withoutSleep({ facts: f, story: fallbackStory(f) }), null, "nothing to take out");
 
   const size = JSON.stringify(f).length;
   console.log(`facts ${(size / 1024).toFixed(1)} KB · ${f.highs.length} highs · ${f.lows.length} lows`);

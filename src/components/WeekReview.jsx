@@ -250,7 +250,7 @@ function Cover({ review, canUpdate, updating, onUpdate }) {
       </div>
       {canUpdate && (
         <button type="button" className="chip rv-update" onClick={onUpdate} disabled={updating}>
-          <RefreshCw size={14} strokeWidth={2.6} aria-hidden="true" className={updating ? "spin" : ""} />{updating ? "Updating…" : "You've logged more since. Update"}
+          <RefreshCw size={14} strokeWidth={2.6} aria-hidden="true" className={updating ? "spin" : ""} />{updating ? "Updating…" : "There's more from this week now. Update"}
         </button>
       )}
       {review.source === "code" && <p className="rv-fine">Your coaches couldn't be reached, so this one is straight from your numbers.</p>}

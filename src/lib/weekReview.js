@@ -53,12 +53,16 @@ export function rangeLabel(weekEnd) {
   return a.getMonth() === b.getMonth() ? `${m(a)} ${a.getDate()} – ${b.getDate()}` : `${m(a)} ${a.getDate()} – ${m(b)} ${b.getDate()}`;
 }
 
+const SLEPT = ".sleep";
 /** What's been logged in the week, as a short string. A review whose fingerprint differs from the
-    phone's can be updated with what's new (a forgotten Saturday dinner logged on Sunday). */
-export function fingerprint({ sessions = [], weighins = [], food = null }, weekEnd) {
+    phone's can be updated with what's new (a forgotten Saturday dinner logged on Sunday). `recovery` is
+    the sleep log while Google Health is connected: any nights at all mark it, not how many, so one night
+    syncing late isn't a reason to write the review again. */
+export function fingerprint({ sessions = [], weighins = [], food = null, recovery = null }, weekEnd) {
   const w = weekWindow(weekEnd);
   const n = (xs) => xs.filter((x) => within(x.date, w)).length;
-  return `${n(sessions)}.${n(weighins)}.${food ? n(food) : 0}`;
+  const slept = Object.entries(recovery || {}).some(([date, e]) => e.sleep?.asleep > 0 && within(date, w));
+  return `${n(sessions)}.${n(weighins)}.${food ? n(food) : 0}${slept ? SLEPT : ""}`;
 }
 
 /** Anything logged in the week: a week with nothing in it gets no review. */
@@ -342,7 +346,7 @@ export function buildWeekFacts({ sessions = [], program, weighins = [], prefs = 
     // The head coach leads the review and speaks for training days, food and the scale.
     v: 1, weekEnd, start: w.start, dates, history, goals, training, nutrition, body, sleep, wellness: well, weeks, head: headCoach(prefs),
     notes: cur.sessions.filter((s) => s.note).map((s) => ({ date: s.date, note: String(s.note).slice(0, 200) })),
-    fingerprint: fingerprint({ sessions: sorted, weighins: weighs, food: foodUpTo }, weekEnd),
+    fingerprint: fingerprint({ sessions: sorted, weighins: weighs, food: foodUpTo, recovery: prefs.googleHealth?.on ? recovery : null }, weekEnd),
   };
   return { ...facts, ...highsAndLows(facts) };
 }
@@ -538,9 +542,10 @@ export function fallbackStory(f) {
   const sleep = sl && {
     title: `${hm(sl.avgAsleep)} a night`,
     body: [
-      sl.usualAsleep ? `${sl.avgAsleep >= sl.usualAsleep ? "Up" : "Down"} from your usual ${hm(sl.usualAsleep)}.` : "",
+      !sl.usualAsleep ? "" : Math.abs(sl.avgAsleep - sl.usualAsleep) < 10 ? `About your usual ${hm(sl.usualAsleep)}.`
+        : `${sl.avgAsleep > sl.usualAsleep ? "Up" : "Down"} from your usual ${hm(sl.usualAsleep)}.`,
       sl.short ? `${plural(sl.short, "short night")} for you.` : "No short nights.",
-      sl.pattern ? (sl.pattern.diff > 0 ? `Your lifts run ${num(sl.pattern.diff)}% stronger after your normal nights than after short ones.` : "Short nights haven't dented your lifts so far.") : "",
+      sl.pattern ? (sl.pattern.diff >= 2 ? `Your lifts run ${num(sl.pattern.diff)}% stronger after your normal nights than after short ones.` : "Short nights haven't dented your lifts so far.") : "",
     ].filter(Boolean).join(" "),
     coach: head,
   };
@@ -557,4 +562,24 @@ export function fallbackStory(f) {
   ].filter(Boolean).slice(0, 3);
   if (!focus.length) focus.push({ action: "Keep the same rhythm", why: "Repeat this week and add a rep where you can.", coach: head });
   return { headline, summary, training, nutrition, body: body_, sleep, high, low, trends, insights: [], focus };
+}
+
+/* Words that mean a coach's text drew on sleep data. Wide on purpose: a card replaced for nothing costs little. */
+const ON_SLEEP = /sleep|slept|\bnights?\b|\bbed\b|\brest(ed|ing)\b|heart rate|\bbpm\b|\bhrv\b|recover|tired|fatigue/i;
+
+/**
+ * A saved review with the sleep taken out, for when Google Health is disconnected: the Sleep card and its
+ * numbers go, and any other card whose words touch on sleep is written again from the numbers left. Null when
+ * the review has no sleep in it.
+ */
+export function withoutSleep(review) {
+  if (!review?.facts?.sleep) return null;
+  const facts = { ...review.facts, sleep: null, fingerprint: String(review.facts.fingerprint || "").replace(SLEPT, "") };
+  const plain = fallbackStory(facts), was = review.story || {};
+  const touches = (x) => ON_SLEEP.test(typeof x === "string" ? x : Object.values(x || {}).join(" "));
+  const story = { ...was, sleep: null };
+  for (const k of ["headline", "summary", "training", "nutrition", "body", "high", "low"]) if (touches(was[k])) story[k] = plain[k];
+  for (const k of ["trends", "insights", "focus"]) story[k] = (was[k] || []).filter((x) => !touches(x));
+  if (!story.focus.length) story.focus = plain.focus;
+  return { ...review, facts, story, fingerprint: String(review.fingerprint || "").replace(SLEPT, "") };
 }

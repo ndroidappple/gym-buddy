@@ -1,5 +1,5 @@
 import { supabase, storedUserId } from "../supabase-client.js";
-import { REVIEW_PREFIX, reviewKey } from "./weekReview.js";
+import { REVIEW_PREFIX, reviewKey, withoutSleep } from "./weekReview.js";
 
 /* Week in review storage on the phone side. Reviews are written by api/review.js and saved to the
    account (storage_kv, week-review:<date>); this reads them, keeps a copy on the phone so a review
@@ -19,6 +19,28 @@ function remember(id, review) {
 }
 const summaries = (reviews) => Object.values(reviews).sort((a, b) => b.weekEnd.localeCompare(a.weekEnd))
   .map((r) => ({ weekEnd: r.weekEnd, headline: r.story?.headline || "" }));
+
+/** Google Health isn't connected: this phone's copies lose any sleep (another phone may have disconnected it). */
+export function dropCachedSleep() {
+  const id = storedUserId(), all = readCache(id);
+  if (!Object.values(all).some((r) => r.facts?.sleep)) return;
+  writeCache(id, Object.fromEntries(Object.entries(all).map(([k, r]) => [k, withoutSleep(r) || r])));
+}
+
+/** Takes the sleep out of every review saved on the account. Throws when it couldn't, so it's tried again. */
+export async function removeSleepFromReviews() {
+  dropCachedSleep();
+  const id = storedUserId();
+  const { data, error } = await supabase.from("storage_kv").select("key, value").eq("user_id", id).like("key", `${REVIEW_PREFIX}%`);
+  if (error) throw error;
+  for (const row of data) {
+    let review;
+    try { review = withoutSleep(JSON.parse(row.value)); } catch { continue; } // not a review anyone can read
+    if (!review) continue;
+    await window.storage.set(row.key, JSON.stringify(review));
+    remember(id, review);
+  }
+}
 
 /** The reviews this phone already has, newest first, right now: what a list shows while listReviews asks the account. */
 export function cachedReviews(limit = 26) {

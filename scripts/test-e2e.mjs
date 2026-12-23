@@ -6,6 +6,8 @@ import { mkdirSync } from "node:fs";
 import { startApp, launch, openApp } from "./e2e/app.mjs";
 import { USER, text, streaming } from "./e2e/fake-backend.mjs";
 import { account, SEARCH_RESULT, SET_UP, workout, day, entry } from "./e2e/fixtures.mjs";
+import { buildWeekFacts, fallbackStory, latestReview, reviewPrefs, reviewKey } from "../src/lib/weekReview.js";
+import { normalizeProgram, PROGRAM } from "../src/data/program.js";
 
 const only = process.argv[2]; // a test's name, or part of it, to run just that one
 const tests = [];
@@ -880,6 +882,47 @@ test("week in review chip: the rainbow rim turns while it's new", async ({ page 
   const b = await angle();
   check("the gradient turns", a !== b, `${a} -> ${b}`);
 }, account());
+
+/* Google Health connected, a night for each of the last 40 days, and last week's review saved with its Sleep card. */
+const sleepReview = (() => {
+  const connected = { googleHealth: { on: true, sleep: true, since: day(-60) } };
+  const sessions = [-3, -5, -8, -10, -12].map((d, i) => workout(`rv${i}`, "push", day(d), { "Flat DB Press": [[50 + i, 10], [50, 9]] }));
+  const seed = account({ sessions, prefs: { ...connected, nutrition: { on: false } } });
+  const kv = seed.tables.storage_kv[0], rec = JSON.parse(kv.value);
+  rec.recovery = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [day(-i), { sleep: { asleep: 420 }, rhr: 58, hrv: 55 }]));
+  kv.value = JSON.stringify(rec);
+  const { weekEnd } = latestReview(reviewPrefs(rec.prefs), new Date());
+  const facts = buildWeekFacts({ ...rec, program: normalizeProgram(PROGRAM), weekEnd });
+  const story = { ...fallbackStory(facts), headline: "You slept well and lifted well." };
+  seed.tables.storage_kv.push({ ...kv, key: reviewKey(weekEnd), value: JSON.stringify({ v: 1, weekEnd, start: facts.start, gens: 1, source: "ai", fingerprint: facts.fingerprint, facts, story }) });
+  return { ...seed, weekEnd, api: { "/api/google-health": (url, body) => (body?.action === "disconnect" ? { connected: false } : { connected: true, nights: [], rhr: {}, hrv: {}, workouts: [], heart: {}, allowed: { weight: true, food: true, heart: true, sleep: true, workouts: true } }) } };
+})();
+const savedReview = (backend) => JSON.parse(backend.tables.storage_kv.find((r) => r.key === reviewKey(sleepReview.weekEnd)).value);
+
+test("week in review: the Sleep card shows, and disconnecting Google Health takes sleep out of the saved review", async ({ page, backend }) => {
+  await page.goto(new URL(`#/review/${sleepReview.weekEnd}`, page.url()).href);
+  const review = page.getByRole("dialog", { name: /^Week in review/ });
+  await review.getByText("You slept well and lifted well.").waitFor();
+  check("nothing new, so no update offered", await review.getByText("There's more from this week now.", { exact: false }).count() === 0);
+  const card = review.getByRole("region", { name: /: Sleep$/ });
+  for (let i = 0; i < 8 && !(await card.count()); i++) await review.getByRole("button", { name: "Next card" }).click();
+  check("the week's average, against their usual", await card.getByText("7h00 a night · usually 7h00").count() === 1, await review.innerText());
+  check("nights tracked", /7\s*nights tracked/i.test(await card.innerText()), await card.innerText());
+  await review.getByRole("button", { name: "Close week in review" }).click();
+
+  await page.goto(new URL("#/settings", page.url()).href);
+  await page.getByRole("button", { name: /^Manage Google Health/ }).click();
+  await page.getByRole("button", { name: /^Disconnect/ }).click();
+  await page.getByRole("dialog", { name: "Disconnect Google Health?" }).getByRole("button", { name: "Disconnect" }).click();
+  check("the saved review has no sleep left", await until(async () => !/slept|asleep|"avgRhr"/.test(JSON.stringify(savedReview(backend)))), JSON.stringify(savedReview(backend)).slice(0, 600));
+  check("the rest of it is still there", savedReview(backend).facts.training.count > 0);
+  check("the nights are gone from the account, and nothing's left to do", await until(async () => { const x = savedState(backend); return !Object.keys(x.recovery || {}).length && x.prefs.sleepInReviews === null; }));
+  await page.goto(new URL(`#/review/${sleepReview.weekEnd}`, page.url()).href);
+  await review.waitFor();
+  const labels = [];
+  for (let i = 0; i < 9; i++) { labels.push(await review.locator(".review-card").getAttribute("aria-label")); const next = review.getByRole("button", { name: "Next card" }); if (await next.isDisabled()) break; await next.click(); }
+  check("no Sleep card on this phone either", !labels.some((l) => /Sleep/.test(l)), labels.join(", "));
+}, sleepReview);
 
 // Incline press logged before Barbell and Smith were split: one name for both, all of it on the Smith.
 test("keyboard: a sheet that opens typing hands the keyboard over without the page moving", async ({ page }) => {

@@ -266,8 +266,9 @@ resting heart rate 5+ above usual with HRV 20% below, together.
   rest, once there are 3 workouts of each.
 
 Connected before sleep was added: Settings → Google Health → Add sleep goes back through Google's page
-(keeping the original connect date). Disconnecting deletes every sleep summary. `npm run test:health`
-checks it.
+(keeping the original connect date). Disconnecting deletes every sleep summary, and takes sleep out of the weeks in
+review already saved (`withoutSleep` in `src/lib/weekReview.js`; `prefs.sleepInReviews` keeps it due until every
+one is done). `npm run test:health` and `npm run test:review` check it.
 
 ## Rest alerts (optional)
 
