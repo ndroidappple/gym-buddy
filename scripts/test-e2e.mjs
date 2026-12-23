@@ -1007,6 +1007,51 @@ test("workout: Barbell on the card takes the logged set with it and keeps its ow
   check("the old name is gone from the account", !backend.tables.storage_kv[0].value.includes(OLD_INCLINE));
 }, inclineHistory);
 
+/* Repeated misses on a lift (lib/missRule.js): Smith press stuck at 100 × 9, 8, 8, once a week. */
+const stuckAt = (weeks, extra = {}) => account({ sessions: Array.from({ length: weeks }, (_, i) =>
+  workout(`st${i}`, "push", day(-7 * (weeks - i)), { "Incline Smith Press": [[100, 9], [100, 8], [100, 8]] })), ...extra });
+const weightBox = (page) => page.getByRole("spinbutton", { name: /^Weight/ });
+const lighterCard = (page) => page.getByRole("status").filter({ hasText: /Short of the target|down from/ });
+
+test("miss rule: two misses offer a little less, and nothing changes until it's taken", async ({ page, backend }) => {
+  await page.goto(new URL("#/preview/push", page.url()).href);
+  await page.getByRole("button", { name: "Start lifting" }).waitFor();
+  check("a preview only shows the usual target", await lighterCard(page).count() === 0);
+  await page.goto(new URL("#/session/push", page.url()).href);
+  await page.getByText("Short of the target at 100 lb two workouts in a row. Drop to 95 and build back up?").waitFor();
+  check("the usual target stands", await weightBox(page).inputValue() === "100");
+  await page.getByRole("button", { name: "Use 95 lb" }).click();
+  check("the set takes the lighter weight", await until(async () => await weightBox(page).inputValue() === "95"));
+  check("it says what it did", await page.getByText("95 lb today, down from 100.").count() === 1);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  check("Undo puts the target back", await until(async () => await weightBox(page).inputValue() === "100"));
+  check("and the offer", await page.getByRole("button", { name: "Use 95 lb" }).count() === 1);
+  await page.getByRole("button", { name: "Use 95 lb" }).click();
+  await page.getByRole("button", { name: "Log set" }).click();
+  check("gone once a set is logged", await until(async () => await lighterCard(page).count() === 0));
+  check("the next set stays at the lighter weight", await weightBox(page).inputValue() === "95");
+  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("button", { name: /^Finish/ }).click();
+  check("logged at 95", await until(async () => (await savedSessions(backend)).find((x) => !x.id.startsWith("st"))?.sets["Incline Smith Press"][0].w === 95));
+}, stuckAt(3));
+
+test("miss rule: three misses offer about 10% less, kept through leaving and coming back", async ({ page }) => {
+  await page.goto(new URL("#/session/push", page.url()).href);
+  await page.getByRole("button", { name: "Use 90 lb" }).click();
+  await page.waitForTimeout(700); // the draft's autosave
+  await page.goto(new URL("#/today", page.url()).href);
+  await page.goto(new URL("#/session/push", page.url()).href);
+  check("still at 90", await until(async () => await weightBox(page).inputValue() === "90"));
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  check("Undo still works", await until(async () => await weightBox(page).inputValue() === "100"));
+}, stuckAt(4));
+
+test("miss rule: one miss offers nothing", async ({ page }) => {
+  await page.goto(new URL("#/session/push", page.url()).href);
+  await weightBox(page).waitFor();
+  check("no offer after one miss", await lighterCard(page).count() === 0);
+}, stuckAt(2));
+
 /** The account with a workout in progress for `dayKey`, last touched `hoursAgo`, with `done` sets logged. */
 function withDraft(dayKey, hoursAgo, done = 2) {
   const seed = account({ sessions: [workout("p1", "push", day(-4), { "Flat DB Press": [[60, 10]] })] });

@@ -69,6 +69,15 @@ estimated 1-rep max: a PR is only chased on a day it's on, and an off day is tol
 Each lift also carries a one-line mental cue for the set (`src/data/cues.js`, editable per lift), and
 `src/components/Coach.jsx` draws the coaches (flat SVG layers that ease between moods). `npm run test:coach` stress-tests it.
 
+**The miss rule** (`src/lib/missRule.js`): when a lift falls short of its target from one workout to the next.
+One miss changes nothing. After two in a row the lift's card offers about 5% less, after three or more about
+10% less, in plate steps, with the reps to aim for there. The lifter taps **Use 95 lb** to take it and **Undo**
+to put it back; until then the usual target stands. Short nights, 3+ weeks off, a lighter weight picked on
+purpose, or doing the lift 3+ sets later than last time end the count, since the target wasn't really tested.
+The count is worked out from the log each time, so nothing new is stored except the choice in the draft
+(`draft.lighter`). For a while after a drop the set coach compares only with workouts since then
+(`sinceLighter`), or an older, heavier one could put the stuck weight straight back.
+
 **Fatigue** (`src/lib/fatigue.js`): a lift done after other work for the same muscle performs worse than
 the same lift fresh. Each result gets the load done before it (1 per set for the same muscle, 0.5 for a
 helper muscle) and a fresh-equivalent max, e1RM / (1 − k × load), where k is learned from the lifter's

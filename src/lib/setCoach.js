@@ -79,9 +79,18 @@ function stepDown(w, wanted, step) {
  * Advice before the first set: last time's work sets, the goal for today, and warm-ups for the first
  * heavy lift of the day. Returns { w, r, line, goal } or null for a first-ever lift. `goal` ({ w, r, sets,
  * match }) is the target the lift's badge shows, so the badge, the first set and the line all agree.
+ * `lighter` ({ from, to, r }) is a lighter weight the lifter took after repeated misses (lib/missRule.js).
  */
-export function openingAdvice({ ex, history, firstLift, daysSince = null, fatigue = null, easy = null }) {
+export function openingAdvice({ ex, history, firstLift, daysSince = null, fatigue = null, easy = null, lighter = null }) {
   if (!history[0]?.length) return null;
+  // Warm-ups: the first loaded compound lift of the day.
+  const warmUp = (w) => (firstLift && !isIsolation(ex.n) && !BODYWEIGHT.test(ex.n) && w >= 60
+    ? ` Warm up first: ${fmtW(Math.round(w * 0.5 / weightStep(ex.n)) * weightStep(ex.n))} × 8, then ${fmtW(Math.round(w * 0.75 / weightStep(ex.n)) * weightStep(ex.n))} × 4.`
+    : "");
+  if (lighter) {
+    return { w: lighter.to, r: lighter.r, goal: { w: lighter.to, r: lighter.r, sets: 1 },
+      line: `Own ${fmtW(lighter.to)} × ${lighter.r}, then build past ${fmtW(lighter.from)}.${warmUp(lighter.to)}` };
+  }
   // Compare like with like: the most recent of the last 6 sessions done at a similar point (within
   // 3 sets of fatigue), when that isn't simply the latest one.
   const k = fatigue?.k ?? DEFAULT_K;
@@ -152,10 +161,7 @@ export function openingAdvice({ ex, history, firstLift, daysSince = null, fatigu
   const aim = bump
     ? `You earned it: ${fmtW(bump.to)} lb today. Aim for ${ex.reps[0]}+ on set 1.`
     : `Beat it by one: ${fmtW(goal.w)} × ${goal.r}${where}.`;
-  // Warm-ups: the first loaded compound lift of the day.
-  const warm = firstLift && !isIsolation(ex.n) && !BODYWEIGHT.test(ex.n) && goal.w >= 60
-    ? ` Warm up first: ${fmtW(Math.round(goal.w * 0.5 / step) * step)} × 8, then ${fmtW(Math.round(goal.w * 0.75 / step) * step)} × 4.`
-    : "";
+  const warm = warmUp(goal.w);
   return { w: bump ? goal.w : first.w, r: bump ? goal.r : first.r, goal: bump ? { w: goal.w, r: goal.r, sets: 1 } : badge, line: `Last time ${listSets(work)}. ${aim}${warm}` };
 }
 
@@ -170,10 +176,11 @@ export function openingAdvice({ ex, history, firstLift, daysSince = null, fatigu
  *   pr:         whether the set just logged was a PR
  *   bodyweight: the lifter's bodyweight in lb, for pull-ups/dips with added weight (default 180)
  *   load:       fatigue from earlier lifts today (see lib/fatigue.js); loadSets, the sets behind it by muscle
+ *   lighter:    whether today is meant to be lighter (lib/missRule.js), so it isn't read as an off day
  * Returns { w, r, line, kind } for the next set (kind: up | hold | down | check), or, when no sets
  * are left, { line, kind: "done" }.
  */
-export function nextSetAdvice({ ex, done, asked, left, history = [], best = 0, pr = false, bodyweight: bw = 180, load: fatigueLoad = 0, loadSets = null, k = DEFAULT_K }) {
+export function nextSetAdvice({ ex, done, asked, left, history = [], best = 0, pr = false, bodyweight: bw = 180, load: fatigueLoad = 0, loadSets = null, k = DEFAULT_K, lighter = false }) {
   const [lo, hi] = ex.reps;
   const s = done[done.length - 1];
   const w = +s.w, r = +s.r;
@@ -244,7 +251,7 @@ export function nextSetAdvice({ ex, done, asked, left, history = [], best = 0, p
   const todayBest = Math.max(...done.map((x) => e1rm(+x.w, +x.r)));
   // 1.00 = matching your best. Today's sets are counted as if fresh (best should be fresh-equivalent too).
   const form = best > 0 && w > 0 ? freshMax(todayBest, fatigueLoad, k) / best : null;
-  const offDay = form != null && form < 0.9 && done.length === 1;
+  const offDay = !lighter && form != null && form < 0.9 && done.length === 1;
   const onFire = form != null && form >= 0.98;
   // Without an RIR rating the next set never asks for more reps than this one at the same weight.
   const ceiling = rir != null && rir >= 2 ? r + 1 : r;

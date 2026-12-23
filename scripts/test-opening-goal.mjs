@@ -67,5 +67,10 @@ eq("under-range first set: no floor", [low.w, low.r], [120, 11]);
 const lay = openingAdvice({ ex: pd, history: [S([130, 9], [130, 8])], firstLift: false, daysSince: 50 });
 eq("long layoff: lighter is fine", lay.w < 130, true);
 
+// A lighter weight taken after repeated misses (lib/missRule.js) is today's goal, with warm-ups for it.
+const eased = openingAdvice({ ex: pd, history: [S([130, 9], [130, 8])], firstLift: true, lighter: { from: 130, to: 115, r: 12 } });
+eq("lighter: the goal, badge and set agree", [eased.w, eased.r, eased.goal], [115, 12, { w: 115, r: 12, sets: 1 }]);
+eq("lighter: warm-ups for that weight", eased.line.endsWith("Warm up first: 60 × 8, then 85 × 4."), true);
+
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log("opening goal: all checks passed");

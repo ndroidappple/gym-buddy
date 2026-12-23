@@ -102,6 +102,11 @@ console.log(`  worst case: ${worst.length.toLocaleString()} characters (budget $
 const heavyHead = headContext({ sessions, program: PROGRAM, weighins, profile: {}, phase: null, n, entries, foodDays });
 ok("an ordinary long history isn't trimmed", heavyHead.includes("month by month") && heavyHead.includes("last 12 months trained"), heavyHead.slice(-800));
 
+// A lift that keeps missing its target is marked, with the lighter weight the app offers (lib/missRule.js).
+const stuck = [1, 8, 15, 22].map((d) => ({ id: `m${d}`, date: day(d), day: "push", finishedAt: 1, sets: { "Flat DB Press": [{ w: 100, r: 9 }, { w: 100, r: 8 }] } }));
+const stuckCrew = buildContext({ coach: "tank", sessions: stuck, program: PROGRAM, weighins: [], profile: {}, phase: null });
+ok("a stuck lift says so, with the weight offered", /Flat DB Press: .*MISSED 3x -> 90/.test(stuckCrew), stuckCrew);
+
 // Crew coaches mid-workout: the program comes early, well inside the server's cap.
 const crew = buildContext({ coach: "tank", sessions: heavy, program: big, weighins, profile: { goals: ["muscle"], days: 6, doneAt: 1 }, phase: null, nutrition: "Nutrition targets: 2600 kcal.", notes });
 ok("crew: program well inside the 16,000-character cap", crew.indexOf("Program (day key") > 0 && crew.indexOf("Program (day key") < 8000, `${crew.indexOf("Program (day key")} of ${crew.length}`);

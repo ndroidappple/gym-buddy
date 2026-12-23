@@ -15,6 +15,7 @@ import Roll from "../components/Roll.jsx";
 import { useTheme } from "../lib/theme.js";
 import { MessageCircle } from "lucide-react";
 import { nextSetAdvice, openingAdvice } from "../lib/setCoach.js";
+import { missLog, lighterOffer, sinceLighter, missLine } from "../lib/missRule.js";
 import { checkRange } from "../lib/repRange.js";
 import { anchorOf, doInstead, swapsFor } from "../lib/busy.js";
 import { loadParts, partsIn, learnK, adjustedSeries } from "../lib/fatigue.js";
@@ -53,6 +54,9 @@ export default function Session({ day, existing, draft, preview, sessions, progr
   const [swaps, setSwaps] = useState(() => draft?.swaps || {});
   // Barbell or Smith (see VARIANTS): the variant picked today for a lift that has them, { programName: pickedName }.
   const [variant, setVariant] = useState(() => draft?.variant || {});
+  // Lighter weights taken today after repeated misses (lib/missRule.js): lift -> { misses, from, to, r, rows },
+  // rows being the sets as they were, for Undo.
+  const [lighter, setLighter] = useState(() => draft?.lighter || {});
   const [history, setHistory] = useState(null); // the lift whose history sheet is open
   // The order lifts were actually done in: [{ n, at }] as each lift's first set is logged.
   const [order, setOrder] = useState(() => draft?.order || existing?.order || []);
@@ -102,6 +106,8 @@ export default function Session({ day, existing, draft, preview, sessions, progr
   const lastFor = useCallback((lift) => before.find((s) => s.sets[lift]?.length) || null, [before]);
   /** This lift's sets from earlier sessions, newest first (for the coach's read on fatigue and form). */
   const historyFor = useCallback((lift) => before.filter((s) => s.sets[lift]?.length).map((s) => s.sets[lift]), [before]);
+  /** This lift's past workouts for the miss rule, with the nights before them when Google Health is on. */
+  const missLogFor = (lift) => missLog(before, lift, prefs.googleHealth?.on ? recovery : null);
   /** Fatigue for a lift: what's been done before it today, how it's been done before, this lifter's rate. */
   const fatigueFor = (lift) => {
     // Lifts started before this one (all logged lifts, if this one hasn't started yet).
@@ -216,7 +222,29 @@ export default function Session({ day, existing, draft, preview, sessions, progr
     const last = lastFor(ex.n);
     // A cardio warm-up doesn't count: the first lift after it still gets its warm-up sets.
     const firstLift = !Object.entries(grid).some(([n, rs]) => n !== ex.n && !isCardio(n) && rs.some((r) => r.done));
-    return openingAdvice({ ex, history: historyFor(ex.n), firstLift, daysSince: last ? daysBetween(last.date, date) : null, fatigue: fatigueFor(ex.n), easy });
+    return openingAdvice({ ex, history: historyFor(ex.n), firstLift, daysSince: last ? daysBetween(last.date, date) : null, fatigue: sinceLighterOnly(ex, fatigueFor(ex.n)), easy, lighter: lighter[ex.n] || null });
+  };
+  /** Once a weight has come down for misses, only the workouts since then set today's target. */
+  const sinceLighterOnly = (ex, fat) => {
+    const n = sinceLighter(ex, missLogFor(ex.n));
+    return n ? { ...fat, past: fat.past.slice(0, n), pastSets: fat.pastSets.slice(0, n) } : fat;
+  };
+  /** The lighter weight to offer before a lift's first set, or null. Not on a day that already asks for
+      less (a short night, 3+ weeks off), nor over a weight from the coach's walkthrough. */
+  const offerFor = (ex, rows) => {
+    if (existing || preview || easy || ex.next?.w || lighter[ex.n] || rows.some((r) => r.done)) return null;
+    const last = lastFor(ex.n);
+    return last && daysBetween(last.date, date) < 21 ? lighterOffer(ex, missLogFor(ex.n), { bodyweight }) : null;
+  };
+  const takeLighter = (ex, offer) => {
+    const rows = grid[ex.n];
+    setLighter((l) => ({ ...l, [ex.n]: { ...offer, rows } }));
+    setGrid((g) => ({ ...g, [ex.n]: g[ex.n].map((r) => ({ ...r, w: String(offer.to), r: String(offer.r), touched: false, asked: { w: offer.to, r: offer.r } })) }));
+  };
+  const undoLighter = (ex) => {
+    const { rows } = lighter[ex.n];
+    setGrid((g) => ({ ...g, [ex.n]: rows }));
+    setLighter(({ [ex.n]: _, ...rest }) => rest);
   };
   // When a lift opens, its first set takes the coach's opening numbers (which count today's fatigue),
   // unless the lifter already typed their own.
@@ -268,9 +296,9 @@ export default function Session({ day, existing, draft, preview, sessions, progr
   const [finishShown, finishLeaving] = usePresence(allDone && doneSlots);
 
   const dirty = useMemo(() =>
-    bw !== "" || note.trim() !== "" || extras.length > 0 || skipped.length > 0 ||
+    bw !== "" || note.trim() !== "" || extras.length > 0 || skipped.length > 0 || Object.keys(lighter).length > 0 ||
     Object.values(grid).some((rows) => rows.some((r) => r.done)),
-  [grid, bw, note, extras, skipped]);
+  [grid, bw, note, extras, skipped, lighter]);
 
   const collectSets = useCallback(() => {
     const sets = {};
@@ -304,11 +332,11 @@ export default function Session({ day, existing, draft, preview, sessions, progr
         const sets = collectSets();
         if (Object.keys(sets).length) onUpdate({ ...existing, date, bw: bw !== "" ? parseFloat(bw) : null, note: note.trim() || null, sets });
       } else {
-        onSaveDraft(day, { grid, date, datePicked, restart: restart.current, bw, note, extras, skipped, timer, startedAt, advice, later, swaps, order, variant });
+        onSaveDraft(day, { grid, date, datePicked, restart: restart.current, bw, note, extras, skipped, timer, startedAt, advice, later, swaps, order, variant, lighter });
       }
     }, 500);
     return () => clearTimeout(t);
-  }, [grid, date, datePicked, bw, note, extras, skipped, timer, startedAt, advice, later, swaps, order, variant]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [grid, date, datePicked, bw, note, extras, skipped, timer, startedAt, advice, later, swaps, order, variant, lighter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── rest alerts: a push when rest is over, sent by the server so it arrives with the phone locked ──
      Scheduled when rest starts, moved by +15/−15, cancelled by Skip, Finish or Discard, and not sent
@@ -429,7 +457,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
       .map((r) => ({ w: +r.w, r: +r.r, rir: hasVal(r.rir) ? +r.rir : null }));
     const left = grid[ex.n].filter((r, j) => j !== i && !r.done).length;
     const fat = existing ? null : fatigueFor(ex.n);
-    const call = existing ? null : nextSetAdvice({ ex, done: doneToday, asked: row.asked, left, history: historyFor(ex.n), best: fat.best || allTimeBest(before, ex.n), pr, bodyweight, load: fat.now, loadSets: fat.nowSets, k: fat.k });
+    const call = existing ? null : nextSetAdvice({ ex, done: doneToday, asked: row.asked, left, history: historyFor(ex.n), best: fat.best || allTimeBest(before, ex.n), pr, bodyweight, load: fat.now, loadSets: fat.nowSets, k: fat.k, lighter: !!lighter[ex.n] });
     if (call) setAdvice((a) => ({ ...a, [ex.n]: call }));
 
     setGrid((g) => {
@@ -545,6 +573,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
     setGrid((g) => { const c = { ...g, [to]: moved }; delete c[from]; return c; });
     setVariant((v) => ({ ...v, [ex.slot]: to }));
     setAdvice((a) => { const c = { ...a }; delete c[from]; return c; });
+    setLighter((l) => { const c = { ...l }; delete c[from]; return c; }); // it was for the other one's weight
     setOrder((o) => o.map((x) => ({ ...x, n: rename(x.n) })));
     setLater((l) => l.map(rename));
     setSkipped((sk) => sk.map(rename));
@@ -601,7 +630,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
           const rows = grid[ex.n] || [];
           const last = lastFor(ex.n);
           const target = bestSet(last?.sets[ex.n]);
-          const bump = easy ? null : readyToIncrease(ex, last?.sets[ex.n]);
+          const bump = easy || lighter[ex.n] ? null : readyToIncrease(ex, last?.sets[ex.n]);
           // Before the first set: last time, today's goal, and warm-ups if it's the first lift of the day.
           // Its goal counts today's fatigue (it may build on an older session done at the same point), so
           // the badge shows it too; the plain goal from the latest session is the fallback.
@@ -622,6 +651,8 @@ export default function Session({ day, existing, draft, preview, sessions, progr
                 onSkip={ex.today ? () => removeExtra(ex.n) : ex.orphan ? null : () => skip(ex.n)} skipLabel={ex.today ? "Remove" : "Skip today"}
                 onBusy={existing || !isPending(ex.n) ? null : () => setBusy(ex.n)}
                 showRir={prefs.rir} onAsk={() => setChat({ coach: coachFor(ex.n), exercise: ex.n })} onCollapse={() => setFocus(null)}
+                offer={offerFor(ex, rows)} lighter={preview || rows.some((r) => r.done) ? null : lighter[ex.n]}
+                onLighter={(o) => takeLighter(ex, o)} onUndoLighter={() => undoLighter(ex)}
                 onVariant={preview ? null : (to) => pickVariant(ex, to)} onHistory={isCardio(ex.n) ? null : () => setHistory(ex.n)} />
             );
           }
@@ -787,7 +818,7 @@ function SetRing({ done, total, skipped }) {
   );
 }
 
-function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, onHint, bump, call, opening, refSets, activeIdx, flash, mood, onAsk, onEdit, onLog, onPick, onReopen, onAddSet, onRemoveSet, onSkip, skipLabel, onBusy, onCollapse, onVariant, onHistory }) {
+function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, onHint, bump, call, opening, refSets, activeIdx, flash, mood, onAsk, onEdit, onLog, onPick, onReopen, onAddSet, onRemoveSet, onSkip, skipLabel, onBusy, onCollapse, offer, lighter, onLighter, onUndoLighter, onVariant, onHistory }) {
   const id = coachFor(ex.n);
   const coach = COACHES[id];
   // Calm moods read the form cue; reactions say their own line. Until the first set is logged,
@@ -847,6 +878,15 @@ function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, on
       {/* Read in full before the first set; after that it's one line (tap for all of it). The rest
           screen shows it whole between sets. */}
       {showCue && <Cue text={ex.cue} short={started} />}
+      {/* Only after repeated misses, and only until the first set: the usual target stands unless it's taken. */}
+      {(offer || lighter) && (
+        <div className="lighter" role="status">
+          <p>{offer ? `${missLine(offer, fmtW)} Drop to ${fmtW(offer.to)} and build back up?`
+            : `${fmtW(lighter.to)} lb today, down from ${fmtW(lighter.from)}.`}</p>
+          {offer ? <button type="button" className="chip" onClick={() => onLighter(offer)}>Use {fmtW(offer.to)} lb</button>
+            : <button type="button" className="btn-quiet" onClick={onUndoLighter}>Undo</button>}
+        </div>
+      )}
 
       <div>
         {rows.map((r, i) => {
