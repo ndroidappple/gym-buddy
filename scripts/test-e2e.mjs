@@ -1736,6 +1736,15 @@ test("progress: Sets per muscle shows this week's working sets, expands to lifts
 }));
 
 /* Progress photos: private cloud upload, auto-stamped weight, Side-by-Side + Slider compare, and two-tap delete. */
+test("progress: with no photos yet, the card's words and its button both fit", async ({ page }) => {
+  await page.goto(new URL("#/progress/trends", page.url()).href);
+  const card = page.locator(".photos-empty");
+  await card.waitFor();
+  const [box, copy, btn] = await Promise.all([card, card.locator(".photos-empty-copy"), card.getByRole("button", { name: "Add photo" })].map((x) => x.boundingBox()));
+  check("the button stays inside the card", btn.x + btn.width <= box.x + box.width, JSON.stringify({ box, btn }));
+  check("and off the words", copy.x + copy.width <= btn.x && copy.width > btn.width, JSON.stringify({ copy, btn }));
+}, account({ sessions: [workout("w1", "push", day(-2), { "Flat DB Press": [[60, 10]] })] }));
+
 test("progress: private cloud progress photos upload, compare side-by-side & slider, and delete cleanly", async ({ page, backend }) => {
   await page.goto(new URL("#/progress", page.url()).href);
   const section = page.getByRole("region", { name: "Progress photos" });

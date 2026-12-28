@@ -2442,7 +2442,7 @@ button.rest-open:active { opacity: 0.75; }
 .photos-empty-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .photos-empty-copy b { font-size: 15px; font-weight: 600; color: var(--ink); }
 .photos-empty-copy .sub { font-size: 12.5px; font-weight: 500; color: var(--mute); line-height: 1.35; }
-.photos-empty-btn { flex-shrink: 0; }
+.photos-empty-btn { flex: none; width: auto; min-height: var(--tap); padding: 0 16px; font-size: 15px; } /* .btn is full-width by default */
 .photos-card { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .photos-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .photos-mini { position: relative; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; border: 2px solid var(--rule); background: var(--surface-2); padding: 0; cursor: pointer; display: block; }
