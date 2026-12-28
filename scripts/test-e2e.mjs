@@ -1003,7 +1003,7 @@ async function logInclineSet(page, w, r) {
 test("workout: the old incline history reads as Smith, and its history opens half way over the rest timer", async ({ page }) => {
   await logInclineSet(page, 30, 8);
   check("the lift is the Smith press, picked", await page.getByRole("group", { name: "Equipment today" }).getByRole("button", { name: "Smith", pressed: true }).count() === 1);
-  check("last time comes from the old name's history", await page.getByRole("button", { name: /^Last time 30 by 7\. Open Incline Smith Press history/ }).count() === 1);
+  check("last time comes from the old name's history", await page.getByRole("button", { name: /^Last time 30 by 7\. PR 30 by 11\. Open Incline Smith Press history/ }).count() === 1);
   await page.getByRole("button", { name: "Incline Smith Press history", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Incline Smith Press" });
   await sheet.waitFor();
@@ -1062,6 +1062,33 @@ test("workout: the history sheet says where the lift came each time", async ({ p
   check("today's place so far", await sheet.getByRole("rowheader", { name: /^Today.*2nd$/ }).count() === 1, await sheet.locator("tbody").innerText());
   check("past places", await sheet.getByRole("rowheader", { name: /3rd of 3$/ }).count() === 1 && await sheet.getByRole("rowheader", { name: /1st of 3$/ }).count() === 1);
 }, mixedOrder);
+
+test("workout: the set shows the PR, gold when the numbers entered would beat it", async ({ page }) => {
+  await page.goto(new URL("#/session/push", page.url()).href);
+  const weight = page.getByRole("spinbutton", { name: /^Weight/ }), reps = page.getByRole("spinbutton", { name: /^Reps/ });
+  const pr = page.locator(".active-set .set-pr");
+  await weight.fill("30");
+  await reps.fill("11");
+  check("the best set of every workout", (await pr.innerText()) === "PR 30 × 11", await pr.innerText());
+  check("matching it isn't beating it", await page.locator(".set-pr.beats").count() === 0);
+  await reps.fill("12");
+  check("one more rep turns it gold", await page.locator(".set-pr.beats").count() === 1);
+  check("and says so", await page.getByRole("button", { name: /PR 30 by 11, this set would beat it/ }).count() === 1);
+  await weight.fill("35");
+  await reps.fill("5");
+  check("heavier but a lower est. max doesn't", await page.locator(".set-pr.beats").count() === 0);
+  await weight.fill("30");
+  await reps.fill("12");
+  await page.getByRole("button", { name: "Log set" }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
+  check("the next set has the new one to beat", await until(async () => (await pr.innerText()) === "PR 30 × 12"), await pr.innerText());
+}, inclineHistory);
+
+test("workout: a lift never logged shows no PR", async ({ page }) => {
+  await page.goto(new URL("#/session/push", page.url()).href);
+  await page.getByRole("button", { name: "Log set" }).waitFor();
+  check("no PR", await page.locator(".set-pr").count() === 0);
+});
 
 // An iPhone: no navigator.vibrate, so buzzes are flips of a hidden switch (counted here).
 const asIphone = `delete Navigator.prototype.vibrate; window.__ticks = 0;
