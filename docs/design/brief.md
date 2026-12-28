@@ -49,7 +49,7 @@ saturated plate colours and a dark-first gym palette from the second.
 | Day colours | IWF plates: Push `#FF5E57`, Pull `#4C8DFF`, Legs `#FFC53D`, Shoulders `#2EC27E` | identify the day only; never good/bad |
 | Performance signals | ▲/▼, "PR" stamp, PR gold `#FFB23E` | shape + text, not colour alone |
 | Neutrals | Chalk (light) `#F5F2ED` warm; Iron (dark) `#121117` violet-tinted | dark is the default theme |
-| Display + text font | Lexend 400–800, tabular figures everywhere | one family; weight does the hierarchy |
+| Display + text font | Lexend 400–800, tabular figures everywhere | one family; weight does the hierarchy, and bold is rare: 400 sentences, 600 names and buttons, 700 headlines, 800 hero numbers only |
 | Icons | lucide-react, 2px stroke | rounded caps match Lexend |
 | Mascots | six SVG coaches (Tank, Wings, Boulder, Piston, Brick, Dash), one per training area | each with own colour, body shape, idle and voice |
 | Voice | "tough, warm gym coach. Direct, a little funny, never preachy. Short sentences." | from `api/coach.js` |

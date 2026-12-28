@@ -68,7 +68,7 @@ export default function PhaseCard({ phase, sessions, weighins, program, onStart,
       {offer && (
         <div className="proposal" role="group" aria-label="Suggested change">
           <span className="proposal-head">Dash suggests</span>
-          <p style={{ margin: 0, fontWeight: 600 }}>Add a 10–15 min incline walk to the end of each day to get the cut moving?</p>
+          <p style={{ margin: 0, fontWeight: 500 }}>Add a 10–15 min incline walk to the end of each day to get the cut moving?</p>
           <div className="proposal-actions">
             <button type="button" className="btn btn-day" data-day="push" onClick={() => { onProgramChange(addFinisher(program).program); onUpdate({ finisherAsked: true }); }}>
               <Check size={17} strokeWidth={3} aria-hidden="true" /> Add it</button>

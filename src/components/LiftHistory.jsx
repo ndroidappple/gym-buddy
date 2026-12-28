@@ -167,7 +167,7 @@ function Chart({ series, today }) {
         {ticks.map((t) => (
           <g key={t}>
             <line x1={L} x2={W - 4} y1={y(t)} y2={y(t)} style={{ stroke: "var(--rule)", strokeWidth: 1 }} />
-            <text x={L - 6} y={y(t) + 3.5} textAnchor="end" style={{ fill: "var(--mute)", fontSize: 10, fontWeight: 600 }}>{num(t)}</text>
+            <text x={L - 6} y={y(t) + 3.5} textAnchor="end" style={{ fill: "var(--mute)", fontSize: 10, fontWeight: 500 }}>{num(t)}</text>
           </g>
         ))}
         {pts.length > 1 && <path d={`M${x(0)},${H - B} L${line.replace(/ /g, " L")} L${x(last)},${H - B} Z`} style={{ fill: "var(--day, var(--ink))", opacity: 0.12 }} />}
@@ -176,10 +176,10 @@ function Chart({ series, today }) {
         {pts.map((p, i) => <circle key={i} cx={x(i)} cy={y(p.v)} r={p.pr && i ? 4.5 : 3.5} style={{ fill: p.pr && i ? "var(--day, var(--ink))" : "var(--surface)", stroke: "var(--day, var(--ink))", strokeWidth: 2 }} />)}
         {today != null && <>
           <circle cx={x(n - 1)} cy={y(today)} r="5" style={{ fill: "var(--surface)", stroke: "var(--day, var(--ink))", strokeWidth: 2, strokeDasharray: "3 2.4" }} />
-          <text x={x(n - 1)} y={Math.min(H - 2, y(today) + 18)} textAnchor="middle" style={{ fill: "var(--day-ink, var(--ink))", fontSize: 10, fontWeight: 800 }}>today</text>
+          <text x={x(n - 1)} y={Math.min(H - 2, y(today) + 18)} textAnchor="middle" style={{ fill: "var(--day-ink, var(--ink))", fontSize: 10, fontWeight: 700 }}>today</text>
         </>}
-        {pts.length > 0 && <text x={x(0)} y={H - 4} style={{ fill: "var(--mute)", fontSize: 10, fontWeight: 600 }}>{pts[0].label}</text>}
-        {pts.length > 1 && <text x={x(last)} y={H - 4} textAnchor={today != null ? "middle" : "end"} style={{ fill: "var(--mute)", fontSize: 10, fontWeight: 600 }}>{pts[last].label}</text>}
+        {pts.length > 0 && <text x={x(0)} y={H - 4} style={{ fill: "var(--mute)", fontSize: 10, fontWeight: 500 }}>{pts[0].label}</text>}
+        {pts.length > 1 && <text x={x(last)} y={H - 4} textAnchor={today != null ? "middle" : "end"} style={{ fill: "var(--mute)", fontSize: 10, fontWeight: 500 }}>{pts[last].label}</text>}
       </svg>
     </div>
   );

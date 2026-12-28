@@ -43,7 +43,7 @@ export default function Coaches({ program, sessions, weighins, prefs, name, go, 
         <div className="body" style={{ gap: 16 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <h1 className="page-title" data-large-title>Meet your coaches</h1>
-            <p className="muted" style={{ fontWeight: 500, fontSize: 15 }}>
+            <p className="muted" style={{ fontWeight: 400, fontSize: 15 }}>
               {COACHES[head].name} is your head coach. Say hi to each of the crew to shape your plan. The gold ring shows who's next.
             </p>
           </div>
