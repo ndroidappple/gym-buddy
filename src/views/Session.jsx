@@ -852,8 +852,8 @@ function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, on
     : bump && !started ? `You hit ${bump.sets} × ${bump.reps} at ${fmtW(bump.from)} lb. Go up to ${fmtW(bump.to)} today.`
     : calm && ex.cue ? ex.cue : MOODS[mood].line;
   const cardio = isCardio(ex.n);
-  // Before the first set only: after that it's a tap away, whole, on the rest screen.
-  const showCue = ex.cue && line !== ex.cue && (preview || !started);
+  // Whole, on every set: it's a line or two, and one cut short is no use mid-lift.
+  const showCue = ex.cue && line !== ex.cue;
   // Mid-workout the sets are listed below, the rep range is under the reps and the rest timer runs itself,
   // so the plan's own line is for looking through a workout (and cardio, whose range shows nowhere else).
   const plan = preview || cardio ? specLine(ex) : null;

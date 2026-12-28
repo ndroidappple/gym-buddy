@@ -1099,12 +1099,11 @@ test("workout: the open lift says each thing once, and the preview keeps the pla
   check("and read out with them", await page.locator("#r-0").getAttribute("aria-describedby") === "r-0-range");
   check("last time only on the set being entered", await card.getByText(/last time/).count() === 1);
   const cue = card.locator(".ex-cue");
-  check("the cue shows before the first set", await cue.count() === 1);
+  const whole = "Cue Feel your upper chest lift the bar, not your front delts.";
+  check("the cue shows before the first set", await cue.innerText() === whole, await cue.innerText());
   await page.getByRole("button", { name: "Log set" }).click();
   await page.getByRole("button", { name: "Not now" }).click();
-  check("and not after it", await until(async () => await cue.count() === 0));
-  await page.getByRole("button", { name: /Open full screen/ }).click();
-  check("the rest screen has it", await until(async () => await page.locator(".rest-cue").count() === 1));
+  check("and after it, never cut short", await until(async () => await cue.count() === 1) && await cue.innerText() === whole && await cue.evaluate((e) => e.scrollWidth <= e.clientWidth && getComputedStyle(e).textOverflow !== "ellipsis"));
 }, inclineHistory);
 
 test("workout: a lift never logged shows no PR", async ({ page }) => {
