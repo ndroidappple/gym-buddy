@@ -5,6 +5,7 @@ import Coach from "./Coach.jsx";
 import { COACHES, coachFor } from "../data/coaches.js";
 import { capRest } from "../data/program.js";
 import { liftSeries, bestSet, e1rm, fmtW, num, fmtMax, shortDate, trend, lifting, setChange, weightStep } from "../lib/util.js";
+import { placeIn, placeText } from "../lib/liftOrder.js";
 
 const SHOWN = 6; // sessions in the set grid
 const MAX_COLS = 5;
@@ -17,8 +18,9 @@ const fmt = (s) => `${fmtW(s.w)}×${s.r}`;
  * today's; the est. max chart with today's so far; and what keeps happening, from the coach.
  * A lift with variants (Barbell | Smith) shows one at a time, today's first.
  * `sessions`: the ones before this workout, newest first. `today`: this workout's rows for the lift.
+ * `place`: where the lift comes in this workout ("3rd"), shown under each date for a fair comparison.
  */
-export default function LiftHistory({ day, ex, sessions, today, docked, onAsk, onFull, onClose }) {
+export default function LiftHistory({ day, ex, sessions, today, place, docked, onAsk, onFull, onClose }) {
   const [shown, setShown] = useState(ex.n);
   const group = ex.variants || null;
   const isToday = shown === ex.n;
@@ -55,7 +57,7 @@ export default function LiftHistory({ day, ex, sessions, today, docked, onAsk, o
         {!past.length && <p className="lh-empty">{label ? `No ${label.toLowerCase()} sessions yet.` : "No sessions yet."} {isToday ? "Today's sets will be the first." : `Pick ${label} on the card to log one.`}</p>}
 
         {/* Every set, side by side, first: it's what "what did I do last time?" is asking. */}
-        {(past.length > 0 || todayDone.length > 0) && <SetGrid past={past} name={shown} series={series} today={isToday ? today : null} />}
+        {(past.length > 0 || todayDone.length > 0) && <SetGrid past={past} name={shown} series={series} today={isToday ? today : null} place={place} />}
         {past.length > 0 && (
           <p className="lh-legend" aria-hidden="true"><span><span className="up">▲</span> more than the session before</span><span><span className="down">▼</span> less</span><span className="pr">Gold: a PR</span></p>
         )}
@@ -98,19 +100,19 @@ export default function LiftHistory({ day, ex, sessions, today, docked, onAsk, o
 
 /* Sessions as rows, sets as columns, today on top. Each set is marked up or down against the same
    set the session before (today against last time), the way the card marks a logged set. */
-function SetGrid({ past, name, series, today }) {
+function SetGrid({ past, name, series, today, place }) {
   const rows = past.slice(0, SHOWN).map((s, i) => {
     const sets = lifting(s.sets[name]);
     const prev = lifting(past[i + 1]?.sets[name]);
     const sx = series.find((x) => x.id === s.id);
     // The session's best set, when it set a record (the first session ever doesn't count as one).
     const prSet = sx?.pr && series[0] !== sx ? bestSet(sets) : null;
-    return { key: s.id, label: shortDate(s.date), cells: sets.map((x, k) => ({ text: fmt(x), dir: setChange(x, prev[k])?.dir, pr: x === prSet })) };
+    return { key: s.id, label: shortDate(s.date), place: placeText(placeIn(s, name)), cells: sets.map((x, k) => ({ text: fmt(x), dir: setChange(x, prev[k])?.dir, pr: x === prSet })) };
   });
   if (today) {
     const last = lifting(past[0]?.sets[name]);
     const nowIdx = today.findIndex((r) => !r.done);
-    rows.unshift({ key: "today", label: "Today", today: true, cells: today.map((r, k) => {
+    rows.unshift({ key: "today", label: "Today", place, today: true, cells: today.map((r, k) => {
       if (r.done && hasVal(r.w) && hasVal(r.r)) { const x = { w: +r.w, r: +r.r }; return { text: fmt(x), dir: setChange(x, last[k])?.dir }; }
       if (k === nowIdx) return { text: hasVal(r.w) && hasVal(r.r) ? `${fmtW(+r.w)}×${r.r}` : "—", now: true };
       return { text: "—", pend: true };
@@ -125,7 +127,7 @@ function SetGrid({ past, name, series, today }) {
         <tbody>
           {rows.map((r) => (
             <tr key={r.key} className={r.today ? "today" : undefined}>
-              <th scope="row">{r.label}</th>
+              <th scope="row">{r.label}{r.place && <span className="place"><span className="sr-only">, done </span>{r.place}</span>}</th>
               {Array.from({ length: cols }, (_, k) => {
                 const c = r.cells[k];
                 if (!c) return <td key={k} />;

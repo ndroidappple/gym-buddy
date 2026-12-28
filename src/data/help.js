@@ -70,6 +70,7 @@ export const HELP = {
     title: "Lift detail",
     steps: [
       { name: "Pin", Icon: Pin, spot: "pin", text: "Give this lift a page in the chart at the top of Progress. Up to 8." },
+      { name: "Early or late", Icon: List, spot: "place", text: "Compare workouts where you did this lift [Early] with ones where it came [Late]." },
       { name: "Chart", Icon: LineChart, spot: "metric", text: "Switch between [Est. max], [Top set] and [Volume] over time." },
       { name: "Best by reps", Icon: Hash, spot: "rep-records", text: "Your heaviest weight for each number of reps." },
       { name: "Recent sessions", Icon: History, spot: "sessions", text: "Tap one to open that workout." },

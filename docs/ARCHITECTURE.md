@@ -91,6 +91,10 @@ the same lift fresh. Each result gets the load done before it (1 per set for the
 helper muscle) and a fresh-equivalent max, e1RM / (1 − k × load), where k is learned from the lifter's
 own history once there's enough spread (about 1.2% a set until then, capped at 20%).
 
+**Lift order** (`src/lib/liftOrder.js`): where a lift came in its workout ("2nd of 6"), and whether that was
+early (under half the lifts before it) or late. Unlike the fatigue estimate, it only uses the order saved
+with the session: without one the place is unknown, never guessed. Cardio isn't counted.
+
 **Machine busy** (`src/lib/busy.js`, `components/BusySheet.jsx`): the day's first heavy compound is the
 anchor, worth a short wait; other compounds are best kept in order; isolations go wherever a machine is
 free. The suggestions, best first: a lift for a different muscle, then one that only shares helpers,

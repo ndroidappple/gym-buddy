@@ -117,6 +117,9 @@ Items marked *(Liftoff)* came from a hands-on look at Liftoff 2.19.1 on 2026-12-
 - [x] **Starting weight for a new lift** *(Liftoff)*
   - A lift never logged opens on a marked guess from lifts like it, or a light one from bodyweight, with Clear. After set 1 the set coach goes by what was lifted.
   - No guess for Smith and plate-loaded machines, bodyweight lifts or the lifter's own lifts (`src/lib/startWeight.js`).
+- [x] **Early or late: a lift's place in the workout**
+  - Machines are busy, so the order changes. Each past session says where the lift came ("2nd of 6"), on its page and in the workout's history sheet.
+  - The lift's page can show only the workouts where it came early or late, and compares the two bests. Cardio isn't counted, and workouts from before order was saved (Sept 30, 2026) say nothing rather than guess (`src/lib/liftOrder.js`).
 - [x] **Fix Week in Review Sleep card**
   - The review gets the saved sleep while Google Health is connected, and a review written without it can be updated.
   - Disconnecting also takes sleep out of the reviews already saved.

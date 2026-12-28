@@ -20,6 +20,7 @@ import { startingGuess, guessLine } from "../lib/startWeight.js";
 import { checkRange } from "../lib/repRange.js";
 import { anchorOf, doInstead, swapsFor } from "../lib/busy.js";
 import { loadParts, partsIn, learnK, adjustedSeries } from "../lib/fatigue.js";
+import { placeIn, placeToday, placeText, ordinal } from "../lib/liftOrder.js";
 import BusySheet from "../components/BusySheet.jsx";
 import { COACHES, coachFor } from "../data/coaches.js";
 import { isCardio, specLine, allDays, capRest, variantsOf, dayName } from "../data/program.js";
@@ -745,7 +746,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
       {history && (() => {
         const ex = exercises.find((e) => e.n === history);
         if (!ex) return null;
-        return <LiftHistory day={day} ex={ex} sessions={before} today={grid[ex.n] || []} docked={!!restShown && !allDone}
+        return <LiftHistory day={day} ex={ex} sessions={before} place={existing ? placeText(placeIn(existing, ex.n)) : ordinal(placeToday(order, ex.n))} today={grid[ex.n] || []} docked={!!restShown && !allDone}
           onAsk={() => { setHistory(null); setChat({ coach: coachFor(ex.n), exercise: ex.n }); }}
           onFull={(n) => { setHistory(null); go(href("lift", n)); }} onClose={() => setHistory(null)} />;
       })()}
