@@ -1318,6 +1318,21 @@ async function openCoachChat(page) {
 }
 const starter = (chat, q) => chat.getByRole("group", { name: "Suggested questions" }).getByRole("button", { name: q });
 
+coachTest("coach chat: Try again asks the same question, not a second copy of it", async ({ page, backend, answers, asked }) => {
+  const nothing = () => text(said("", { status: "empty" }));
+  answers.push(nothing(), nothing(), text(said("Use the rope."))); // an empty reply is asked for again once, on its own
+  const chat = await openCoachChat(page);
+  const box = chat.getByRole("textbox", { name: "Your message for Tank" });
+  await box.fill("Rope or bar?");
+  await chat.getByRole("button", { name: "Send" }).click();
+  await chat.getByText("Lost my train of thought there.").waitFor();
+  await chat.getByRole("button", { name: "Try again" }).click();
+  await chat.locator(".bubble.them", { hasText: "Use the rope." }).waitFor();
+  check("the question is there once", await chat.locator(".bubble.me", { hasText: "Rope or bar?" }).count() === 1);
+  check("and was sent once", asked.length === 3 && asked[2].messages.filter((m) => m.content === "Rope or bar?").length === 1, JSON.stringify(asked.map((x) => x.messages)));
+  check("and saved once", await until(async () => savedChat(backend).some((m) => m.content === "Use the rope.")) && savedChat(backend).filter((m) => m.content === "Rope or bar?").length === 1, JSON.stringify(savedChat(backend)));
+});
+
 coachTest("coach chat: a starter sends, Tank types, and the answer lands in bold with replies that send", async ({ page, answers, asked }) => {
   let release;
   answers.push(text(said("Strong month. **Bench is up 10 lb** since October.", { replies: ["What about squats?", "Plan my next week"] }), { wait: new Promise((ok) => (release = ok)) }));

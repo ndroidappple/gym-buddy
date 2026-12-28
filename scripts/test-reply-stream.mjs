@@ -7,7 +7,7 @@
         was held back before the lifter saw any of it) */
 import { streamText, stepCountIs, tool, jsonSchema } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { toReplyStream, eventRow, PROPOSAL_MARK, COACH_TOOLS, FOOD_LOG_TOOLS, MEMORY_TOOL, noLookup, laterSteps, NO_REPEAT, restates } from "../api/coach.js";
+import { toReplyStream, eventRow, PROPOSAL_MARK, COACH_TOOLS, FOOD_LOG_TOOLS, MEMORY_TOOL, replyDone, laterSteps, NO_REPEAT, ANSWER_NOW, restates } from "../api/coach.js";
 
 let failed = 0;
 const ok = (name, cond, detail = "") => { if (!cond) { failed++; console.error(`✗ ${name}${detail ? `\n    ${String(detail).slice(0, 1500)}` : ""}`); } };
@@ -60,7 +60,7 @@ async function run(steps, { prepareStep, keep } = {}) {
     model,
     messages: [{ role: "user", content: "Can you list my workouts?" }],
     tools: { ...COACH_TOOLS, ...FOOD_LOG_TOOLS, ...MEMORY_TOOL, look_up_food: stub("look_up_food"), search_web: stub("search_web") },
-    stopWhen: [stepCountIs(5), noLookup],
+    stopWhen: [stepCountIs(5), replyDone],
     ...(prepareStep ? { instructions: "BASE", prepareStep } : {}),
   });
   logs.length = 0;
@@ -91,7 +91,9 @@ async function run(steps, { prepareStep, keep } = {}) {
     const at = firstOut[k] === undefined ? null : firstOut[k] === "end" ? all.length : firstOut[k];
     return { step: k, chars: at, words: at === null ? null : wordCount(all.slice(0, at)), total: all.length, totalWords: wordCount(all), whole: firstOut[k] === "end" };
   }).filter(Boolean);
-  return { text, shown, records, modelCalls: n, lookups, told, held, logs: logs.slice() };
+  // The tools each model call could use.
+  const could = model.doStreamCalls.map((c) => (c.tools || []).map((t) => t.name));
+  return { text, shown, records, modelCalls: n, lookups, told, could, held, logs: logs.slice() };
 }
 
 const ANSWER = "You've got two workouts in your program: Workout A (push) and Workout B (pull).";
@@ -107,11 +109,38 @@ const REPLIES = ["offer_replies", { replies: ["Swap a lift", "Add a leg day"] }]
 }
 
 // Why the repeat came with no chips the first time: a step that also calls a tool with no execute
-// (offer_replies, remember, a proposal) ends the reply, so only a lookup-only step gets a second step.
+// (remember, a proposal), or that offers buttons with its answer, ends the reply, so only a lookup-only step gets a second step.
 {
   const r = await run([step(ANSWER, [["look_up_food", { query: "workouts" }], REPLIES]), step(ANSWER, [REPLIES])]);
   eq("lookup plus chips in one step: no second step", r.modelCalls, 1);
   eq("lookup plus chips in one step: the answer once", r.text, ANSWER);
+}
+
+// Buttons and no answer (GPT-5.2, Dec 28 2026: "Lost my train of thought", every time it was asked): it goes on to answer.
+{
+  const all = Object.keys({ ...COACH_TOOLS, ...FOOD_LOG_TOOLS, ...MEMORY_TOOL, look_up_food: 1, search_web: 1 });
+  const r = await run([step("", [REPLIES]), step(ANSWER)], { prepareStep: laterSteps("BASE", ["offer_replies"], all) });
+  eq("buttons only: a second step runs", r.modelCalls, 2);
+  eq("buttons only: the answer comes through", r.text, ANSWER);
+  ok("buttons only: the buttons still arrive, once", r.records.filter((x) => x.replies).length === 1, JSON.stringify(r.records));
+  ok("buttons only: not flagged empty", !r.records.some((x) => x.status), JSON.stringify(r.records));
+  eq("buttons only: the second step is told to answer", r.told[1], `BASE\n\n${ANSWER_NOW}`);
+  eq("buttons only: with every tool but the buttons", r.could[1].slice().sort(), all.filter((n) => n !== "offer_replies").sort());
+
+  const p = await run([step("", [REPLIES]), step("Swapped.", [["propose_program_change", { changes: [{ action: "remove", day: "push", lift: "x" }] }]])], { prepareStep: laterSteps("BASE", ["offer_replies"], all) });
+  ok("buttons only: the second step can still propose a change", p.text === "Swapped." && p.records.some((x) => x.changes?.length === 1), JSON.stringify(p.records));
+
+  const e = await run([step("", [REPLIES]), step("")], { prepareStep: laterSteps("BASE", ["offer_replies"], all) });
+  ok("buttons, then still nothing: stops, and says it's empty", e.modelCalls === 2 && e.records.some((x) => x.status === "empty"), JSON.stringify([e.modelCalls, e.records]));
+
+  const f = await run([step(ANSWER, [REPLIES]), step(ANSWER)]);
+  eq("an answer with its buttons: one step, as before", f.modelCalls, 1);
+}
+
+// A lookup and the buttons in one step, with no answer yet: it goes on to answer from the lookup.
+{
+  const r = await run([step("", [["look_up_food", { query: "x" }], REPLIES]), step(ANSWER)]);
+  ok("lookup plus buttons, no answer: a second step answers", r.modelCalls === 2 && r.text === ANSWER, JSON.stringify([r.modelCalls, r.text]));
 }
 
 // The same repeat with different spacing (a line break where there was a space) still counts.

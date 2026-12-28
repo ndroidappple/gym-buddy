@@ -54,7 +54,7 @@ export const COACH_TOOLS = {
   }),
   /* The lifter answers by tapping, not typing: the app shows these as buttons under the reply. */
   offer_replies: tool({
-    description: "Give the lifter 2 or 3 short replies they can tap instead of typing: the most likely next things they'd say or ask. Call it with every answer.",
+    description: "Give the lifter 2 or 3 short replies they can tap instead of typing: the most likely next things they'd say or ask. Write your answer to them first, then call this. It's an extra on every answer, never the answer.",
     inputSchema: jsonSchema({
       type: "object",
       properties: {
@@ -62,6 +62,8 @@ export const COACH_TOOLS = {
       },
       required: ["replies"],
     }),
+    // Only so a reply that's nothing but buttons can go on to a step that answers (see replyDone).
+    execute: async () => "Shown under your answer.",
   }),
 };
 
@@ -502,21 +504,38 @@ export function coachInstructions(coach, context = "", head = "tank") {
   ].filter(Boolean).join("\n");
 }
 
-/* Another step only after a lookup ran on the server. Any other tool call (or a malformed one,
-   which the SDK would otherwise answer with an error and loop on) ends the reply. A lookup step can
-   still carry the whole answer, which the next step may write again: toReplyStream drops that. */
-export const noLookup = ({ steps }) => !steps.at(-1)?.toolCalls?.some((c) => c.toolName === "look_up_food" || c.toolName === "search_web");
+const hasSaid = (steps) => steps.some((x) => x.text?.trim());
+const hasChips = (step) => !!step?.toolCalls?.some((c) => c.toolName === "offer_replies");
+
+/* Another step only after a lookup ran on the server, or when the model offered reply buttons and
+   wrote no answer to go with them (GPT-5.2 does, and asking again gets the same: the lifter only ever
+   saw "Lost my train of thought"). Any other tool call (or a malformed one, which the SDK would
+   otherwise answer with an error and loop on) ends the reply. A lookup step can still carry the whole
+   answer, which the next step may write again: toReplyStream drops that. */
+export const replyDone = ({ steps }) => {
+  const last = steps.at(-1);
+  if (hasChips(last)) return hasSaid(steps);
+  return !last?.toolCalls?.some((c) => c.toolName === "look_up_food" || c.toolName === "search_web");
+};
+
+/* Told to the model on the step after it offered buttons and nothing else. */
+export const ANSWER_NOW = "You offered the lifter reply buttons but haven't written anything to them yet, so they see no answer. Write your answer to their last message now.";
 
 /* Told to the model on a step after a lookup when it has already written to the lifter this turn:
    the lifter has read it, so the next step adds to it instead of saying it again in other words. */
 export const NO_REPEAT = "You already wrote a reply this turn, and the lifter has read it. Don't write it again, in the same words or in others. If what you just looked up changes it, write only the correction or the new detail, in a sentence or two. If it changes nothing, write nothing more: just make any tool calls you still need.";
 
 /** prepareStep for a reply that may take several steps: from step 5 only `lastTools`, and once the
-    model has written something, NO_REPEAT on top of its instructions. */
-export const laterSteps = (instructions, lastTools) => ({ stepNumber, steps }) => {
-  const said = steps.some((x) => x.text?.trim());
-  if (stepNumber < 4 && !said) return undefined;
-  return { ...(stepNumber >= 4 ? { activeTools: lastTools } : {}), ...(said ? { instructions: `${instructions}\n\n${NO_REPEAT}` } : {}) };
+    model has written something, NO_REPEAT on top of its instructions. Buttons with no answer: the next
+    step is told to write it (ANSWER_NOW), and has every tool in `tools` but the buttons. */
+export const laterSteps = (instructions, lastTools, tools = lastTools) => ({ stepNumber, steps }) => {
+  const said = hasSaid(steps), unanswered = !said && steps.some(hasChips);
+  if (stepNumber < 4 && !said && !unanswered) return undefined;
+  const active = stepNumber >= 4 ? lastTools : tools;
+  return {
+    ...(unanswered ? { activeTools: active.filter((n) => n !== "offer_replies") } : stepNumber >= 4 ? { activeTools: lastTools } : {}),
+    instructions: `${instructions}${said ? `\n\n${NO_REPEAT}` : unanswered ? `\n\n${ANSWER_NOW}` : ""}`,
+  };
 };
 
 /* Data URLs only (no http/https URLs: zero SSRF risk). Cap at ~950k base64 chars (~700 KB binary),
@@ -603,11 +622,12 @@ export async function POST(request) {
   const model = modelFor(body.mode, { hasImages });
   const instructions = head ? headInstructions(body.coach, context) : lift ? liftInstructions(context, body.coach) : walk ? walkInstructions(body.coach, context) : review ? reviewInstructions(context, body.coach) : food ? foodInstructions(context, body.coach, { hasImages })
     : eat ? nutritionInstructions(context, body.coach) : coachInstructions(body.coach, context, headCoach);
+  const tools = head ? { ...COACH_TOOLS, ...FOOD_LOG_TOOLS, ...MEMORY_TOOL, look_up_food: FOOD_TOOLS.look_up_food, search_web: FOOD_TOOLS.search_web } : lift ? LIFT_TOOL : walk ? WALK_TOOL : review ? REVIEW_TOOLS : food ? FOOD_TOOLS : eat ? { ...FOOD_LOG_TOOLS, offer_replies: COACH_TOOLS.offer_replies } : COACH_TOOLS;
   const result = streamText({
     model,
     instructions,
     messages,
-    tools: head ? { ...COACH_TOOLS, ...FOOD_LOG_TOOLS, ...MEMORY_TOOL, look_up_food: FOOD_TOOLS.look_up_food, search_web: FOOD_TOOLS.search_web } : lift ? LIFT_TOOL : walk ? WALK_TOOL : review ? REVIEW_TOOLS : food ? FOOD_TOOLS : eat ? { ...FOOD_LOG_TOOLS, offer_replies: COACH_TOOLS.offer_replies } : COACH_TOOLS,
+    tools,
     // Brevity comes from the prompt, not this cap. The model thinks before it answers and that counts
     // against the cap (up to ~580 tokens measured with the full context), so a tight cap returns an
     // empty reply, which used to look like a rate limit. Only tokens actually written are billed.
@@ -628,9 +648,11 @@ export async function POST(request) {
     reasoning: review || (food && hasImages) ? "medium" : "low",
     // A meal may look products up first (the databases, then the web for what they don't have):
     // each round of lookups is a step, then log_meal. After 4 steps it has to log with what it has.
-    ...(food ? { stopWhen: [stepCountIs(5), noLookup], prepareStep: laterSteps(instructions, ["log_meal", "offer_replies"]) } : {}),
+    ...(food ? { stopWhen: [stepCountIs(5), replyDone], prepareStep: laterSteps(instructions, ["log_meal", "offer_replies"], Object.keys(tools)) } : {}),
     // The head coach may look a product up before changing a meal: same limit, then it answers with what it has.
-    ...(head ? { stopWhen: [stepCountIs(5), noLookup], prepareStep: laterSteps(instructions, ["edit_food_log", "propose_program_change", "remember", "offer_replies"]) } : {}),
+    ...(head ? { stopWhen: [stepCountIs(5), replyDone], prepareStep: laterSteps(instructions, ["edit_food_log", "propose_program_change", "remember", "offer_replies"], Object.keys(tools)) } : {}),
+    // The others have nothing to look up: a second step only to answer, when the first was all buttons.
+    ...(!food && !head && tools.offer_replies ? { stopWhen: [stepCountIs(3), replyDone], prepareStep: laterSteps(instructions, Object.keys(tools)) } : {}),
     // caching "auto": the gateway marks the instructions (with the lifter's context) for Anthropic's
     // prompt cache, so a follow-up in the same chat reads them at a tenth of the price.
     providerOptions: { gateway: { models: fallbacksFor(model, { hasImages }), caching: "auto" } },
