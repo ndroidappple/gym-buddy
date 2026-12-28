@@ -20,6 +20,7 @@ import { startingGuess, guessLine } from "../lib/startWeight.js";
 import { checkRange } from "../lib/repRange.js";
 import { anchorOf, doInstead, swapsFor } from "../lib/busy.js";
 import { loadParts, partsIn, learnK, adjustedSeries } from "../lib/fatigue.js";
+import { placeIn, placeToday, placeText, ordinal } from "../lib/liftOrder.js";
 import BusySheet from "../components/BusySheet.jsx";
 import { COACHES, coachFor } from "../data/coaches.js";
 import { isCardio, specLine, allDays, capRest, variantsOf, dayName } from "../data/program.js";
@@ -423,10 +424,14 @@ export default function Session({ day, existing, draft, preview, sessions, progr
     return { ...g, [n]: rows };
   });
 
+  /** The set to beat for a PR: the best est. max from earlier workouts and today's other sets, or null. */
+  const prSoFar = (n, exceptIdx) => {
+    const todays = (grid[n] || []).filter((r, j) => j !== exceptIdx && r.done && hasVal(r.w) && hasVal(r.r)).map((r) => ({ w: +r.w, r: +r.r }));
+    return bestSet([...before.flatMap((s) => s.sets[n] || []), ...todays]);
+  };
   const bestSoFar = (n, exceptIdx) => {
-    let b = allTimeBest(before, n);
-    (grid[n] || []).forEach((r, j) => { if (j !== exceptIdx && r.done && hasVal(r.w) && hasVal(r.r)) b = Math.max(b, e1rm(+r.w, +r.r)); });
-    return b;
+    const b = prSoFar(n, exceptIdx);
+    return b ? e1rm(b.w, b.r) : 0;
   };
 
   /* Cardio: no rest timer and no PRs; the coach cheers if you went longer or further than last time. */
@@ -651,7 +656,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
             const pendingIdx = activeIdx != null && rows[activeIdx] && !rows[activeIdx].done ? activeIdx : rows.findIndex((r) => !r.done);
             return (
               <ExerciseCard key={ex.n} preview={preview} ex={ex} rows={rows} target={target} goal={goal} targetDate={last?.date} bump={bump} call={call} opening={opening}
-                refSets={last?.sets[ex.n] || []} activeIdx={preview ? -1 : pendingIdx} flash={flash?.ex === ex.n ? flash.i : null}
+                refSets={last?.sets[ex.n] || []} activeIdx={preview ? -1 : pendingIdx} pr={last && !isCardio(ex.n) ? prSoFar(ex.n, pendingIdx) : null} flash={flash?.ex === ex.n ? flash.i : null}
                 mood={reaction?.ex === ex.n ? reaction.mood : resting ? "resting" : editing ? "focused" : "idle"}
                 onEdit={(i, patch) => { setRow(ex.n, i, { ...patch, touched: true }); setEditing(true); }} onLog={(i) => logSet(ex, i)}
                 onPick={(i) => { setActiveIdx(i); setEditing(false); }} onReopen={(i) => reopen(ex.n, i)}
@@ -745,7 +750,7 @@ export default function Session({ day, existing, draft, preview, sessions, progr
       {history && (() => {
         const ex = exercises.find((e) => e.n === history);
         if (!ex) return null;
-        return <LiftHistory day={day} ex={ex} sessions={before} today={grid[ex.n] || []} docked={!!restShown && !allDone}
+        return <LiftHistory day={day} ex={ex} sessions={before} place={existing ? placeText(placeIn(existing, ex.n)) : ordinal(placeToday(order, ex.n))} today={grid[ex.n] || []} docked={!!restShown && !allDone}
           onAsk={() => { setHistory(null); setChat({ coach: coachFor(ex.n), exercise: ex.n }); }}
           onFull={(n) => { setHistory(null); go(href("lift", n)); }} onClose={() => setHistory(null)} />;
       })()}
@@ -830,7 +835,7 @@ function SetRing({ done, total, skipped }) {
   );
 }
 
-function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, onHint, bump, call, opening, refSets, activeIdx, flash, mood, onAsk, onEdit, onLog, onPick, onReopen, onAddSet, onRemoveSet, onSkip, skipLabel, onBusy, onCollapse, offer, lighter, onLighter, onUndoLighter, onClearGuess, onVariant, onHistory }) {
+function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, onHint, bump, call, opening, refSets, pr, activeIdx, flash, mood, onAsk, onEdit, onLog, onPick, onReopen, onAddSet, onRemoveSet, onSkip, skipLabel, onBusy, onCollapse, offer, lighter, onLighter, onUndoLighter, onClearGuess, onVariant, onHistory }) {
   const guess = openGuess(rows);
   const id = coachFor(ex.n);
   const coach = COACHES[id];
@@ -939,7 +944,7 @@ function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, on
               onEdit={(patch) => onEdit(i, patch)} onLog={() => onLog(i)} onRemove={() => onRemoveSet(i)} />;
           }
           if (i === activeIdx) {
-            return <ActiveSet key={i} i={i} ex={ex} showRir={showRir} row={r} last={refSets[i]} canRemove={rows.length > 1}
+            return <ActiveSet key={i} i={i} ex={ex} showRir={showRir} row={r} last={refSets[i]} pr={pr} canRemove={rows.length > 1}
               onEdit={(patch) => onEdit(i, patch)} onLog={() => onLog(i)} onRemove={() => onRemoveSet(i)} onHistory={onHistory} />;
           }
           return (
@@ -997,7 +1002,7 @@ function CardioSet({ i, ex, row, last, canRemove, onEdit, onLog, onRemove }) {
    leaves focus alone, so touch users get no ring and no scroll jump. */
 let refocusLog = false;
 
-function ActiveSet({ i, ex, showRir, row, last, canRemove, onEdit, onLog, onRemove, onHistory }) {
+function ActiveSet({ i, ex, showRir, row, last, pr, canRemove, onEdit, onLog, onRemove, onHistory }) {
   const step = weightStep(ex.n);
   const logBtn = useRef(null);
   useEffect(() => { if (refocusLog) { refocusLog = false; logBtn.current?.focus(); } }, []);
@@ -1009,6 +1014,11 @@ function ActiveSet({ i, ex, showRir, row, last, canRemove, onEdit, onLog, onRemo
     onEdit({ [field]: String(next) });
   };
   const ready = hasVal(row.w) && hasVal(row.r);
+  // The PR turns gold while the numbers entered would beat it: the same test logSet marks a PR by.
+  const best = pr && e1rm(pr.w, pr.r) > 0 ? pr : null;
+  const beats = best && ready && e1rm(parseFloat(row.w) || 0, parseInt(row.r) || 0) > e1rm(best.w, best.r) + 0.05;
+  const said = [last && `Last time ${fmtW(last.w)} by ${last.r}`, best && `PR ${fmtW(best.w)} by ${best.r}${beats ? ", this set would beat it" : ""}`].filter(Boolean);
+  const marks = <>{last && <span>last time {fmtW(last.w)} × {last.r}</span>}{best && <span className={"set-pr" + (beats ? " beats" : "")}>PR {fmtW(best.w)} × {best.r}</span>}</>;
   // The button always says what it does. With a number missing (a lift with no history), a tap goes to it.
   const log = (e) => {
     if (!ready) { document.getElementById(hasVal(row.w) ? `r-${i}` : `w-${i}`)?.focus(); return; }
@@ -1018,10 +1028,10 @@ function ActiveSet({ i, ex, showRir, row, last, canRemove, onEdit, onLog, onRemo
     <div className="active-set">
       <div className="set-head">
         <span>Set {i + 1}</span><span className="spacer" />
-        {/* "What did I do last time?" leads straight into the rest of the history. */}
-        {last && (onHistory
-          ? <button type="button" className="lbl last-link" onClick={onHistory} aria-label={`Last time ${fmtW(last.w)} by ${last.r}. Open ${ex.n} history`}>last time {fmtW(last.w)} × {last.r}</button>
-          : <span className="lbl">last time {fmtW(last.w)} × {last.r}</span>)}
+        {/* "What did I do last time?" and "what's my best?", leading straight into the rest of the history. */}
+        {(last || best) && (onHistory
+          ? <button type="button" className="lbl last-link" onClick={onHistory} aria-label={`${said.join(". ")}. Open ${ex.n} history`}>{marks}</button>
+          : <span className="lbl last-link">{marks}</span>)}
         {canRemove && <button className="set-remove" onClick={onRemove} aria-label="Remove this set"><Trash2 size={16} strokeWidth={2.4} /></button>}
       </div>
       <div className="steppers">
