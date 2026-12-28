@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from "react";
 import { ChevronLeft, Check, Plus, Minus, Trash2, Bell, BellOff, Play, History } from "lucide-react";
 import { BorderBeam } from "border-beam";
-import { fmtSet, uid, e1rm, fmtW, today, shortDate, mmss, byDateDesc, priorSessions, allTimeBest, bestSet, vibrate, readyToIncrease, nextGoal, workingSet, fmtGoal, weightStep, bodyweightSeries, daysBetween, setChange, lifting, num } from "../lib/util.js";
+import { fmtSet, plural, uid, e1rm, fmtW, today, shortDate, mmss, byDateDesc, priorSessions, allTimeBest, bestSet, vibrate, readyToIncrease, nextGoal, workingSet, fmtGoal, weightStep, bodyweightSeries, daysBetween, setChange, lifting, num } from "../lib/util.js";
 import { readiness, lowLine } from "../lib/recovery.js";
 import { primeAudio, chime } from "../lib/sound.js";
 import { celebrate } from "../lib/confetti.js";
@@ -634,9 +634,6 @@ export default function Session({ day, existing, draft, preview, sessions, progr
             : <span className="pill sets-pill" aria-live="polite"><Roll value={doneSlots} /> of {totalSlots} sets</span>}
           {existing && <button className="icon-btn" onClick={() => setSheet("delete")} aria-label="Delete session"><Trash2 size={18} /></button>}
         </header>
-        {!(preview && !doneSlots) && <div className="progress" role="progressbar" aria-label="Sets completed" aria-valuemin={0} aria-valuemax={totalSlots} aria-valuenow={doneSlots}>
-          <i style={{ width: `${totalSlots ? (doneSlots / totalSlots) * 100 : 0}%` }} />
-        </div>}
       </div>
 
       <div className="body" style={{ gap: 10 }}>
@@ -801,6 +798,7 @@ function Collapsed({ ex, rows, goal, bump, call, later, swappedTo, skipped, just
   const prs = done.filter((r) => r.pr).length;
   const best = bestSet(done.filter((r) => hasVal(r.w) && hasVal(r.r)).map((r) => ({ w: +r.w, r: +r.r })));
   const cardio = isCardio(ex.n);
+  const count = done.length ? `${done.length}/${rows.length} sets` : plural(rows.length, "set"); // the ring already says none are done
   let sub;
   if (skipped && swappedTo) sub = `Swapped for ${swappedTo} today`;
   else if (skipped) sub = "Skipped today · tap to add back";
@@ -808,10 +806,10 @@ function Collapsed({ ex, rows, goal, bump, call, later, swappedTo, skipped, just
   else if (complete) sub = `${done.length} sets · top set ${fmtW(best.w)} × ${best.r}`;
   else if (call?.w != null && done.length) sub = `${done.length}/${rows.length} sets · next ${fmtW(call.w)} × ${call.r}`;
   else if (ex.next?.w && !done.length) sub = `${rows.length} sets · start at ${fmtW(ex.next.w)} lb`;
-  else if (bump) sub = `${done.length}/${rows.length} sets · go up to ${fmtW(bump.to)} lb`;
+  else if (bump) sub = `${count} · go up to ${fmtW(bump.to)} lb`;
   else if (openGuess(rows)) sub = `${rows.length} sets · start near ${fmtW(openGuess(rows).w)} lb`;
-  else if (goal) sub = `${done.length}/${rows.length} sets · ${goal.match ? "match" : "try"} ${fmtGoal(goal)}`;
-  else sub = `${done.length}/${rows.length} sets`;
+  else if (goal) sub = `${count} · ${goal.match ? "match" : "try"} ${fmtGoal(goal)}`;
+  else sub = count;
   return (
     <button className={"ex-collapsed" + (skipped ? " skipped" : complete ? "" : " pending") + (justClosed ? " just-closed" : "")} onClick={onOpen}>
       <SetRing done={done.length} total={rows.length} skipped={skipped} />
@@ -853,8 +851,20 @@ function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, on
     : opening ? opening.line
     : bump && !started ? `You hit ${bump.sets} × ${bump.reps} at ${fmtW(bump.from)} lb. Go up to ${fmtW(bump.to)} today.`
     : calm && ex.cue ? ex.cue : MOODS[mood].line;
-  const showCue = ex.cue && line !== ex.cue;
   const cardio = isCardio(ex.n);
+  // Whole, on every set: it's a line or two, and one cut short is no use mid-lift.
+  const showCue = ex.cue && line !== ex.cue;
+  // Mid-workout the sets are listed below, the rep range is under the reps and the rest timer runs itself,
+  // so the plan's own line is for looking through a workout (and cardio, whose range shows nowhere else).
+  const plan = preview || cardio ? specLine(ex) : null;
+  // The lift's PR, under its name: it's the lift's, not any one set's. Gold while the numbers entered
+  // would beat it, by the same test logSet marks a PR with.
+  const best = pr && e1rm(pr.w, pr.r) > 0 ? pr : null;
+  const now = rows[activeIdx];
+  const beats = !!best && !!now && hasVal(now.w) && hasVal(now.r) && e1rm(parseFloat(now.w) || 0, parseInt(now.r) || 0) > e1rm(best.w, best.r) + 0.05;
+  const spec = (plan || best) && (
+    <div className="ex-spec">{plan}{plan && best && " · "}{best && <span className={"lift-pr" + (beats ? " beats" : "")}>PR {fmtW(best.w)} × {best.r}{beats && <span className="sr-only">, these numbers would beat it</span>}</span>}</div>
+  );
   const lastEntry = cardio ? refSets[0] : null;
   // In a preview, sets already logged (a workout in progress) can't be held to edit or swiped away.
   const Done = preview ? StaticRow : DoneRow;
@@ -873,9 +883,9 @@ function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, on
         </button>
       </div>
       <div className="ex-head">
-        <button style={{ flex: 1, textAlign: "left", minWidth: 0 }} onClick={onCollapse} aria-label={`${ex.n}, collapse`}>
+        <button style={{ flex: 1, textAlign: "left", minWidth: 0 }} onClick={onCollapse} aria-label={`${ex.n}${best ? `, PR ${fmtW(best.w)} by ${best.r}${beats ? ", these numbers would beat it" : ""}` : ""}, collapse`}>
           <div className="ex-name">{ex.n}<Tag ex={ex} />{ex.orphan && <span className="ex-tag">off program</span>}</div>
-          {!ex.variants && <div className="ex-spec">{specLine(ex)}</div>}
+          {!ex.variants && spec}
         </button>
         {/* Today's numbers are already in the coach's line and filled into the set, so the head keeps a
             way into this lift's history instead of saying them a third time. Cardio keeps its last entry. */}
@@ -885,7 +895,7 @@ function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, on
       </div>
       {ex.variants && (
         <div className="ex-spec-row">
-          <div className="ex-spec">{specLine(ex)}</div>
+          {spec}
           {/* Which one today: each keeps its own history, so last time and the coach's numbers follow the pick. */}
           <div className="vseg" role="group" aria-label="Equipment today">
             {ex.variants.map((v) => <button key={v.n} type="button" aria-pressed={v.n === ex.n} disabled={!onVariant} onClick={() => onVariant?.(v.n)}>{v.label}</button>)}
@@ -893,9 +903,7 @@ function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, on
         </div>
       )}
       {!(cardio ? lastEntry : target) && !guess && <p className="target-none">First time logging this one. Today sets the baseline.</p>}
-      {/* Read in full before the first set; after that it's one line (tap for all of it). The rest
-          screen shows it whole between sets. */}
-      {showCue && <Cue text={ex.cue} short={started} />}
+      {showCue && <p className="ex-cue"><b>Cue</b> {ex.cue}</p>}
       {/* Only after repeated misses, and only until the first set: the usual target stands unless it's taken. */}
       {(offer || lighter) && (
         <div className="weight-note" role="status">
@@ -944,14 +952,15 @@ function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, on
               onEdit={(patch) => onEdit(i, patch)} onLog={() => onLog(i)} onRemove={() => onRemoveSet(i)} />;
           }
           if (i === activeIdx) {
-            return <ActiveSet key={i} i={i} ex={ex} showRir={showRir} row={r} last={refSets[i]} pr={pr} canRemove={rows.length > 1}
+            return <ActiveSet key={i} i={i} ex={ex} showRir={showRir} row={r} last={refSets[i]} canRemove={rows.length > 1}
               onEdit={(patch) => onEdit(i, patch)} onLog={() => onLog(i)} onRemove={() => onRemoveSet(i)} onHistory={onHistory} />;
           }
           return (
             <Pending key={i} className="pending-row" {...(preview ? {} : { onClick: () => onPick(i), "aria-label": `${cardio ? "Entry" : "Set"} ${i + 1}, not logged. Tap to enter.` })}>
               <span>{i + 1}</span>
               <span>{cardio ? `${hasVal(r.min) ? r.min : "—"} min` : `${hasVal(r.w) ? fmtW(+r.w) : "—"} × ${hasVal(r.r) ? r.r : "—"}`}</span>
-              <span>{refSets[i] ? `last time ${cardio ? fmtSet(refSets[i]) : `${fmtW(refSets[i].w)} × ${refSets[i].r}`}` : ""}</span>
+              {/* What was done last time is on the set being entered; here it mostly repeats the target. */}
+              <span>{preview && refSets[i] ? `last time ${cardio ? fmtSet(refSets[i]) : `${fmtW(refSets[i].w)} × ${refSets[i].r}`}` : ""}</span>
             </Pending>
           );
         })}
@@ -965,13 +974,6 @@ function ExerciseCard({ preview, ex, showRir, rows, target, goal, targetDate, on
       </div>}
     </section>
   );
-}
-
-/** The form cue: whole, or once the lift has started, one line that opens to the whole thing. */
-function Cue({ text, short }) {
-  const [open, setOpen] = useState(false);
-  if (!short || open) return <p className="ex-cue"><b>Cue</b> {text}</p>;
-  return <button type="button" className="ex-cue ex-cue-short" onClick={() => setOpen(true)} aria-label={`Cue: ${text}`}><b>Cue</b> {text}</button>;
 }
 
 function CardioSet({ i, ex, row, last, canRemove, onEdit, onLog, onRemove }) {
@@ -1002,7 +1004,7 @@ function CardioSet({ i, ex, row, last, canRemove, onEdit, onLog, onRemove }) {
    leaves focus alone, so touch users get no ring and no scroll jump. */
 let refocusLog = false;
 
-function ActiveSet({ i, ex, showRir, row, last, pr, canRemove, onEdit, onLog, onRemove, onHistory }) {
+function ActiveSet({ i, ex, showRir, row, last, canRemove, onEdit, onLog, onRemove, onHistory }) {
   const step = weightStep(ex.n);
   const logBtn = useRef(null);
   useEffect(() => { if (refocusLog) { refocusLog = false; logBtn.current?.focus(); } }, []);
@@ -1014,11 +1016,6 @@ function ActiveSet({ i, ex, showRir, row, last, pr, canRemove, onEdit, onLog, on
     onEdit({ [field]: String(next) });
   };
   const ready = hasVal(row.w) && hasVal(row.r);
-  // The PR turns gold while the numbers entered would beat it: the same test logSet marks a PR by.
-  const best = pr && e1rm(pr.w, pr.r) > 0 ? pr : null;
-  const beats = best && ready && e1rm(parseFloat(row.w) || 0, parseInt(row.r) || 0) > e1rm(best.w, best.r) + 0.05;
-  const said = [last && `Last time ${fmtW(last.w)} by ${last.r}`, best && `PR ${fmtW(best.w)} by ${best.r}${beats ? ", this set would beat it" : ""}`].filter(Boolean);
-  const marks = <>{last && <span>last time {fmtW(last.w)} × {last.r}</span>}{best && <span className={"set-pr" + (beats ? " beats" : "")}>PR {fmtW(best.w)} × {best.r}</span>}</>;
   // The button always says what it does. With a number missing (a lift with no history), a tap goes to it.
   const log = (e) => {
     if (!ready) { document.getElementById(hasVal(row.w) ? `r-${i}` : `w-${i}`)?.focus(); return; }
@@ -1028,16 +1025,16 @@ function ActiveSet({ i, ex, showRir, row, last, pr, canRemove, onEdit, onLog, on
     <div className="active-set">
       <div className="set-head">
         <span>Set {i + 1}</span><span className="spacer" />
-        {/* "What did I do last time?" and "what's my best?", leading straight into the rest of the history. */}
-        {(last || best) && (onHistory
-          ? <button type="button" className="lbl last-link" onClick={onHistory} aria-label={`${said.join(". ")}. Open ${ex.n} history`}>{marks}</button>
-          : <span className="lbl last-link">{marks}</span>)}
+        {/* "What did I do last time?" leads straight into the rest of the history. */}
+        {last && (onHistory
+          ? <button type="button" className="lbl last-link" onClick={onHistory} aria-label={`Last time ${fmtW(last.w)} by ${last.r}. Open ${ex.n} history`}>last time {fmtW(last.w)} × {last.r}</button>
+          : <span className="lbl">last time {fmtW(last.w)} × {last.r}</span>)}
         {canRemove && <button className="set-remove" onClick={onRemove} aria-label="Remove this set"><Trash2 size={16} strokeWidth={2.4} /></button>}
       </div>
       <div className="steppers">
         <Stepper id={`w-${i}`} label="Weight" unit={row.w === "0" ? "bodyweight" : "lb"} value={row.w} mode="decimal"
           onChange={(v) => onEdit({ w: v })} onDec={() => bump("w", -step)} onInc={() => bump("w", step)} step={`${step} pounds`} stepText={step} />
-        <Stepper id={`r-${i}`} label="Reps" unit="reps" value={row.r} mode="numeric" placeholder={`${ex.reps[0]}–${ex.reps[1]}`}
+        <Stepper id={`r-${i}`} label="Reps" unit="reps" range={hasVal(row.r) ? ex.reps : null} value={row.r} mode="numeric" placeholder={`${ex.reps[0]}–${ex.reps[1]}`}
           onChange={(v) => onEdit({ r: v })} onDec={() => bump("r", -1)} onInc={() => bump("r", 1)} step="1 rep"
           onEnter={() => { if (ready) logFromKeys(); }} />
       </div>
@@ -1055,7 +1052,7 @@ function ActiveSet({ i, ex, showRir, row, last, pr, canRemove, onEdit, onLog, on
 }
 
 const UNIT_WORD = { lb: "pounds", min: "minutes" };
-function Stepper({ id, label, unit, value, mode, placeholder, onChange, onDec, onInc, step, stepText, onEnter }) {
+function Stepper({ id, label, unit, range, value, mode, placeholder, onChange, onDec, onInc, step, stepText, onEnter }) {
   // Stepped with − / + (or filled in for the next set), the number rolls to its new value. Typed, it doesn't.
   const field = useRef(null);
   const shown = useRef(value);
@@ -1073,10 +1070,12 @@ function Stepper({ id, label, unit, value, mode, placeholder, onChange, onDec, o
         <input ref={field} id={id} type="number" inputMode={mode} value={value} placeholder={placeholder}
           aria-label={[unit, UNIT_WORD[unit]].some((u) => u?.toLowerCase() === label.toLowerCase()) ? label
             : unit === "bodyweight" ? `${label}, bodyweight only` : `${label}, ${UNIT_WORD[unit] || unit}`}
+          aria-describedby={range ? `${id}-range` : undefined}
           enterKeyHint={onEnter ? "done" : undefined}
           onKeyDown={onEnter ? (e) => { if (e.key === "Enter") { e.preventDefault(); onEnter(); } } : undefined}
           onChange={(e) => onChange(e.target.value)} onFocus={(e) => e.target.select()} />
-        <span className="u" aria-hidden="true">{unit}</span>
+        <span className="u" aria-hidden="true">{unit}{range && ` · aim ${range[0]}–${range[1]}`}</span>
+        {range && <span id={`${id}-range`} hidden>Aim for {range[0]} to {range[1]}</span>}
       </label>
       <div className="stepper-btns">
         {/* A weight step is spelled out (−10 / +10) since it differs from lift to lift. */}

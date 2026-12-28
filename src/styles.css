@@ -520,8 +520,6 @@ a.hero-text { color: inherit; text-decoration: none; }
 .sticky { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 90%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 .sticky .top { position: static; background: none; padding-top: calc(8px + var(--safe-t)); padding-bottom: 6px; } /* the workout header, kept short so the open lift fits above the rest bar */
 .sticky .top-title { font-size: 24px; }
-.progress { height: 6px; margin: 2px 16px 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
-.progress i { display: block; height: 100%; border-radius: 999px; background: var(--day); transition: width var(--enter-ms) var(--enter); }
 .sets-pill { background: color-mix(in srgb, var(--day) 16%, var(--surface)); color: var(--day-ink); }
 .finish { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .meta-chip { display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 0 16px; font-size: 13.5px; color: var(--mute); width: 100%; text-align: left; font-weight: 500; }
@@ -2302,14 +2300,11 @@ button.rest-open:active { opacity: 0.75; }
 .hist-pill { flex: none; background: var(--surface-2); color: var(--ink); height: 36px; position: relative; }
 .hist-pill::after { content: ""; position: absolute; inset: -4px 0; } /* 44pt to tap, 36 to see */
 .hist-pill:active { background: color-mix(in srgb, var(--ink) 14%, var(--surface-2)); }
-/* The cue after the first set: one line, the whole of it a tap away. */
-.ex-cue-short { display: block; width: 100%; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.active-set .set-head .last-link { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 4px; color: var(--mute); min-height: 32px; margin: -6px 0; padding: 0 2px; }
-.active-set .set-head span { white-space: nowrap; }
-.active-set .set-head button.last-link span { text-decoration: underline dotted; text-underline-offset: 3px; }
-/* The PR to beat. Gold, on a plate, while the weight and reps entered would beat it. The padding is there either way, so nothing shifts. */
-.set-pr { padding: 2px 6px; border-radius: 8px; transition: background-color 160ms ease, color 120ms ease; }
-.set-pr.beats { background: var(--stamp-bg); color: var(--pr-ink); font-weight: 800; }
+.active-set .set-head .last-link { color: var(--mute); min-height: 32px; margin: -6px 0; padding: 0 2px; }
+/* The lift's PR, under its name. Gold, on a plate, while the weight and reps entered would beat it. The plate's
+   padding is there either way and pulled back out, so nothing shifts and the text lines up with the name. */
+.lift-pr { display: inline-block; padding: 1px 6px; margin: 0 -6px; border-radius: 8px; font-weight: 700; white-space: nowrap; transition: background-color 160ms ease, color 120ms ease; }
+.lift-pr.beats { background: var(--stamp-bg); color: var(--pr-ink); font-weight: 800; }
 /* Barbell | Smith: which variant of the lift today. */
 .ex-spec-row { display: flex; align-items: center; gap: 8px; margin-top: -2px; }
 .ex-spec-row .ex-spec { flex: 1; min-width: 0; margin: 0; }

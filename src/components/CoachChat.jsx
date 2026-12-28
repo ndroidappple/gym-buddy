@@ -260,8 +260,11 @@ export default function CoachChat({ coach, name, exercise, starter, sessions, pr
       g.id = save(g);
       base = [...base, g];
     }
-    const userMsg = { role: "user", content: q, coach, at: new Date().toISOString() };
-    userMsg.id = save(userMsg);
+    // "Try again" (or the same thing typed again) after no answer: it's the question already there, not a second one.
+    const unanswered = base.at(-1)?.role === "user" && base.at(-1).content === q ? base.at(-1) : null;
+    if (unanswered) base = base.slice(0, -1);
+    const userMsg = unanswered || { role: "user", content: q, coach, at: new Date().toISOString() };
+    if (!unanswered) userMsg.id = save(userMsg);
     const history = [...base, userMsg].slice(headChat ? -16 : -10).map((m) => ({ role: m.role, content: when(m) + m.content + noteFor(m) }));
     pinned.current = true; // what was just sent is what they want to see
     setMessages([...base, userMsg, { role: "assistant", content: "", coach }]);

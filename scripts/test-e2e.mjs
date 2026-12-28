@@ -1003,7 +1003,7 @@ async function logInclineSet(page, w, r) {
 test("workout: the old incline history reads as Smith, and its history opens half way over the rest timer", async ({ page }) => {
   await logInclineSet(page, 30, 8);
   check("the lift is the Smith press, picked", await page.getByRole("group", { name: "Equipment today" }).getByRole("button", { name: "Smith", pressed: true }).count() === 1);
-  check("last time comes from the old name's history", await page.getByRole("button", { name: /^Last time 30 by 7\. PR 30 by 11\. Open Incline Smith Press history/ }).count() === 1);
+  check("last time comes from the old name's history", await page.getByRole("button", { name: /^Last time 30 by 7\. Open Incline Smith Press history/ }).count() === 1);
   await page.getByRole("button", { name: "Incline Smith Press history", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Incline Smith Press" });
   await sheet.waitFor();
@@ -1063,31 +1063,53 @@ test("workout: the history sheet says where the lift came each time", async ({ p
   check("past places", await sheet.getByRole("rowheader", { name: /3rd of 3$/ }).count() === 1 && await sheet.getByRole("rowheader", { name: /1st of 3$/ }).count() === 1);
 }, mixedOrder);
 
-test("workout: the set shows the PR, gold when the numbers entered would beat it", async ({ page }) => {
+test("workout: the lift shows its PR, gold when the numbers entered would beat it", async ({ page }) => {
   await page.goto(new URL("#/session/push", page.url()).href);
   const weight = page.getByRole("spinbutton", { name: /^Weight/ }), reps = page.getByRole("spinbutton", { name: /^Reps/ });
-  const pr = page.locator(".active-set .set-pr");
+  const pr = page.locator(".ex-spec-row .lift-pr");
   await weight.fill("30");
   await reps.fill("11");
-  check("the best set of every workout", (await pr.innerText()) === "PR 30 × 11", await pr.innerText());
-  check("matching it isn't beating it", await page.locator(".set-pr.beats").count() === 0);
+  check("the best set of every workout", (await pr.textContent()) === "PR 30 × 11", await pr.innerText());
+  check("matching it isn't beating it", await page.locator(".lift-pr.beats").count() === 0);
   await reps.fill("12");
-  check("one more rep turns it gold", await page.locator(".set-pr.beats").count() === 1);
-  check("and says so", await page.getByRole("button", { name: /PR 30 by 11, this set would beat it/ }).count() === 1);
+  check("one more rep turns it gold", await page.locator(".lift-pr.beats").count() === 1);
+  check("and says so", await page.getByRole("button", { name: "Incline Smith Press, PR 30 by 11, these numbers would beat it, collapse" }).count() === 1);
   await weight.fill("35");
   await reps.fill("5");
-  check("heavier but a lower est. max doesn't", await page.locator(".set-pr.beats").count() === 0);
+  check("heavier but a lower est. max doesn't", await page.locator(".lift-pr.beats").count() === 0);
   await weight.fill("30");
   await reps.fill("12");
   await page.getByRole("button", { name: "Log set" }).click();
   await page.getByRole("button", { name: "Not now" }).click();
-  check("the next set has the new one to beat", await until(async () => (await pr.innerText()) === "PR 30 × 12"), await pr.innerText());
+  check("the next set has the new one to beat", await until(async () => (await pr.textContent()) === "PR 30 × 12"), await pr.innerText());
+}, inclineHistory);
+
+test("workout: the open lift says each thing once, and the preview keeps the plan", async ({ page }) => {
+  await page.goto(new URL("#/preview/push", page.url()).href);
+  const card = page.getByRole("region", { name: "Incline Smith Press" });
+  await card.waitFor();
+  check("preview: sets, range and rest", /4 × 6–10 · 150s rest · PR 30 × 11/.test(await card.locator(".ex-spec").innerText()));
+  check("preview: last time beside each set", await card.locator(".pending-row", { hasText: "last time" }).count() === 3, await card.innerText());
+
+  await page.goto(new URL("#/session/push", page.url()).href);
+  await page.getByRole("button", { name: "Log set" }).waitFor();
+  check("the PR is the lift's, not a set's", await card.locator(".lift-pr").count() === 1 && await card.locator(".active-set .lift-pr").count() === 0);
+  check("lifting: no plan line", await card.getByText("150s rest").count() === 0);
+  check("the range is under the reps", await card.getByText("reps · aim 6–10").count() === 1);
+  check("and read out with them", await page.locator("#r-0").getAttribute("aria-describedby") === "r-0-range");
+  check("last time only on the set being entered", await card.getByText(/last time/).count() === 1);
+  const cue = card.locator(".ex-cue");
+  const whole = "Cue Feel your upper chest lift the bar, not your front delts.";
+  check("the cue shows before the first set", await cue.innerText() === whole, await cue.innerText());
+  await page.getByRole("button", { name: "Log set" }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
+  check("and after it, never cut short", await until(async () => await cue.count() === 1) && await cue.innerText() === whole && await cue.evaluate((e) => e.scrollWidth <= e.clientWidth && getComputedStyle(e).textOverflow !== "ellipsis"));
 }, inclineHistory);
 
 test("workout: a lift never logged shows no PR", async ({ page }) => {
   await page.goto(new URL("#/session/push", page.url()).href);
   await page.getByRole("button", { name: "Log set" }).waitFor();
-  check("no PR", await page.locator(".set-pr").count() === 0);
+  check("no PR", await page.locator(".lift-pr").count() === 0);
 });
 
 // An iPhone: no navigator.vibrate, so buzzes are flips of a hidden switch (counted here).
@@ -1295,6 +1317,21 @@ async function openCoachChat(page) {
   return chat;
 }
 const starter = (chat, q) => chat.getByRole("group", { name: "Suggested questions" }).getByRole("button", { name: q });
+
+coachTest("coach chat: Try again asks the same question, not a second copy of it", async ({ page, backend, answers, asked }) => {
+  const nothing = () => text(said("", { status: "empty" }));
+  answers.push(nothing(), nothing(), text(said("Use the rope."))); // an empty reply is asked for again once, on its own
+  const chat = await openCoachChat(page);
+  const box = chat.getByRole("textbox", { name: "Your message for Tank" });
+  await box.fill("Rope or bar?");
+  await chat.getByRole("button", { name: "Send" }).click();
+  await chat.getByText("Lost my train of thought there.").waitFor();
+  await chat.getByRole("button", { name: "Try again" }).click();
+  await chat.locator(".bubble.them", { hasText: "Use the rope." }).waitFor();
+  check("the question is there once", await chat.locator(".bubble.me", { hasText: "Rope or bar?" }).count() === 1);
+  check("and was sent once", asked.length === 3 && asked[2].messages.filter((m) => m.content === "Rope or bar?").length === 1, JSON.stringify(asked.map((x) => x.messages)));
+  check("and saved once", await until(async () => savedChat(backend).some((m) => m.content === "Use the rope.")) && savedChat(backend).filter((m) => m.content === "Rope or bar?").length === 1, JSON.stringify(savedChat(backend)));
+});
 
 coachTest("coach chat: a starter sends, Tank types, and the answer lands in bold with replies that send", async ({ page, answers, asked }) => {
   let release;
