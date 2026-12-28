@@ -19,7 +19,7 @@ Items marked *(Liftoff)* came from a hands-on look at Liftoff 2.19.1 on 2026-12-
   - Open it from the weight field, draw the loaded bar, and let the lifter pick the bar type *(Liftoff)*.
 - [ ] **4. "PR within reach" callout on the rest screen**
   - While resting between sets, surface the exact reps/weight needed on the next set to beat an all-time record.
-  - The set being entered already shows the lift's PR, gold when its numbers would beat it. Left to do: say it on the rest screen.
+  - The lift being done already shows the lift's PR, gold when its numbers would beat it. Left to do: say it on the rest screen.
 - [ ] **5. Quick pinned machine/setup notes on the lift card**
   - Pin practical gym setup notes (e.g., *"seat on 4, pin on 3"*) right from the active workout screen, separate from form cues.
 
