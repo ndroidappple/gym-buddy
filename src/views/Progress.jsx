@@ -199,7 +199,7 @@ function Bodyweight({ series, phase, onLog }) {
     return (
       <div className="card bw-empty">
         <span className="weigh-icon" aria-hidden="true"><Scale size={22} /></span>
-        <span className="small" style={{ fontWeight: 600, flex: 1 }}>
+        <span className="small" style={{ fontWeight: 500, flex: 1 }}>
           {series.length ? `${num(series[0].bw)} lb logged. One more weigh-in and your chart starts.` : "Log your bodyweight to start the chart."}
         </span>
         <button type="button" className="btn btn-ghost bw-log" onClick={onLog}>Log</button>
